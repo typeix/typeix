@@ -1,6 +1,6 @@
 {
   "name": "@typeix/di",
-  "version": "8.9.2",
+  "version": "9.0.0-rc.0",
   "description": "Typescript dependency injection",
   "main": "dist/index.js",
   "scripts": {
@@ -29,8 +29,8 @@
   },
   "homepage": "https://typeix.com",
   "dependencies": {
-    "@typeix/metadata": "^8.9.2",
-    "@typeix/utils": "^8.9.2"
+    "@typeix/metadata": "^9.0.0-rc.0",
+    "@typeix/utils": "^9.0.0-rc.0"
   },
   "publishConfig": {
     "access": "public"
