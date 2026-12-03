@@ -4,7 +4,7 @@ import {EventEmitter} from "events";
 import {BuildCommand} from "./build.command";
 import {isDefined, isNumber, isString} from "@typeix/utils";
 import {ChildProcess, spawn} from "child_process";
-import * as treeKill from "tree-kill";
+const treeKill = require("tree-kill");
 
 @Injectable()
 export class StartCommand extends BuildCommand implements IAfterConstruct {

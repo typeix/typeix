@@ -2,15 +2,28 @@
   "compilerOptions": {
     "module": "commonjs",
     "target": "es2019",
-    "typeRoots": ["node_modules/@types"],
     "outDir": "./dist",
-    "baseUrl": "./",
     "experimentalDecorators": true,
     "declaration": true,
     "removeComments": true,
     "sourceMap": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "rootDir": "./src",
+    "types": [
+      "node",
+      "jest"
+    ],
+    "strict": false
   },
-  "include": ["src/utils", "src/lib", "src/index.ts"],
-  "exclude": ["node_modules", "src/**/*.test.ts", "src/**/*.spec.ts", "src/**/files/**"]
+  "include": [
+    "src/utils",
+    "src/lib",
+    "src/index.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "src/**/*.test.ts",
+    "src/**/*.spec.ts",
+    "src/**/files/**"
+  ]
 }

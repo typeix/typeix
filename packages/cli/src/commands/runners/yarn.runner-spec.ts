@@ -24,25 +24,25 @@ describe("Yarn", () => {
   test("install", async () => {
     const pkgInstallSpy = spyOn<any>(AbstractPackageRunner.prototype, "pkgInstall");
     await runner.install("","@typeix/cli");
-    expect(pkgInstallSpy).toBeCalledWith("install @typeix/cli", "");
+    expect(pkgInstallSpy).toHaveBeenCalledWith("install @typeix/cli", "");
   });
 
   test("add", async () => {
     const pkgInstallSpy = spyOn<any>(AbstractPackageRunner.prototype, "pkgProgress");
     await runner.add("","@typeix/cli");
-    expect(pkgInstallSpy).toBeCalledWith("add @typeix/cli", "");
+    expect(pkgInstallSpy).toHaveBeenCalledWith("add @typeix/cli", "");
   });
 
   test("update", async () => {
     const pkgInstallSpy = spyOn<any>(AbstractPackageRunner.prototype, "pkgProgress");
     await runner.update("","@typeix/cli");
-    expect(pkgInstallSpy).toBeCalledWith("upgrade @typeix/cli", "");
+    expect(pkgInstallSpy).toHaveBeenCalledWith("upgrade @typeix/cli", "");
   });
 
   test("delete", async () => {
     const pkgInstallSpy = spyOn<any>(AbstractPackageRunner.prototype, "pkgProgress");
     await runner.delete("","@typeix/cli");
-    expect(pkgInstallSpy).toBeCalledWith("remove @typeix/cli", "");
+    expect(pkgInstallSpy).toHaveBeenCalledWith("remove @typeix/cli", "");
   });
 
   test("upgrade", async () => {
@@ -56,7 +56,7 @@ describe("Yarn", () => {
   test("list", async () => {
     const pkgInstallSpy = spyOn<any>(AbstractPackageRunner.prototype, "pkgList");
     await runner.list(true);
-    expect(pkgInstallSpy).toBeCalledWith(true);
+    expect(pkgInstallSpy).toHaveBeenCalledWith(true);
   });
 
   test("version", async () => {

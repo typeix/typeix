@@ -234,14 +234,14 @@ describe("Cli Tools", () => {
       entryFile: "bootstrap.js",
       isDebugEnabled: false
     });
-    expect(printTsReportSpy).toBeCalledWith({
+    expect(printTsReportSpy).toHaveBeenCalledWith({
       errors: resultOne,
       errorCount: 1,
       format: typescriptCfg.tse.formatDiagnosticsWithColorAndContext,
       newLine: typescriptCfg.tse.sys.newLine,
       currentDir: typescriptCfg.tse.sys.getCurrentDirectory()
     });
-    expect(emitSpy).toBeCalledWith(undefined, // targetSourceFile
+    expect(emitSpy).toHaveBeenCalledWith(undefined, // targetSourceFile
       undefined, // writeFile
       undefined, // cancellationToken
       false,
@@ -272,9 +272,9 @@ describe("Cli Tools", () => {
       currentDir: "dir",
       errorCount: 3
     }, false);
-    expect(infoCallSpy).not.toBeCalled();
-    expect(errorCallSpy).toBeCalledWith("123");
-    expect(formatSpy).toBeCalled();
+    expect(infoCallSpy).not.toHaveBeenCalled();
+    expect(errorCallSpy).toHaveBeenCalledWith("123");
+    expect(formatSpy).toHaveBeenCalled();
     args = [];
     cliTools.printTypescriptReport({
       format: obj.format,
@@ -283,7 +283,7 @@ describe("Cli Tools", () => {
       currentDir: "dir",
       errorCount: 3
     }, true);
-    expect(infoCallSpy).toBeCalledWith("Found 3 error(s).\n");
+    expect(infoCallSpy).toHaveBeenCalledWith("Found 3 error(s).\n");
     const [a, b] = args;
     expect(a).toEqual([]);
     expect(Object.keys(b)).toEqual(["getCanonicalFileName", "getCurrentDirectory", "getNewLine"]);
@@ -342,8 +342,8 @@ describe("Cli Tools", () => {
       "tsConfig": undefined,
       "tse": obj
     });
-    expect(confSpy).toBeCalledWith("");
-    expect(loadSpy).toBeCalledWith("tsc");
+    expect(confSpy).toHaveBeenCalledWith("");
+    expect(loadSpy).toHaveBeenCalledWith("tsc");
   });
 
   test("loadBinary", async () => {
@@ -377,8 +377,8 @@ describe("Cli Tools", () => {
       ...CLI_CONFIG,
       language: "js"
     });
-    expect(readDirSpy).toBeCalledWith("");
-    expect(readFileSpy).toBeCalledWith(["", "typeix.json"]);
+    expect(readDirSpy).toHaveBeenCalledWith("");
+    expect(readFileSpy).toHaveBeenCalledWith(["", "typeix.json"]);
   });
 
   test("getConfiguration compilerOptions", async () => {
@@ -410,8 +410,8 @@ describe("Cli Tools", () => {
         webpack: true
       }
     });
-    expect(readDirSpy).toBeCalledWith("");
-    expect(readFileSpy).toBeCalledWith(["", "typeix.json"]);
+    expect(readDirSpy).toHaveBeenCalledWith("");
+    expect(readFileSpy).toHaveBeenCalledWith(["", "typeix.json"]);
   });
 
   test("readDir", async () => {
@@ -529,9 +529,9 @@ describe("Cli Tools", () => {
     cliTools.print(Buffer.from(logs.join("\n")));
     cliTools.print("INFO", true);
     cliTools.print("INFO");
-    expect(errSpy).toBeCalled();
-    expect(warnSpy).toBeCalled();
-    expect(logSpy).toBeCalled();
+    expect(errSpy).toHaveBeenCalled();
+    expect(warnSpy).toHaveBeenCalled();
+    expect(logSpy).toHaveBeenCalled();
   });
 
   test("camelCase", () => {

@@ -88,7 +88,7 @@ describe("Remove command", () => {
     ]);
     await action("typescript", {dryRun: false});
     expect(programCommandSpy).toHaveBeenCalledWith("update <package>");
-    expect(pkgMock).toBeCalledWith("typescript", "");
+    expect(pkgMock).toHaveBeenCalledWith("typescript", "");
   });
 
   test("Define Remove DryRun", async () => {

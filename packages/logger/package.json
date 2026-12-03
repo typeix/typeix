@@ -28,16 +28,16 @@
   "homepage": "https://typeix.com",
   "dependencies": {
     "@typeix/di": "^8.9.2",
-    "pino": "~8.16.0"
+    "pino": "^10.4.0"
   },
   "devDependencies": {
-    "pino-pretty": "~10.2.3"
+    "pino-pretty": "^13.2.0"
   },
   "publishConfig": {
     "access": "public"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": "^26.0.0"
   },
   "gitHead": "b6d5a43b5e12422de34771f64556937ef774416b"
 }

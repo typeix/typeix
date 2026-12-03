@@ -16,7 +16,7 @@ import {
 import {IModuleMetadata, SocketDefinition} from "../interfaces";
 import {ISocketControllerOptions, WebSocketController, Subscribe} from "../decorators";
 import {ServerConfig} from "../servers/server";
-import {WebSocket, Server} from "ws";
+import {WebSocket, WebSocketServer} from "ws";
 import {IncomingMessage, Server as HTTPServer} from "http";
 import {Server as HTTPSServer} from "https";
 import {EVENT_ARG, EVENT_ARGS} from "../decorators/events";
@@ -136,10 +136,10 @@ export async function createSocketHandler(
   socketInjector: SyncInjector | Injector,
   socketDefinition: SocketDefinition,
   config: ServerConfig
-): Promise<Server> {
+): Promise<WebSocketServer> {
   const KEEP_ALIVE = "@typeix:isAlive";
   const SOCKET_KEY = "@typeix:sec-websocket-key";
-  const server: Server = new Server({
+  const server: WebSocketServer = new WebSocketServer({
     ...socketDefinition?.controller?.metadata?.socketOptions,
     server: httpServer
   });

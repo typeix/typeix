@@ -2,7 +2,6 @@
   "compilerOptions": {
     "declaration": true,
     "outDir": "./dist",
-    "baseUrl": "./src",
     "module": "commonjs",
     "target": "es2019",
     "diagnostics": false,
@@ -11,7 +10,13 @@
     "experimentalDecorators": true,
     "resolveJsonModule": true,
     "removeComments": true,
-    "noImplicitAny": false
+    "noImplicitAny": false,
+    "rootDir": "./src",
+    "types": [
+      "node",
+      "jest"
+    ],
+    "strict": false
   },
   "include": [
     "src"

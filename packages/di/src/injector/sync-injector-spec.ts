@@ -506,7 +506,7 @@ describe("Injector", () => {
     let returnVal: any = instance.process();
     expect(uUID).not.toBeNull();
     expect(returnVal).toBe(uUID);
-    expect(spy).toBeCalled();
+    expect(spy).toHaveBeenCalled();
     expect(invocation_count).toBe(1);
     expect(interceptor_count).toBe(2);
     expect(interceptor_result).toEqual([
@@ -600,7 +600,7 @@ describe("Injector", () => {
     expect(uUID).toBeNull();
     let returnVal = instance.transform();
     expect(uUID).not.toBeNull();
-    expect(spy).toBeCalled();
+    expect(spy).toHaveBeenCalled();
     let _cUID = tUID + "-" + uUID;
     expect(returnVal).toBe(_cUID);
     expect(interceptor_count).toBe(2);
@@ -682,7 +682,7 @@ describe("Injector", () => {
     const instance = injector.get(AService);
     const spy = jest.spyOn(obj, "handler");
     expect(instance.process()).toBe("result");
-    expect(spy).toBeCalled();
+    expect(spy).toHaveBeenCalled();
     expect(invocation_count).toBe(1);
     expect(interceptor_count).toBe(2);
     expect(interceptor_result).toEqual([
@@ -759,7 +759,7 @@ describe("Injector", () => {
     expect(uUID).toBeNull();
     let returnVal = await instance.transform();
     expect(uUID).not.toBeNull();
-    expect(spy).toBeCalled();
+    expect(spy).toHaveBeenCalled();
     let _cUID = "SECOND-FIRST-" + uUID;
     expect(returnVal).toBe(_cUID);
     expect(interceptor_count).toBe(2);
@@ -860,7 +860,7 @@ describe("Injector", () => {
     expect(uUID).toBeNull();
     let returnVal = await instance.transform();
     expect(uUID).not.toBeNull();
-    expect(spy).toBeCalled();
+    expect(spy).toHaveBeenCalled();
     let _cUID = "SECOND-FIRST-" + uUID;
     expect(returnVal).toBe(_cUID);
     expect(interceptor_count).toBe(2);
@@ -936,7 +936,7 @@ describe("Injector", () => {
     const instance = injector.get(AService);
     const spy = jest.spyOn(obj, "handler");
     expect(await instance.process()).toBe(1);
-    expect(spy).toBeCalled();
+    expect(spy).toHaveBeenCalled();
     expect(invocation_count).toBe(1);
     expect(interceptor_count).toBe(2);
     expect(interceptor_result).toEqual([
@@ -997,7 +997,7 @@ describe("Injector", () => {
     const spy = jest.spyOn(obj, "handler");
     expect(hasDecorator(AsyncInterceptor, AService.prototype, "processAsyncDecorator")).toBe(true);
     expect(await instance.processAsyncDecorator()).toBe(1);
-    expect(spy).toBeCalled();
+    expect(spy).toHaveBeenCalled();
     expect(invocation_count).toBe(1);
     expect(interceptor_count).toBe(2);
     expect(interceptor_result).toEqual([
@@ -1055,7 +1055,7 @@ describe("Injector", () => {
     const instance = injector.get(AService);
     const spy = jest.spyOn(obj, "handler");
     expect(await instance.process()).toBe(1);
-    expect(spy).toBeCalled();
+    expect(spy).toHaveBeenCalled();
     expect(invocation_count).toBe(1);
     expect(interceptor_count).toBe(2);
     expect(interceptor_result).toEqual([
@@ -1111,7 +1111,7 @@ describe("Injector", () => {
     const instance = injector.get(AService);
     const spy = jest.spyOn(obj, "handler");
     expect(await instance.process()).toBe("result");
-    expect(spy).toBeCalled();
+    expect(spy).toHaveBeenCalled();
     expect(invocation_count).toBe(1);
     expect(interceptor_count).toBe(2);
     expect(interceptor_result).toEqual([

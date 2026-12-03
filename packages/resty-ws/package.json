@@ -31,15 +31,15 @@
     "access": "public"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": "^26.0.0"
   },
   "dependencies": {
     "@typeix/modules": "^8.9.2",
     "@typeix/resty": "^8.9.2",
-    "ws": "~8.14.2"
+    "ws": "^8.23.1"
   },
   "devDependencies": {
-    "@types/ws": "~8.5.8"
+    "@types/ws": "^8.18.2"
   },
   "gitHead": "b6d5a43b5e12422de34771f64556937ef774416b"
 }

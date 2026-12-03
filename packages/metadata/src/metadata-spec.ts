@@ -875,7 +875,7 @@ describe("Decorators", () => {
     expect(() => {
       let token = {};
       defineMetadata(TS_TYPE, "abc", token);
-    }).toThrowError(`You can't override typescript metadata: ${TS_TYPE}, ${TS_PARAMS}, ${TS_RETURN}`);
+    }).toThrow(`You can't override typescript metadata: ${TS_TYPE}, ${TS_PARAMS}, ${TS_RETURN}`);
   });
 
   it("Should have metadata and decorator info", () => {
@@ -896,7 +896,7 @@ describe("Decorators", () => {
     expect(deleteMetadata(metadataKey, A)).toBeTruthy();
     expect(() => {
       deleteMetadata(TS_TYPE, A);
-    }).toThrowError(`You can't delete typescript metadata: ${TS_TYPE}, ${TS_PARAMS}, ${TS_RETURN}`);
+    }).toThrow(`You can't delete typescript metadata: ${TS_TYPE}, ${TS_PARAMS}, ${TS_RETURN}`);
     expect(deleteMetadata(metadataKey, null)).toBeFalsy();
 
     const Injectable = () => createClassDecorator(Injectable);
@@ -911,23 +911,23 @@ describe("Decorators", () => {
 
     expect(() => {
       getDecoratorId(A);
-    }).toThrowError(`Decorator must be created via @typeix decorator functions: ${A.toString()}`);
+    }).toThrow(`Decorator must be created via @typeix decorator functions: ${A.toString()}`);
 
     expect(() => {
       getDecoratorUUID(A);
-    }).toThrowError(`Decorator must be created via @typeix decorator functions: ${A.toString()}`);
+    }).toThrow(`Decorator must be created via @typeix decorator functions: ${A.toString()}`);
 
     expect(() => {
       getDecoratorType(A);
-    }).toThrowError(`Decorator must be created via @typeix decorator functions: ${A.toString()}`);
+    }).toThrow(`Decorator must be created via @typeix decorator functions: ${A.toString()}`);
 
     expect(() => {
       getDecoratorName(A);
-    }).toThrowError(`Decorator must be created via @typeix decorator functions: ${A.toString()}`);
+    }).toThrow(`Decorator must be created via @typeix decorator functions: ${A.toString()}`);
 
     expect(() => {
       getDecoratorName(A);
-    }).toThrowError(`Decorator must be created via @typeix decorator functions: ${A.toString()}`);
+    }).toThrow(`Decorator must be created via @typeix decorator functions: ${A.toString()}`);
 
     const Param = () => createParameterDecorator(Param);
     const Method = () => createMethodDecorator(Method);
@@ -948,26 +948,26 @@ describe("Decorators", () => {
 
     expect(() => {
       validateDecorator(Param, "constructor");
-    }).toThrowError(`Invalid ${getDecoratorName(Param)} decorator get lookup, use: getParameterDecorator`);
+    }).toThrow(`Invalid ${getDecoratorName(Param)} decorator get lookup, use: getParameterDecorator`);
     expect(() => {
       validateDecorator(Param, "property");
-    }).toThrowError(`Invalid ${getDecoratorName(Param)} decorator get lookup, use: getParameterDecorator`);
+    }).toThrow(`Invalid ${getDecoratorName(Param)} decorator get lookup, use: getParameterDecorator`);
     expect(() => {
       validateDecorator(Param, "method");
-    }).toThrowError(`Invalid ${getDecoratorName(Param)} decorator get lookup, use: getParameterDecorator`);
+    }).toThrow(`Invalid ${getDecoratorName(Param)} decorator get lookup, use: getParameterDecorator`);
 
     expect(() => {
       validateDecorator(Property, "method");
-    }).toThrowError(`Invalid ${getDecoratorName(Property)} decorator get lookup, use: getPropertyDecorator`);
+    }).toThrow(`Invalid ${getDecoratorName(Property)} decorator get lookup, use: getPropertyDecorator`);
 
 
     expect(() => {
       validateDecorator(Method, "constructor");
-    }).toThrowError(`Invalid ${getDecoratorName(Method)} decorator get lookup, use: getMethodDecorator`);
+    }).toThrow(`Invalid ${getDecoratorName(Method)} decorator get lookup, use: getMethodDecorator`);
 
 
     expect(() => {
       validateDecorator(Injectable, "parameter");
-    }).toThrowError(`Invalid ${getDecoratorName(Injectable)} decorator get lookup, use: getClassDecorator`);
+    }).toThrow(`Invalid ${getDecoratorName(Injectable)} decorator get lookup, use: getClassDecorator`);
   });
 });

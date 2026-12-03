@@ -1,13 +1,35 @@
 {
-  "moduleFileExtensions": ["js", "ts"],
+  "moduleFileExtensions": [
+    "js",
+    "ts"
+  ],
   "rootDir": ".",
   "testEnvironment": "node",
   "testRegex": ".(test|spec).ts$",
   "transform": {
-    "^.+\\.(t|j)s$": "ts-jest"
+    "^(.+)\\.tsx?$": "ts-jest",
+    "^.+\\.m?js$": [
+      "babel-jest",
+      {
+        "presets": [
+          [
+            "@babel/preset-env",
+            {
+              "targets": {
+                "node": "current"
+              }
+            }
+          ]
+        ]
+      }
+    ]
   },
   "coverageDirectory": "./coverage",
   "verbose": true,
   "bail": true,
-  "testPathIgnorePatterns": ["/node_modules/", "files"]
+  "testPathIgnorePatterns": [
+    "/node_modules/",
+    "files"
+  ],
+  "transformIgnorePatterns": []
 }

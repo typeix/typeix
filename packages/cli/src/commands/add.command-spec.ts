@@ -85,7 +85,7 @@ describe("Add command", () => {
     ]);
     await action("typescript", {dryRun: false});
     expect(programCommandSpy).toHaveBeenCalledWith("add <package>");
-    expect(pkgMock).toBeCalledWith("typescript", "");
+    expect(pkgMock).toHaveBeenCalledWith("typescript", "");
   });
 
   test("Define Add DryRun", async () => {

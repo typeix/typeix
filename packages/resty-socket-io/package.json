@@ -31,15 +31,15 @@
     "access": "public"
   },
   "engines": {
-    "node": ">=18.0.0"
+    "node": "^26.0.0"
   },
   "dependencies": {
     "@typeix/modules": "^8.9.2",
     "@typeix/resty": "^8.9.2",
-    "socket.io": "~4.7.2"
+    "socket.io": "^4.8.4"
   },
   "devDependencies": {
-    "socket.io-client": "~4.7.2"
+    "socket.io-client": "^4.8.4"
   },
   "gitHead": "b6d5a43b5e12422de34771f64556937ef774416b"
 }

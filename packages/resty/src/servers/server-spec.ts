@@ -291,7 +291,7 @@ describe("server", () => {
     } catch (e) {
       expect(() => {
         throw e;
-      }).toThrow(new RouterError("Server must be initialized on @RootModule", 500));
+      }).toThrow("Server must be initialized on @RootModule");
     }
   });
 

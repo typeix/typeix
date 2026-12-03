@@ -36,6 +36,11 @@ aws lambda adapter, (gcp & azure will be added).
 
 </p>
 
+## DEV
+- npm install
+- npm run build
+- npm run test
+
 ## Core Packages
 * [@typeix/cli](packages/cli)
 * [@typeix/metadata](packages/metadata)

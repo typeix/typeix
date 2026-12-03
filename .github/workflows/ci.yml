@@ -6,13 +6,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Setup Node
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
-          node-version: '18.x'
-      - name: Clean Install
-        run: npm ci
-      - name: Install Packages
-        run: npm run bootstrap
+          node-version: '26.x'
+      - name: Install Dependencies
+        run: npm install
       - name: Typeix Build
         run: npm run build
       - name: Typeix Test

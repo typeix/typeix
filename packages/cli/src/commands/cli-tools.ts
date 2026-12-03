@@ -19,10 +19,11 @@ import {EventEmitter} from "events";
 const nodeExternals = require("webpack-node-externals");
 const ForkTsCheckerWebpackPlugin = require("fork-ts-checker-webpack-plugin");
 const TsconfigPathsPlugin = require("tsconfig-paths-webpack-plugin");
-import * as webpack from "webpack";
+const webpack = require("webpack");
+import type {Configuration} from "webpack";
 import * as inquirer from "inquirer";
 import * as ts from "typescript";
-import * as chalk from "chalk";
+const chalk = require("chalk");
 
 @Injectable()
 export class CliTools {
@@ -74,7 +75,7 @@ export class CliTools {
     const {tsConfigPath, tpxConfigPath, compilerOptions} = tpxCompilerOptions;
     const {cliConfig} = await this.loadTypescriptWithConfig(tsConfigPath, tpxConfigPath, compilerOptions);
     const entryFile = tpxCompilerOptions.entryFile ?? cliConfig.entryFile;
-    const config: webpack.Configuration = cfgPath ? await this.loadBinary(normalize(join(process.cwd(), cfgPath))) : {
+    const config: Configuration = cfgPath ? await this.loadBinary(normalize(join(process.cwd(), cfgPath))) : {
       entry: entryFile.replace(`(.*)(${cliConfig.distRoot}\\/)(.*).js`, `$1${cliConfig.sourceRoot}/$3.ts`),
       devtool: tpxCompilerOptions?.isDebugEnabled ? "inline-source-map" : false,
       target: "node",
