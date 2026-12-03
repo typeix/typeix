@@ -41,7 +41,7 @@ export class NewCommand implements IAfterConstruct {
         "Programming language to be used (TypeScript or JavaScript)."
       )
       .option(
-        "-tpx, --tpx-version [version]",
+        "--tpx-version [version]",
         "Typeix Version.",
         pkg.version
       )

@@ -106,5 +106,6 @@ dist
 
 # packages
 .idea
+.qwen
 *.iml
 lcov.info

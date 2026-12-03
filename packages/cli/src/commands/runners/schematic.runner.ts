@@ -1,12 +1,6 @@
 import {AbstractRunner} from "./abstract-runner";
 import {Injectable} from "@typeix/di";
-interface SchematicEntry {
-  name: string;
-  alias: string;
-  description: string;
-}
-
-const schematics: Array<SchematicEntry> = require("./schematics.json");
+import {schematics} from "./schematics";
 import {isBoolean, isFalsy, isString, isTruthy} from "@typeix/utils";
 import {strings} from "@angular-devkit/core";
 const Table = require("cli-table3");
