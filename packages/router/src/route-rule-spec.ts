@@ -29,12 +29,12 @@ describe("RouteRule", () => {
     expect(result).toEqual({ ...expected, path: uri.pathname,  url: uri});
 
     path = "/home/123-not-found?query=1&base=2&query=2";
-    uri = Router.parseURI(path, {})
+    uri = Router.parseURI(path, {});
     result = await route.parseRequest(uri, "GET", {});
     expect(result).toEqual(null);
 
     path = "/home/123/abc?query=1&base=2&query=2";
-    uri = Router.parseURI(path, {})
+    uri = Router.parseURI(path, {});
     result = await route.parseRequest(uri, "GET", {});
     expect(result).toEqual(null);
   });
@@ -57,7 +57,7 @@ describe("RouteRule", () => {
       path: uri.pathname,
       params: {id: "123"},
       headers: {},
-      url: uri,
+      url: uri
     });
   });
 

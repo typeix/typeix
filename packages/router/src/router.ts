@@ -44,6 +44,14 @@ export class Router {
    * @param {Array<Promise<ICreatedRoute>>} routes
    */
   private routes: Array<Promise<ICreatedRoute>> = [];
+  /**
+   * Await-once view of `routes`, rebuilt when the number of rules changes
+   */
+  private resolvedRoutes: Array<ICreatedRoute> | undefined;
+  /**
+   * Rules grouped by method, undefined when a rule has no method and the router must scan all
+   */
+  private methodIndex: Map<string, Array<ICreatedRoute>> | undefined;
 
   /**
    * Helper to parse request.url
@@ -117,6 +125,7 @@ export class Router {
    */
   addRule(Class: TRoute, config?: IRouteConfig): void {
     this.routes.push(this.createRule(Class, config));
+    this.resolvedRoutes = undefined;
   }
 
   /**
@@ -138,8 +147,22 @@ export class Router {
     headers: { [key: string]: any }
   ): Promise<IResolvedRoute> {
     const uri = Router.parseURI(path, headers);
-    for (const createdRoutePromise of this.routes) {
-      const route = await createdRoutePromise;
+    /**
+     * Resolved once instead of per request: `this.routes` holds promises, and awaiting the
+     * same settled promise for every rule made the walk cost an async hop per rule on top of
+     * the rule's own promise.
+     */
+    await this.getResolvedRoutes();
+    /**
+     * A rule can only match its own method, so the walk is limited to that method. Falls back
+     * to the full list when a custom rule was added without a config and therefore has no
+     * method, which keeps "first rule wins" exact.
+     */
+    const routes = this.methodIndex === undefined ?
+      this.resolvedRoutes :
+      (this.methodIndex.get(method) ?? []);
+    for (const route of routes) {
+      /** rules are async by contract, a custom rule may resolve its route dynamically */
       const result = await route.rule.parseRequest(uri, method, headers);
       if (isObject(result)) {
         if (!injector.getParent()) {
@@ -394,6 +417,41 @@ export class Router {
   }
 
   /**
+   * Created routes with the promises already awaited, invalidated whenever a rule is added.
+   *
+   * Also rebuilds the per method index. `methodIndex` stays undefined when any rule has no
+   * method, which makes `parseRequest` scan the full list instead of risking a skipped rule.
+   */
+  private async getResolvedRoutes(): Promise<Array<ICreatedRoute>> {
+    if (this.resolvedRoutes === undefined || this.resolvedRoutes.length !== this.routes.length) {
+      this.resolvedRoutes = await Promise.all(this.routes);
+      this.methodIndex = this.buildMethodIndex(this.resolvedRoutes);
+    }
+    return this.resolvedRoutes;
+  }
+
+  /**
+   * Group rules by method, keeping the original order inside each group
+   * @param routes
+   */
+  private buildMethodIndex(routes: Array<ICreatedRoute>): Map<string, Array<ICreatedRoute>> | undefined {
+    if (routes.some(route => !isDefined(route.method))) {
+      return undefined;
+    }
+    const index = new Map<string, Array<ICreatedRoute>>();
+    for (const route of routes) {
+      const method = route.method as string;
+      const group = index.get(method);
+      if (group === undefined) {
+        index.set(method, [route]);
+      } else {
+        group.push(route);
+      }
+    }
+    return index;
+  }
+
+  /**
    * @since 1.0.0
    * @function
    * @name Router#createRule
@@ -411,7 +469,9 @@ export class Router {
     );
     return {
       injector,
-      rule: injector.get(Class)
+      rule: injector.get(Class),
+      /** used to build the per method index, undefined for a config-less custom rule */
+      method: config?.method
     };
   }
 }

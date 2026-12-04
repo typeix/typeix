@@ -1,5 +1,3 @@
-import {isDecorator} from "./metadata";
-
 export {
   IMetadata,
   defineMetadata,

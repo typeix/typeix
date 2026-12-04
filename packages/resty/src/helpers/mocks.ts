@@ -205,6 +205,7 @@ export class FakeServerResponse extends ServerResponse {
    * @description
    * Write data
    */
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   write(chunk: any, encoding: any, cb?: (error: Error | null | undefined) => void): boolean {
     this.message = asBuffer(chunk, this.message);
     return true;

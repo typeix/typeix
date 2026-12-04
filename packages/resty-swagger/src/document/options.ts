@@ -10,10 +10,11 @@ import {SecuritySchemeObject} from "../schema/openapi-types";
  */
 export interface DocumentOptions {
   info?: {
+    [key: string]: any;
+
     title?: string;
     version?: string;
     description?: string;
-    [key: string]: any;
   };
   servers?: Array<{url: string; description?: string}>;
   /** OpenAPI version, defaults to 3.1.0 */

@@ -10,8 +10,7 @@ import {
   Logger,
   isFalsy,
   isTruthy,
-  isObject,
-  isDefined
+  isObject
 } from "@typeix/resty";
 import {IModuleMetadata, SocketDefinition} from "../interfaces";
 import {ISocketControllerOptions, WebSocketController, Subscribe} from "../decorators";

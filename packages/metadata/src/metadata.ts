@@ -95,7 +95,7 @@ export function defineMetadata(metadataKey: any, metadataValue: any, target: Obj
 export function hasMetadata(metadataKey: any, target: Object, targetKey?: string | symbol): boolean {
   try {
     return Reflect.hasMetadata(metadataKey, target, targetKey);
-  } catch (e) {
+  } catch {
     return false;
   }
 }
@@ -110,7 +110,7 @@ export function hasMetadata(metadataKey: any, target: Object, targetKey?: string
 export function hasOwnMetadata(metadataKey: any, target: Object, targetKey?: string | symbol): boolean {
   try {
     return Reflect.hasOwnMetadata(metadataKey, target, targetKey);
-  } catch (e) {
+  } catch {
     return false;
   }
 }
@@ -174,7 +174,7 @@ export function deleteMetadata(metadataKey: any, target: Object, targetKey?: str
       clearMetadataCache();
     }
     return deleted;
-  } catch (e) {
+  } catch {
     return false;
   }
 }

@@ -55,7 +55,7 @@ export class RouteRule implements IRoute, IAfterConstruct {
    * @private
    *
    * @description
-   * Check if route is valid match
+   * Check if route is valid match.
    */
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   async parseRequest(uri: URI, method: string, headers: { [key: string]: any }): Promise<IResolvedRoute> {

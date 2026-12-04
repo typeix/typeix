@@ -142,11 +142,11 @@ export class SchemaRegistry implements TypeResolveContext {
       }
       const options = isObject(record.args) ? record.args : {};
       const propertyName = isString(options.name) && options.name.length > 0 ? options.name : key;
-      let schema = this.propertySchema(Class, record, options);
-      if (options.isArray && schema.type !== "array") {
-        schema = {type: "array", items: schema};
+      let propertySchema = this.propertySchema(Class, record, options);
+      if (options.isArray && propertySchema.type !== "array") {
+        propertySchema = {type: "array", items: propertySchema};
       }
-      properties[propertyName] = {...schema, ...extraOptions(options)};
+      properties[propertyName] = {...propertySchema, ...extraOptions(options)};
       if (options.required !== false) {
         required.push(propertyName);
       }

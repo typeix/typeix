@@ -926,8 +926,8 @@ describe("Injector",  () => {
       }
     }
 
-    const FLog = (value) => createMethodInterceptor(FLog, LoggerInterceptor, {value})
-    const DataLog = (value) => createMethodInterceptor(DataLog, LoggerInterceptor, {value})
+    const FLog = (value) => createMethodInterceptor(FLog, LoggerInterceptor, {value});
+    const DataLog = (value) => createMethodInterceptor(DataLog, LoggerInterceptor, {value});
 
 
     @Injectable()

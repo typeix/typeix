@@ -66,6 +66,8 @@ export interface ResponseObject {
 }
 
 export interface OperationObject {
+  [key: string]: any;
+
   tags?: Array<string>;
   summary?: string;
   description?: string;
@@ -75,7 +77,6 @@ export interface OperationObject {
   requestBody?: RequestBodyObject;
   responses: Record<string, ResponseObject>;
   security?: Array<Record<string, Array<string>>>;
-  [key: string]: any;
 }
 
 export interface PathItemObject {
@@ -83,6 +84,8 @@ export interface PathItemObject {
 }
 
 export interface SecuritySchemeObject {
+  [key: string]: any;
+
   type: string;
   description?: string;
   scheme?: string;
@@ -91,25 +94,27 @@ export interface SecuritySchemeObject {
   in?: string;
   flows?: any;
   openIdConnectUrl?: string;
-  [key: string]: any;
 }
 
 export interface OpenApiDocument {
+  [key: string]: any;
+
   openapi: string;
   info: {
+    [key: string]: any;
+
     title: string;
     version: string;
     description?: string;
-    [key: string]: any;
   };
   servers?: Array<{url: string; description?: string}>;
   tags?: Array<{name: string; description?: string}>;
   paths: Record<string, PathItemObject>;
   components?: {
+    [key: string]: any;
+
     schemas?: Record<string, SchemaObject | ReferenceObject>;
     securitySchemes?: Record<string, SecuritySchemeObject>;
-    [key: string]: any;
   };
   security?: Array<Record<string, Array<string>>>;
-  [key: string]: any;
 }

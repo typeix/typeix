@@ -40,15 +40,17 @@ import {DocumentOptions} from "./options";
  * locally so both scanners can share it without depending on decorator internals
  */
 export interface ModuleMetadataLike {
+  [key: string]: any;
+
   path?: string;
   controllers?: Array<any>;
   imports?: Array<any>;
-  [key: string]: any;
 }
 
 export interface ControllerMetadataLike {
-  path?: string;
   [key: string]: any;
+
+  path?: string;
 }
 
 /**

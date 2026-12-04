@@ -41,12 +41,25 @@ export declare type IRouteHandler = (injector: Injector, route: IResolvedRoute) 
  * Route definition
  */
 export interface IRoute {
+  /**
+   * Match a request against this rule.
+   *
+   * Asynchronous by contract: a custom rule is allowed to resolve a route dynamically
+   * (database, config service, feature flag) before answering.
+   */
   parseRequest(uri: URI, method: string, headers: { [key: string]: any }): Promise<IResolvedRoute>;
 }
 
 export interface ICreatedRoute {
   rule: IRoute;
   injector: Injector;
+  /**
+   * Http method this rule answers, taken from the rule config.
+   *
+   * Undefined for a custom IRoute added without a config, which makes the router fall back to
+   * scanning every rule so no rule is ever skipped.
+   */
+  method?: string;
 }
 /**
  * @since 7.0.0
