@@ -20,6 +20,20 @@ describe("utils test", () => {
     expect(uuid()).toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/);
   });
 
+  test("uuid returns a v4 shaped id", () => {
+    /** decorator ids are metadata keys, so the version and variant nibbles must be right */
+    expect(uuid()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(uuid().length).toBe(36);
+  });
+
+  test("uuid does not repeat", () => {
+    const ids = new Set<string>();
+    for (let index = 0; index < 20000; index++) {
+      ids.add(uuid());
+    }
+    expect(ids.size).toBe(20000);
+  });
+
   test("isSymbol", () => {
     expect(isSymbol(true)).toBeFalsy();
     expect(isSymbol(false)).toBeFalsy();
@@ -357,5 +371,47 @@ describe("utils test", () => {
   test("flatten", () => {
     expect(flatten([1, [2,1], [3], 1])).toEqual([1, 2, 1, 3, 1]);
     expect(flatten([1, 2, 3])).toEqual([1, 2, 3]);
+  });
+
+  test("flatten preserves order at any depth", () => {
+    expect(flatten([[1, 2], [3, [4, 5]], 6])).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(flatten([1, [2, [3, [4]]], 5])).toEqual([1, 2, 3, 4, 5]);
+    expect(flatten([[[[1]]]])).toEqual([1]);
+    expect(flatten([[], [[]], 1, [[], [2]]])).toEqual([1, 2]);
+  });
+
+  test("flatten returns an empty list for a non array", () => {
+    expect(flatten("x" as any)).toEqual([]);
+    expect(flatten(undefined as any)).toEqual([]);
+    expect(flatten({length: 1} as any)).toEqual([]);
+  });
+
+  test("flatten keeps object references and falsy values", () => {
+    const a = {id: 1};
+    const b = {id: 2};
+    const result = flatten([[a], [b, 0, false, null, ""], undefined]);
+    expect(result[0]).toBe(a);
+    expect(result[1]).toBe(b);
+    expect(result.slice(2)).toEqual([0, false, null, "", undefined]);
+  });
+
+  test("flatten does not copy the accumulator per element", () => {
+    /**
+     * Deterministic guard instead of a timing threshold: the previous reduce+concat
+     * implementation called `concat` once per element, which is what made it O(n^2).
+     */
+    const concat = jest.spyOn(Array.prototype, "concat");
+    try {
+      const nested = Array.from({length: 300}, (_, index) => [index, [index]]);
+      expect(flatten(nested).length).toBe(600);
+      expect(concat).not.toHaveBeenCalled();
+    } finally {
+      concat.mockRestore();
+    }
+  });
+
+  test("flatten handles a large flat list", () => {
+    const input = Array.from({length: 20000}, (_, index) => index);
+    expect(flatten(input).length).toBe(20000);
   });
 });
