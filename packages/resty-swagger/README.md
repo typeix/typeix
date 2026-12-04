@@ -1,0 +1,218 @@
+# @typeix/resty-swagger
+
+OpenAPI 3.1 document generation and Swagger UI for the [resty](../resty) framework.
+
+The document is generated from the routes `pipeServer` actually registered, so it cannot drift from the
+router, and document generation never mutates decorator metadata used by dependency injection.
+
+## Requirements
+
+- Node.js `^26.0.0`
+- `@typeix/resty` `^9.0.0`
+
+## Install
+
+```bash
+npm i @typeix/resty-swagger
+```
+
+## Quick start
+
+```ts
+import {createServer} from "http";
+import {pipeServer, Controller, GET, POST, Inject, PathParam, RootModule} from "@typeix/resty";
+import {pipeSwagger, ApiProperty, ApiResponse, ApiTags, ApiOperation} from "@typeix/resty-swagger";
+
+class UserDto {
+  @ApiProperty({example: "u-1"})
+  id: string;
+
+  @ApiProperty()
+  name: string;
+}
+
+@ApiTags("users")
+@Controller({path: "/users"})
+class UsersController {
+  @GET("/<id:(\\d+)>")
+  @ApiOperation({summary: "Get a user"})
+  @ApiResponse({status: 200, type: UserDto})
+  @ApiResponse({status: 404, description: "Not found"})
+  findById(@PathParam("id") id: number): UserDto {
+    return null;
+  }
+}
+
+@RootModule({shared_providers: [], controllers: [UsersController]})
+class Application {
+}
+
+async function bootstrap() {
+  const server = createServer();
+  await pipeServer(server, Application);
+  await pipeSwagger(server, Application, {
+    path: "/docs",
+    info: {title: "Users API", version: "1.0.0"}
+  });
+  server.listen(8080);
+}
+```
+
+`pipeSwagger` must be called after `pipeServer`, it reads the module injector that `pipeServer` stored on the
+root module class, exactly like `pipeWebSocket` does.
+
+| Route | Content |
+|---|---|
+| `GET /docs` | documentation page |
+| `GET /docs/openapi.json` | OpenAPI document |
+| `GET /docs/openapi.yaml` | same document as YAML, with `yaml: true` |
+
+## Decorators
+
+All decorators are metadata only, they never change runtime behavior.
+
+### Operations
+
+| Decorator | Level | Purpose |
+|---|---|---|
+| `@ApiTags("users")` | class | group operations, defaults to the controller name |
+| `@ApiOperation({summary, description, operationId, deprecated, tags})` | method | operation documentation |
+| `@ApiExcludeEndpoint()` | method | hide a route |
+| `@ApiExcludeController()` | class | hide all routes of a controller |
+
+### Parameters
+
+| Decorator | Purpose |
+|---|---|
+| `@ApiParam({name, type, description, example, pattern})` or `@ApiParam("id")` | path parameter |
+| `@ApiQuery({name, required, type, enum, example})` or `@ApiQuery("page")` | query parameter |
+| `@ApiHeader({name, required, type})` | header parameter |
+| `@ApiBody({type, required, description, example})` | request body |
+
+Path parameters are always documented, the name is taken from the route template.
+Query and header parameters must be declared, parameter names are erased at runtime.
+
+### Responses
+
+| Decorator | Purpose |
+|---|---|
+| `@ApiResponse({status, description, type, isArray, schema, example})` | repeatable per status code |
+| `@ApiProduces("application/xml")` | content type override |
+
+A response without type and with a `4xx`/`5xx` status references the shared `ErrorResponse` schema, which
+mirrors the payload `Router#requestHandler` produces on failure.
+
+`@Produces(...)` from resty is also honoured for the content type.
+
+### Security
+
+| Decorator | Purpose |
+|---|---|
+| `@ApiBearerAuth()` | `bearer` requirement, the http bearer scheme is registered automatically |
+| `@ApiSecurity("oauth2", ["read"])` | custom requirement, the scheme must be described in `securitySchemes` |
+
+### Models
+
+```ts
+enum Role {
+  Admin,
+  User
+}
+
+@ApiSchema({name: "User"})
+class UserDto {
+  @ApiProperty({example: "u-1", description: "Stable id"})
+  id: string;
+
+  @ApiProperty({required: false})
+  nickname: string;
+
+  @ApiProperty({enum: Role, enumName: "Role"})
+  role: Role;
+
+  @ApiProperty({type: () => [PostDto]})
+  posts: PostDto[];
+
+  @ApiHideProperty()
+  password: string;
+}
+```
+
+`type: () => Dto` is lazy and used to break circular imports. It is required for interfaces, unions,
+generics and arrays of models, because TypeScript erases those types at runtime.
+
+Every unknown option (`minLength`, `format`, `additionalProperties`, ...) is copied into the property schema.
+
+## Options
+
+`pipeSwagger` accepts document options and ui options in one object:
+
+| Option | Default | Description |
+|---|---|---|
+| `info` | `{title: "API", version: "1.0.0"}` | document info |
+| `servers` | – | server list |
+| `specVersion` | `"3.1.0"` | `"3.0.3"` for older code generators |
+| `tags`, `security`, `securitySchemes` | – | document level fields |
+| `include`, `exclude` | – | controller lists |
+| `operationIdFactory` | `controller.method` | operation id generator |
+| `strict` | `false` | throw when diagnostics were produced |
+| `path` | `"/docs"` | mount path |
+| `ui` | `"swagger"` | `"swagger"`, `"scalar"`, `"redoc"`, `"none"` |
+| `cdn` | `true` | load the ui from a CDN, `false` needs `swagger-ui-dist` |
+| `assets` | resolved `swagger-ui-dist` | directory with self hosted assets |
+| `yaml` | `false` | serve `/openapi.yaml` |
+| `title` | document title | page title |
+
+## Programmatic usage
+
+```ts
+import {SwaggerModule} from "@typeix/resty-swagger";
+
+// build time, walks the module graph without booting the server
+const document = SwaggerModule.createDocument(Application, {info: {title: "Users API", version: "1.0.0"}});
+await SwaggerModule.writeDocument(document, "openapi.json");
+
+// from a booted application
+const document = SwaggerModule.createDocumentFromInjector(moduleInjector);
+
+// custom mounting
+SwaggerModule.setup("/api-docs", injector, document, {ui: "scalar"});
+```
+
+A build time export can run in CI to keep a published spec under version control:
+
+```json
+{
+  "scripts": {
+    "openapi": "ts-node -e \"import {SwaggerModule} from '@typeix/resty-swagger'; SwaggerModule.writeDocument(SwaggerModule.createDocument(require('./src/app.module').Application), 'openapi.json')\""
+  }
+}
+```
+
+## Diagnostics
+
+A route that cannot be represented is reported, never emitted half broken:
+
+```
+[resty-swagger] warn: UsersController.create: route "*" skipped, wildcard segment is not expressible as an OpenAPI path
+[resty-swagger] warn: UserDto.meta: reflected type is not resolvable, annotate it with @ApiProperty({type})
+[resty-swagger] warn: duplicate route GET /dup, keeping the first definition
+```
+
+Diagnostics are attached to the document under a symbol and read with `getDiagnostics(document)`, so they are
+never serialized into the spec. `strict: true` turns them into an exception, which works well as a CI gate.
+
+## Limitations
+
+- **Interfaces, type aliases, unions and generics are erased.** Annotate them explicitly, `design:type` is
+  `Object` at runtime. This includes `import type` imports.
+- **Async return types are erased to `Promise`.** Use `@ApiResponse({type: UserDto})` for `Promise<UserDto>`.
+- **No query parameter inference.** Parameter names are not available at runtime, declare them with `@ApiQuery`.
+- **No parameter level swagger decorators.** Resty resolves handler arguments from the injector and reads
+  parameter tokens, a parameter decorator would change dependency injection at runtime.
+- **Regular expression and wildcard routes are skipped** with a diagnostic, they cannot be expressed as an
+  OpenAPI path.
+
+## License
+
+MIT

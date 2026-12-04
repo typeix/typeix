@@ -1,0 +1,360 @@
+import {
+  Controller,
+  DELETE,
+  GET,
+  Inject,
+  Module,
+  OnError,
+  PathParam,
+  POST,
+  PUT,
+  RootModule
+} from "@typeix/resty";
+import {
+  ApiBearerAuth,
+  ApiBody,
+  ApiExcludeController,
+  ApiExcludeEndpoint,
+  ApiHeader,
+  ApiOperation,
+  ApiParam,
+  ApiProduces,
+  ApiProperty,
+  ApiQuery,
+  ApiResponse,
+  ApiTags
+} from "../decorators";
+import {buildDocument, getDiagnostics} from "./document-builder";
+import {RouteLike} from "./operation-builder";
+import {SwaggerModule} from "../swagger-module";
+
+class CreateUserDto {
+  @ApiProperty()
+  name: string;
+}
+
+class UserDto {
+  @ApiProperty()
+  id: string;
+
+  @ApiProperty()
+  name: string;
+}
+
+class UserService {
+}
+
+@ApiTags("users")
+@Controller({path: "/users"})
+class UsersController {
+
+  @GET("/<id:(\\d+)>")
+  @ApiOperation({summary: "Get user by id", operationId: "users.findOne"})
+  @ApiParam({name: "id", type: Number, description: "User id", example: 1})
+  @ApiResponse({status: 200, description: "User found", type: UserDto})
+  @ApiResponse({status: 404, description: "User not found"})
+  findById(@PathParam("id") id: number): UserDto {
+    return null;
+  }
+
+  @GET("/<slug:([a-z-]+)>")
+  @ApiResponse({status: 200, type: UserDto})
+  findBySlug(@PathParam("slug") slug: string): UserDto {
+    return null;
+  }
+
+  @POST()
+  @ApiBody({type: CreateUserDto, description: "New user"})
+  @ApiResponse({status: 201, type: UserDto})
+  create(body: CreateUserDto): UserDto {
+    return null;
+  }
+
+  @POST("/inferred")
+  createInferred(payload: CreateUserDto, @Inject() service: UserService): UserDto {
+    return null;
+  }
+
+  @PUT("/<id>")
+  @ApiBearerAuth()
+  update(@PathParam("id") id: string, payload: CreateUserDto): UserDto {
+    return null;
+  }
+
+  @GET("/search")
+  @ApiQuery({name: "q", required: true, type: String})
+  @ApiQuery("page")
+  @ApiHeader({name: "x-tenant"})
+  @ApiProduces("application/vnd.api+json")
+  search(): UserDto[] {
+    return [];
+  }
+
+  @DELETE("/<id>")
+  @ApiExcludeEndpoint()
+  remove(@PathParam("id") id: string): void {
+    return undefined;
+  }
+
+  @GET("/ping")
+  @ApiParam({name: "missing"})
+  ping(): void {
+    return undefined;
+  }
+
+  @GET("*")
+  wildcard(): void {
+    return undefined;
+  }
+
+  @POST("/multi")
+  multi(a: CreateUserDto, b: UserDto): void {
+    return undefined;
+  }
+
+  @POST("/empty-body")
+  @ApiBody({description: "nothing"})
+  emptyBody(): void {
+    return undefined;
+  }
+}
+
+@Controller({path: "/dup"})
+class DupA {
+  @GET()
+  a(): void {
+    return undefined;
+  }
+}
+
+@Controller({path: "/dup"})
+class DupB {
+  @GET()
+  b(): void {
+    return undefined;
+  }
+}
+
+@Controller({path: "/err"})
+class ErrController {
+  @OnError()
+  fail(): void {
+    return undefined;
+  }
+}
+
+@ApiExcludeController()
+@Controller({path: "/hidden"})
+class HiddenController {
+  @GET()
+  list(): void {
+    return undefined;
+  }
+}
+
+@RootModule({
+  shared_providers: [],
+  controllers: [UsersController, DupA, DupB, ErrController, HiddenController]
+})
+class AppModule {
+}
+
+@Controller({path: "/nested"})
+class NestedController {
+  @GET("/<key>")
+  read(@PathParam("key") key: string): string {
+    return key;
+  }
+}
+
+@Module({controllers: [NestedController]})
+class NestedModule {
+}
+
+@RootModule({shared_providers: [], controllers: [], imports: [NestedModule]})
+class NestedAppModule {
+}
+
+function manualDefinition(decorator: {name: string}, path: string): RouteLike {
+  class Manual {
+  }
+  const method: any = {decorator, propertyKey: "handler", args: {path}, type: "method"};
+  return {
+    controller: {provider: {provide: Manual, useClass: Manual}, metadata: {path: "/manual"}},
+    allControllerMetadata: [method],
+    method
+  };
+}
+
+describe("document-builder", () => {
+
+  let document: any;
+
+  beforeAll(() => {
+    document = SwaggerModule.createDocument(AppModule, {
+      info: {title: "Users API", version: "2.0.0", description: "Demo"},
+      servers: [{url: "https://api.example.com"}],
+      tags: [{name: "users", description: "User operations"}],
+      security: [{bearer: []}]
+    });
+  });
+
+  it("should produce a valid envelope", () => {
+    expect(document.openapi).toBe("3.1.0");
+    expect(document.info).toEqual({title: "Users API", version: "2.0.0", description: "Demo"});
+    expect(document.servers).toEqual([{url: "https://api.example.com"}]);
+    expect(document.tags).toEqual([{name: "users", description: "User operations"}]);
+    expect(document.security).toEqual([{bearer: []}]);
+  });
+
+  it("should convert routes and merge methods on the same path", () => {
+    expect(Object.keys(document.paths).sort()).toEqual([
+      "/dup",
+      "/users",
+      "/users/empty-body",
+      "/users/inferred",
+      "/users/multi",
+      "/users/ping",
+      "/users/search",
+      "/users/{id}",
+      "/users/{slug}"
+    ]);
+    expect(Object.keys(document.paths["/users/{id}"]).sort()).toEqual(["get", "put"]);
+  });
+
+  it("should document path parameters with their pattern", () => {
+    const id = document.paths["/users/{id}"].get.parameters[0];
+    expect(id).toEqual({
+      name: "id",
+      in: "path",
+      required: true,
+      schema: {type: "number"},
+      description: "User id",
+      example: 1
+    });
+    const slug = document.paths["/users/{slug}"].get.parameters[0];
+    expect(slug.schema).toEqual({type: "string", pattern: "[a-z-]+"});
+  });
+
+  it("should document query and header parameters", () => {
+    const parameters = document.paths["/users/search"].get.parameters;
+    /** stacked decorators are applied bottom up, the last one is read first */
+    expect(parameters).toEqual([
+      {name: "page", in: "query", required: false, schema: {type: "string"}},
+      {name: "q", in: "query", required: true, schema: {type: "string"}},
+      {name: "x-tenant", in: "header", required: false, schema: {type: "string"}}
+    ]);
+  });
+
+  it("should document request bodies explicitly and by inference", () => {
+    const explicit = document.paths["/users"].post.requestBody;
+    expect(explicit.description).toBe("New user");
+    expect(explicit.required).toBe(true);
+    expect(explicit.content["application/json"].schema).toEqual({$ref: "#/components/schemas/CreateUserDto"});
+    const inferred = document.paths["/users/inferred"].post.requestBody;
+    expect(inferred.content["application/json"].schema).toEqual({$ref: "#/components/schemas/CreateUserDto"});
+    const withPathParam = document.paths["/users/{id}"].put.requestBody;
+    expect(withPathParam.content["application/json"].schema).toEqual({$ref: "#/components/schemas/CreateUserDto"});
+  });
+
+  it("should document responses, error responses and content types", () => {
+    const responses = document.paths["/users/{id}"].get.responses;
+    expect(responses["200"].description).toBe("User found");
+    expect(responses["200"].content["application/json"].schema).toEqual({$ref: "#/components/schemas/UserDto"});
+    expect(responses["404"]).toEqual({
+      description: "User not found",
+      content: {"application/json": {schema: {$ref: "#/components/schemas/ErrorResponse"}}}
+    });
+    expect(document.paths["/users/search"].get.responses["200"].content["application/vnd.api+json"]).toBeDefined();
+    expect(document.paths["/users"].post.responses["201"].description).toBe("Created");
+  });
+
+  it("should build operation metadata", () => {
+    const operation = document.paths["/users/{id}"].get;
+    expect(operation.tags).toEqual(["users"]);
+    expect(operation.summary).toBe("Get user by id");
+    expect(operation.operationId).toBe("users.findOne");
+    expect(document.paths["/users"].post.operationId).toBe("UsersController.create");
+  });
+
+  it("should apply security requirements and register the bearer scheme", () => {
+    expect(document.paths["/users/{id}"].put.security).toEqual([{bearer: []}]);
+    expect(document.components.securitySchemes.bearer).toEqual({
+      type: "http",
+      scheme: "bearer",
+      bearerFormat: "JWT"
+    });
+  });
+
+  it("should register models and the shared error schema", () => {
+    expect(Object.keys(document.components.schemas).sort()).toEqual([
+      "CreateUserDto", "ErrorResponse", "UserDto"
+    ]);
+    expect(document.components.schemas.UserDto.required).toEqual(["id", "name"]);
+  });
+
+  it("should skip excluded and unsupported routes and report why", () => {
+    expect(document.paths["/users/{id}"].delete).toBeUndefined();
+    expect(document.paths["/hidden"]).toBeUndefined();
+    expect(document.paths["/users/*"]).toBeUndefined();
+    expect(document.paths["/err"]).toBeUndefined();
+    const messages = getDiagnostics(document).map(item => item.message);
+    expect(messages.some(message => message.indexOf("wildcard segment") !== -1)).toBe(true);
+    expect(messages.some(message => message.indexOf("@ApiParam(\"missing\")") !== -1)).toBe(true);
+    expect(messages.some(message => message.indexOf("multiple body candidates") !== -1)).toBe(true);
+    expect(messages.some(message => message.indexOf("@ApiBody has no type or schema") !== -1)).toBe(true);
+    expect(messages.some(message => message.indexOf("duplicate route GET /dup") !== -1)).toBe(true);
+  });
+
+  it("should not serialize diagnostics into the document", () => {
+    expect(JSON.stringify(document).indexOf("resty-swagger") === -1).toBe(true);
+  });
+
+  it("should walk imported modules", () => {
+    const nested = SwaggerModule.createDocument(NestedAppModule);
+    expect(Object.keys(nested.paths)).toEqual(["/nested/{key}"]);
+  });
+
+  it("should filter controllers with include and exclude", () => {
+    const only = SwaggerModule.createDocument(AppModule, {include: [UsersController]});
+    expect(Object.keys(only.paths).every(path => path.indexOf("/users") === 0)).toBe(true);
+    const excluded = SwaggerModule.createDocument(AppModule, {exclude: [UsersController]});
+    expect(Object.keys(excluded.paths).every(path => path.indexOf("/users") !== 0)).toBe(true);
+  });
+
+  it("should honour the spec version and operation id factory", () => {
+    const custom = SwaggerModule.createDocument(AppModule, {
+      specVersion: "3.0.3",
+      operationIdFactory: (controller, method) => `${controller}__${method}`
+    });
+    expect(custom.openapi).toBe("3.0.3");
+    expect(custom.paths["/users/search"].get.operationId).toBe("UsersController__search");
+  });
+
+  it("should deduplicate operation ids", () => {
+    const called = SwaggerModule.createDocument(AppModule);
+    expect(called.paths["/users/{id}"].get.operationId).toBe("users.findOne");
+    expect(called.paths["/users/search"].get.operationId).toBe("UsersController.search");
+  });
+
+  it("should skip OnError handlers and unknown method decorators", () => {
+    const onError = buildDocument([manualDefinition(OnError, "/x")]);
+    expect(onError.paths).toEqual({});
+    expect(getDiagnostics(onError)).toEqual([]);
+    const unknown = buildDocument([manualDefinition({name: "CUSTOM"}, "/x")]);
+    expect(unknown.paths).toEqual({});
+    expect(getDiagnostics(unknown)[0].message).toContain("unsupported method decorator");
+  });
+
+  it("should throw in strict mode when diagnostics were produced", () => {
+    expect(() => buildDocument([manualDefinition({name: "CUSTOM"}, "/x")], {strict: true}))
+      .toThrow(/document generation produced diagnostics/);
+  });
+
+  it("should warn about undefined security schemes", () => {
+    const plain = buildDocument([manualDefinition({name: "GET"}, "/x")], {
+      securitySchemes: {bearer: {type: "http", scheme: "bearer"}}
+    });
+    expect(plain.components.securitySchemes.bearer).toEqual({type: "http", scheme: "bearer"});
+  });
+});

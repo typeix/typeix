@@ -1,0 +1,527 @@
+import {
+  getRoutePath,
+  Produces
+} from "@typeix/resty";
+import {IMetadata} from "@typeix/metadata";
+import {isArray, isDefined, isFunction, isNumber, isObject, isString} from "@typeix/utils";
+import {
+  ApiBody,
+  ApiBodyOptions,
+  ApiExcludeController,
+  ApiExcludeEndpoint,
+  ApiHeader,
+  ApiOperation,
+  ApiOperationOptions,
+  ApiParam,
+  ApiParamOptions,
+  ApiProduces,
+  ApiQuery,
+  ApiResponse,
+  ApiResponseOptions,
+  ApiSecurity,
+  ApiTags
+} from "../decorators";
+import {
+  SchemaObject,
+  OperationObject,
+  ParameterObject,
+  RequestBodyObject,
+  ResponseObject
+} from "../schema/openapi-types";
+import {SchemaRegistry} from "../schema/schema-registry";
+import {enumValues, resolveSchema, resolveTypeArg} from "../schema/type-resolver";
+import {findAllDecorators, findDecorator, getDesignParamTypes, getDesignReturnType, getProviderClass} from "../helpers/metadata";
+import {convertPath, ConvertedPath} from "./path-converter";
+import {Diagnostics} from "./diagnostics";
+import {DocumentOptions} from "./options";
+
+/**
+ * Structural view of @typeix/resty module and controller metadata, declared
+ * locally so both scanners can share it without depending on decorator internals
+ */
+export interface ModuleMetadataLike {
+  path?: string;
+  controllers?: Array<any>;
+  imports?: Array<any>;
+  [key: string]: any;
+}
+
+export interface ControllerMetadataLike {
+  path?: string;
+  [key: string]: any;
+}
+
+/**
+ * Route definition shape shared by the runtime scanner (@typeix/resty
+ * getRouteDefinitions) and the static scanner, so both produce the same document.
+ */
+export interface RouteLike {
+  module?: {provider: any; metadata: ModuleMetadataLike};
+  controller: {provider: any; metadata: ControllerMetadataLike};
+  allControllerMetadata: Array<IMetadata>;
+  method: IMetadata;
+  path?: string;
+}
+
+export interface OperationContext {
+  registry: SchemaRegistry;
+  diagnostics: Diagnostics;
+  options: DocumentOptions;
+  operationIds: Map<string, number>;
+}
+
+export interface BuiltOperation {
+  path: string;
+  method: string;
+  operation: OperationObject;
+}
+
+const METHOD_NAMES = ["get", "post", "put", "delete", "patch", "head", "options", "trace", "connect"];
+
+/**
+ * Handler parameter types contributed by the framework, never documented as payload
+ */
+const IGNORED_PARAM_TYPE_NAMES = new Set([
+  "IncomingMessage",
+  "ServerResponse",
+  "Http2ServerRequest",
+  "Http2ServerResponse",
+  "Injector",
+  "SyncInjector",
+  "FakeIncomingMessage",
+  "FakeServerResponse",
+  "Buffer",
+  "Array",
+  "Object",
+  "Function",
+  "Promise",
+  "String",
+  "Number",
+  "Boolean",
+  "BigInt",
+  "Date"
+]);
+
+const BODY_METHODS = ["post", "put", "patch"];
+
+const DEFAULT_DESCRIPTIONS: Record<string, string> = {
+  "200": "OK",
+  "201": "Created",
+  "202": "Accepted",
+  "204": "No Content",
+  "400": "Bad Request",
+  "401": "Unauthorized",
+  "403": "Forbidden",
+  "404": "Not Found",
+  "409": "Conflict",
+  "422": "Unprocessable Entity",
+  "500": "Internal Server Error"
+};
+
+/**
+ * Shape produced by Router.requestHandler on failure
+ * @see @typeix/router Router#requestHandler
+ */
+const ERROR_RESPONSE_SCHEMA: SchemaObject = {
+  type: "object",
+  properties: {
+    message: {type: "string"},
+    stack: {type: "array", items: {type: "string"}},
+    request: {
+      type: "object",
+      properties: {
+        method: {type: "string"},
+        url: {type: "string"},
+        headers: {type: "object", additionalProperties: {type: "string"}}
+      }
+    },
+    statusCode: {type: "number"}
+  }
+};
+
+function hasContent(schema: SchemaObject): boolean {
+  return isObject(schema) && Object.keys(schema).length > 0;
+}
+
+function defaultDescription(status: string): string {
+  return DEFAULT_DESCRIPTIONS[status] ?? "Response";
+}
+
+function contentTypeOf(schema: SchemaObject): string {
+  return schema.format === "binary" ? "application/octet-stream" : "application/json";
+}
+
+/**
+ * Build one operation, returns undefined when the route must be skipped
+ * @param definition
+ * @param context
+ */
+export function buildOperation(definition: RouteLike, context: OperationContext): BuiltOperation | undefined {
+  const controllerClass = getProviderClass(definition.controller.provider);
+  const controllerName = controllerClass?.name ?? "Controller";
+  const methodKey = String(definition.method.propertyKey);
+  const decoratorName = definition.method.decorator?.name ?? "";
+  if (decoratorName === "OnError") {
+    return undefined;
+  }
+  const httpMethod = decoratorName.toLowerCase();
+  if (METHOD_NAMES.indexOf(httpMethod) === -1) {
+    context.diagnostics.warn("method", `${controllerName}.${methodKey}: unsupported method decorator "${decoratorName}"`);
+    return undefined;
+  }
+  const records = definition.allControllerMetadata;
+  const methodRecords = records.filter(item => item.propertyKey === definition.method.propertyKey);
+  if (findDecorator(records, ApiExcludeController) || findDecorator(methodRecords, ApiExcludeEndpoint)) {
+    return undefined;
+  }
+  const routePath = isString(definition.path) ?
+    definition.path :
+    getRoutePath(definition as any, definition.module?.metadata?.path);
+  const converted = convertPath(routePath);
+  if (!converted.expressible) {
+    context.diagnostics.warn(
+      "path",
+      `${controllerName}.${methodKey}: route "${routePath}" skipped, ${converted.reason}`
+    );
+    return undefined;
+  }
+  const operationMeta = findDecorator(methodRecords, ApiOperation)?.args as ApiOperationOptions | undefined;
+  const operation: OperationObject = {
+    tags: buildTags(records, controllerName),
+    responses: {}
+  };
+  if (isString(operationMeta?.summary)) {
+    operation.summary = operationMeta.summary;
+  }
+  if (isString(operationMeta?.description)) {
+    operation.description = operationMeta.description;
+  }
+  if (operationMeta?.deprecated === true) {
+    operation.deprecated = true;
+  }
+  if (isArray(operationMeta?.tags) && operationMeta.tags.length > 0) {
+    operation.tags = operationMeta.tags.slice();
+  }
+  operation.operationId = uniqueOperationId(
+    resolveOperationId(controllerName, methodKey, converted.path, operationMeta, context),
+    context
+  );
+  const parameters = buildParameters(definition, converted, methodRecords, context);
+  if (parameters.length > 0) {
+    operation.parameters = parameters;
+  }
+  const requestBody = buildRequestBody(definition, methodRecords, context);
+  if (requestBody) {
+    operation.requestBody = requestBody;
+  }
+  operation.responses = buildResponses(definition, methodRecords, context);
+  const security = findAllDecorators(methodRecords, ApiSecurity)
+    .map(record => ({[record.args.name]: isArray(record.args.scopes) ? record.args.scopes : []}));
+  if (security.length > 0) {
+    operation.security = security;
+  }
+  return {path: converted.path, method: httpMethod, operation};
+}
+
+function buildTags(records: Array<IMetadata>, fallback: string): Array<string> {
+  const tags = findDecorator(records, ApiTags)?.args?.tags;
+  const values = isArray(tags) ? tags.filter(isString) : [];
+  return values.length > 0 ? values : [fallback];
+}
+
+function resolveOperationId(
+  controllerName: string,
+  methodKey: string,
+  path: string,
+  options: ApiOperationOptions | undefined,
+  context: OperationContext
+): string {
+  if (isString(options?.operationId) && options.operationId.length > 0) {
+    return options.operationId;
+  }
+  if (isFunction(context.options.operationIdFactory)) {
+    return context.options.operationIdFactory(controllerName, methodKey, path);
+  }
+  return `${controllerName}.${methodKey}`;
+}
+
+function uniqueOperationId(operationId: string, context: OperationContext): string {
+  const count = context.operationIds.get(operationId) ?? 0;
+  context.operationIds.set(operationId, count + 1);
+  return count === 0 ? operationId : `${operationId}_${count}`;
+}
+
+function buildParameters(
+  definition: RouteLike,
+  converted: ConvertedPath,
+  methodRecords: Array<IMetadata>,
+  context: OperationContext
+): Array<ParameterObject> {
+  const controllerName = getProviderClass(definition.controller.provider)?.name ?? "Controller";
+  const methodKey = String(definition.method.propertyKey);
+  const parameters: Array<ParameterObject> = [];
+  const explicitParams = findAllDecorators(methodRecords, ApiParam).map(record => record.args as ApiParamOptions);
+  const pathNames = converted.params.map(item => item.name);
+  for (const pathParam of converted.params) {
+    const explicit = explicitParams.find(item => item.name === pathParam.name);
+    const parameter: ParameterObject = {
+      name: pathParam.name,
+      in: "path",
+      required: true,
+      schema: parameterSchema(explicit, pathParam.pattern, context)
+    };
+    if (isString(explicit?.description)) {
+      parameter.description = explicit.description;
+    }
+    if (explicit?.deprecated === true) {
+      parameter.deprecated = true;
+    }
+    if (explicit?.example !== undefined) {
+      parameter.example = explicit.example;
+    }
+    parameters.push(parameter);
+  }
+  for (const explicit of explicitParams) {
+    if (!isString(explicit.name) || pathNames.indexOf(explicit.name) === -1) {
+      context.diagnostics.warn(
+        "param",
+        `${controllerName}.${methodKey}: @ApiParam("${explicit.name}") does not match a parameter of "${converted.path}"`
+      );
+    }
+  }
+  for (const record of findAllDecorators(methodRecords, ApiQuery)) {
+    const parameter = queryOrHeaderParameter(record.args as ApiParamOptions, "query", controllerName, methodKey, context);
+    if (parameter) {
+      parameters.push(parameter);
+    }
+  }
+  for (const record of findAllDecorators(methodRecords, ApiHeader)) {
+    const parameter = queryOrHeaderParameter(record.args as ApiParamOptions, "header", controllerName, methodKey, context);
+    if (parameter) {
+      parameters.push(parameter);
+    }
+  }
+  return parameters;
+}
+
+function queryOrHeaderParameter(
+  options: ApiParamOptions,
+  location: "query" | "header",
+  controllerName: string,
+  methodKey: string,
+  context: OperationContext
+): ParameterObject | undefined {
+  if (!isString(options.name) || options.name.length === 0) {
+    context.diagnostics.warn("param", `${controllerName}.${methodKey}: @Api${location === "query" ? "Query" : "Header"} without name`);
+    return undefined;
+  }
+  const parameter: ParameterObject = {
+    name: options.name,
+    in: location,
+    required: options.required === true,
+    schema: parameterSchema(options, undefined, context)
+  };
+  if (isString(options.description)) {
+    parameter.description = options.description;
+  }
+  if (options.deprecated === true) {
+    parameter.deprecated = true;
+  }
+  if (options.example !== undefined) {
+    parameter.example = options.example;
+  }
+  return parameter;
+}
+
+function parameterSchema(
+  options: ApiParamOptions | undefined,
+  pattern: string | undefined,
+  context: OperationContext
+): SchemaObject {
+  if (isObject(options?.schema) && !isArray(options?.schema)) {
+    return options.schema;
+  }
+  let schema: SchemaObject = {type: "string"};
+  if (isDefined(options?.type)) {
+    schema = resolveSchema(resolveTypeArg(options.type), context.registry);
+  }
+  if (isDefined(options?.enum)) {
+    const values = enumValues(options.enum);
+    schema = {type: values.every(isString) ? "string" : "integer", enum: values};
+  }
+  if (options?.isArray === true) {
+    schema = {type: "array", items: schema};
+  }
+  const paramPattern = isString(options?.pattern) ? options.pattern : pattern;
+  if (isString(paramPattern) && paramPattern.length > 0 && schema.type === "string") {
+    schema.pattern = paramPattern;
+  }
+  return schema;
+}
+
+function buildRequestBody(
+  definition: RouteLike,
+  methodRecords: Array<IMetadata>,
+  context: OperationContext
+): RequestBodyObject | undefined {
+  const controllerName = getProviderClass(definition.controller.provider)?.name ?? "Controller";
+  const methodKey = String(definition.method.propertyKey);
+  const explicit = findDecorator(methodRecords, ApiBody)?.args as ApiBodyOptions | undefined;
+  if (explicit) {
+    let schema: SchemaObject = isObject(explicit.schema) ?
+      explicit.schema :
+      (isDefined(explicit.type) ? resolveSchema(resolveTypeArg(explicit.type), context.registry) : {});
+    if (explicit.isArray === true && schema.type !== "array") {
+      schema = {type: "array", items: schema};
+    }
+    if (!hasContent(schema)) {
+      context.diagnostics.warn(
+        "body",
+        `${controllerName}.${methodKey}: @ApiBody has no type or schema, request body skipped`
+      );
+      return undefined;
+    }
+    const media: Record<string, any> = {schema};
+    if (explicit.example !== undefined) {
+      media.example = explicit.example;
+    }
+    const body: RequestBodyObject = {
+      required: explicit.required !== false,
+      content: {[contentTypeOf(schema)]: media}
+    };
+    if (isString(explicit.description)) {
+      body.description = explicit.description;
+    }
+    return body;
+  }
+  const inferred = inferBodyType(definition, context);
+  if (!inferred) {
+    return undefined;
+  }
+  const inferredSchema = resolveSchema(inferred, context.registry);
+  return {required: true, content: {[contentTypeOf(inferredSchema)]: {schema: inferredSchema}}};
+}
+
+/**
+ * Infer a request body only when it is unambiguous.
+ *
+ * Parameter names are not available at runtime, so query parameters can only be
+ * documented through @ApiQuery. A body needs no name, but the type has to be a
+ * single non injected class argument of POST/PUT/PATCH.
+ */
+function inferBodyType(definition: RouteLike, context: OperationContext): Function | undefined {
+  const controllerName = getProviderClass(definition.controller.provider)?.name ?? "Controller";
+  const methodKey = String(definition.method.propertyKey);
+  const httpMethod = (definition.method.decorator?.name ?? "").toLowerCase();
+  if (BODY_METHODS.indexOf(httpMethod) === -1) {
+    return undefined;
+  }
+  const records = definition.allControllerMetadata.filter(item => item.propertyKey === definition.method.propertyKey);
+  const decoratedIndices = new Set(
+    records.filter(item => item.type === "parameter").map(item => item.paramIndex)
+  );
+  const types = getDesignParamTypes(definition.allControllerMetadata, definition.method.propertyKey);
+  const candidates = types.filter((type, index) =>
+    !decoratedIndices.has(index) &&
+    isFunction(type) &&
+    !IGNORED_PARAM_TYPE_NAMES.has(type.name)
+  );
+  if (candidates.length > 1) {
+    context.diagnostics.warn(
+      "body",
+      `${controllerName}.${methodKey}: multiple body candidates ` +
+      `(${candidates.map(item => item.name).join(", ")}), annotate one with @ApiBody({type})`
+    );
+    return undefined;
+  }
+  return candidates[0];
+}
+
+function buildResponses(
+  definition: RouteLike,
+  methodRecords: Array<IMetadata>,
+  context: OperationContext
+): Record<string, ResponseObject> {
+  const records = findAllDecorators(methodRecords, ApiResponse);
+  const contentType = resolveContentType(methodRecords);
+  const returnType = getDesignReturnType(definition.allControllerMetadata, definition.method.propertyKey);
+  const responses: Record<string, ResponseObject> = {};
+  if (records.length === 0) {
+    const schema = responseSchema(returnType, context);
+    const response: ResponseObject = {description: defaultDescription("200")};
+    if (hasContent(schema)) {
+      response.content = {[contentType]: {schema}};
+    }
+    responses["200"] = response;
+    return responses;
+  }
+  for (const record of records) {
+    const options = record.args as ApiResponseOptions;
+    const status = String(isNumber(options.status) ? options.status : 200);
+    const response: ResponseObject = {
+      description: isString(options.description) ? options.description : defaultDescription(status)
+    };
+    if (isObject(options.headers)) {
+      response.headers = options.headers;
+    }
+    let schema: SchemaObject;
+    if (isObject(options.schema) && !isArray(options.schema)) {
+      schema = options.schema;
+    } else if (isDefined(options.type)) {
+      schema = resolveSchema(resolveTypeArg(options.type), context.registry);
+    } else if (Number(status) >= 400) {
+      schema = errorReference(context);
+    } else {
+      schema = responseSchema(returnType, context);
+    }
+    if (options.isArray === true && schema.type !== "array") {
+      schema = {type: "array", items: schema};
+    }
+    if (hasContent(schema)) {
+      const media: Record<string, any> = {schema};
+      if (options.example !== undefined) {
+        media.example = options.example;
+      }
+      const mediaType = isString(options.contentType) ? options.contentType : contentType;
+      response.content = {[mediaType]: media};
+    }
+    responses[status] = response;
+  }
+  return responses;
+}
+
+function responseSchema(type: any, context: OperationContext): SchemaObject {
+  if (type === undefined || type === Object) {
+    return {};
+  }
+  /**
+   * Return type of an async handler is Promise, the resolved type is erased.
+   * Document it with @ApiResponse({type}) instead of warning on every route.
+   */
+  if (isFunction(type) && type.name === "Promise") {
+    return {};
+  }
+  return resolveSchema(type, context.registry);
+}
+
+function resolveContentType(methodRecords: Array<IMetadata>): string {
+  const apiProduces = findDecorator(methodRecords, ApiProduces)?.args?.value;
+  if (isString(apiProduces)) {
+    return apiProduces;
+  }
+  const produces = findDecorator(methodRecords, Produces)?.args;
+  const value = produces?.value ?? produces?.args?.value;
+  if (isString(value)) {
+    return value;
+  }
+  return "application/json";
+}
+
+function errorReference(context: OperationContext): SchemaObject {
+  if (!context.registry.has("ErrorResponse")) {
+    context.registry.addComponent("ErrorResponse", ERROR_RESPONSE_SCHEMA);
+  }
+  return {$ref: "#/components/schemas/ErrorResponse"};
+}
+
+export {ERROR_RESPONSE_SCHEMA};
