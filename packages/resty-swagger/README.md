@@ -154,6 +154,8 @@ Every unknown option (`minLength`, `format`, `additionalProperties`, ...) is cop
 | `specVersion` | `"3.1.0"` | `"3.0.3"` for older code generators |
 | `tags`, `security`, `securitySchemes` | – | document level fields |
 | `include`, `exclude` | – | controller lists |
+| `includePathPrefix` | – | only document routes under these path prefixes |
+| `stripPathPrefix` | – | remove a prefix from documented paths |
 | `operationIdFactory` | `controller.method` | operation id generator |
 | `strict` | `false` | throw when diagnostics were produced |
 | `path` | `"/docs"` | mount path |
@@ -188,6 +190,83 @@ A build time export can run in CI to keep a published spec under version control
   }
 }
 ```
+
+## Multiple API versions
+
+One HTTP server serves exactly one root module. Calling `pipeServer` twice on the same server does not work: each
+call pipes its own `Router`, both listen to `request`, and the router that does not match answers 404 and ends the
+response, so every request fails. Put all versions inside one module graph and use module `path` as the version.
+
+### One application, one document
+
+```ts
+@Module({path: "/v1", controllers: [UsersV1Controller]})
+class V1Module {
+}
+
+@Module({path: "/v2", controllers: [UsersV2Controller]})
+class V2Module {
+}
+
+@RootModule({shared_providers: [], controllers: [], imports: [V1Module, V2Module]})
+class Application {
+}
+
+await pipeServer(server, Application);
+await pipeSwagger(server, Application, {path: "/docs"});
+```
+
+Routes are served as `/v1/users` and `/v2/users`, the document contains both, and Swagger UI can call both
+directly. A module `path` prefixes only its own controllers, ancestor module paths do not accumulate.
+
+Mark the old version as deprecated per operation with `@ApiOperation({deprecated: true})`, or hide it from the
+combined document with `exclude: [UsersV1Controller]`.
+
+### One document per version
+
+`pipeSwagger` can be called once per mount path, each call builds its own document:
+
+```ts
+await pipeSwagger(server, Application, {
+  path: "/docs/v1",
+  include: [UsersV1Controller],
+  info: {title: "Users API", version: "1.0.0"}
+});
+await pipeSwagger(server, Application, {
+  path: "/docs/v2",
+  include: [UsersV2Controller],
+  info: {title: "Users API", version: "2.0.0"}
+});
+```
+
+`include` filters by controller class. When the same controller is mounted under two versions, split by path
+instead, `includePathPrefix` matches whole segments so `/v1` does not match `/v10`:
+
+```ts
+await pipeSwagger(server, Application, {
+  path: "/docs/v1",
+  includePathPrefix: "/v1",
+  info: {title: "Items API", version: "1.0.0"}
+});
+```
+
+### Version in the server instead of the path
+
+To document `/users` instead of `/v2/users`, strip the prefix and move it into `servers`, which is how most public
+API references are laid out:
+
+```ts
+await pipeSwagger(server, Application, {
+  path: "/docs/v2",
+  includePathPrefix: "/v2",
+  stripPathPrefix: "/v2",
+  servers: [{url: "/v2"}],
+  info: {title: "Users API", version: "2.0.0"}
+});
+```
+
+A `stripPathPrefix` that matches nothing is reported as a diagnostic, so a typo does not silently produce a
+document with wrong paths.
 
 ## Diagnostics
 

@@ -99,6 +99,12 @@ export function buildDocument(
     item[built.method] = built.operation;
     paths[built.path] = item;
   }
+  if (isString(options.stripPathPrefix) && !context.strippedCount && Object.keys(paths).length > 0) {
+    diagnostics.warn(
+      "path",
+      `stripPathPrefix "${options.stripPathPrefix}" did not match any documented route, paths were kept as is`
+    );
+  }
   const schemas = registry.getSchemas();
   const securitySchemes: Record<string, SecuritySchemeObject> = {...(options.securitySchemes ?? {})};
   ensureSecuritySchemes(paths, securitySchemes, diagnostics);

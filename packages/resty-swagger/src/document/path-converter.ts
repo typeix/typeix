@@ -39,6 +39,59 @@ export function stripPattern(pattern: string): string {
 }
 
 /**
+ * Normalize a version prefix: leading slash, no trailing slash
+ * @param prefix `/v1/` -> `/v1`
+ */
+export function normalizePathPrefix(prefix: string): string {
+  if (!isString(prefix) || prefix.length === 0) {
+    return "/";
+  }
+  const withLeading = prefix.charAt(0) === "/" ? prefix : `/${prefix}`;
+  return withLeading.length > 1 && withLeading.endsWith("/") ? withLeading.slice(0, -1) : withLeading;
+}
+
+/**
+ * Check if a route belongs to one of the prefixes.
+ *
+ * Matching is on whole path segments, so `/v1` matches `/v1/users` but not `/v10/users`.
+ *
+ * @param path
+ * @param prefix single prefix or list of prefixes, undefined matches everything
+ */
+export function matchesPathPrefix(path: string, prefix?: string | Array<string>): boolean {
+  if (prefix === undefined) {
+    return true;
+  }
+  const prefixes: Array<string> = Array.isArray(prefix) ? prefix : [prefix];
+  if (prefixes.length === 0) {
+    return true;
+  }
+  return prefixes.some(item => {
+    const normalized = normalizePathPrefix(item);
+    return normalized === "/" || path === normalized || path.indexOf(`${normalized}/`) === 0;
+  });
+}
+
+/**
+ * Remove a version prefix from a route path
+ * @param path
+ * @param prefix
+ */
+export function stripPathPrefix(path: string, prefix: string): string {
+  const normalized = normalizePathPrefix(prefix);
+  if (normalized === "/") {
+    return path;
+  }
+  if (path === normalized) {
+    return "/";
+  }
+  if (path.indexOf(`${normalized}/`) === 0) {
+    return path.slice(normalized.length);
+  }
+  return path;
+}
+
+/**
  * Convert a typeix route path to an OpenAPI path template.
  *
  * `/<id>`      -> `/{id}`

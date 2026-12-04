@@ -26,6 +26,18 @@ export interface DocumentOptions {
   include?: Array<Function>;
   /** never document controllers in this list */
   exclude?: Array<Function>;
+  /**
+   * only document routes whose path starts with one of these prefixes, matched on whole
+   * segments, e.g. `/v1` matches `/v1/users` but not `/v10/users`
+   */
+  includePathPrefix?: string | Array<string>;
+  /**
+   * remove this prefix from documented paths.
+   *
+   * Use it with `servers: [{url: "/v2"}]` to document `/users` instead of `/v2/users`,
+   * which keeps the version in one place when each version is served from its own host.
+   */
+  stripPathPrefix?: string;
   operationIdFactory?: (controller: string, method: string, path: string) => string;
   /** throw when the document has diagnostics instead of only reporting them */
   strict?: boolean;

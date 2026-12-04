@@ -31,7 +31,7 @@ import {
 import {SchemaRegistry} from "../schema/schema-registry";
 import {enumValues, resolveSchema, resolveTypeArg} from "../schema/type-resolver";
 import {findAllDecorators, findDecorator, getDesignParamTypes, getDesignReturnType, getProviderClass} from "../helpers/metadata";
-import {convertPath, ConvertedPath} from "./path-converter";
+import {convertPath, ConvertedPath, matchesPathPrefix, stripPathPrefix} from "./path-converter";
 import {Diagnostics} from "./diagnostics";
 import {DocumentOptions} from "./options";
 
@@ -68,6 +68,8 @@ export interface OperationContext {
   diagnostics: Diagnostics;
   options: DocumentOptions;
   operationIds: Map<string, number>;
+  /** number of routes whose path was rewritten by stripPathPrefix */
+  strippedCount?: number;
 }
 
 export interface BuiltOperation {
@@ -174,9 +176,19 @@ export function buildOperation(definition: RouteLike, context: OperationContext)
   if (findDecorator(records, ApiExcludeController) || findDecorator(methodRecords, ApiExcludeEndpoint)) {
     return undefined;
   }
-  const routePath = isString(definition.path) ?
+  let routePath = isString(definition.path) ?
     definition.path :
     getRoutePath(definition as any, definition.module?.metadata?.path);
+  if (!matchesPathPrefix(routePath, context.options.includePathPrefix)) {
+    return undefined;
+  }
+  if (isString(context.options.stripPathPrefix)) {
+    const stripped = stripPathPrefix(routePath, context.options.stripPathPrefix);
+    if (stripped !== routePath) {
+      context.strippedCount = (context.strippedCount ?? 0) + 1;
+      routePath = stripped;
+    }
+  }
   const converted = convertPath(routePath);
   if (!converted.expressible) {
     context.diagnostics.warn(
