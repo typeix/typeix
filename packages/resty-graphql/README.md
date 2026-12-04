@@ -235,6 +235,56 @@ Batching is **disabled by default**; enable it with `maxBatchSize`.
 | `ui` | `true` | serve the built in playground on an html request |
 | `title` | `"GraphQL"` | playground title |
 | `sdl` | `false` | expose `{path}/schema.graphql` |
+| `maxDepth` | – | reject deeper selection sets |
+| `maxFieldCount` | – | reject operations selecting more fields |
+| `maskErrors` | `false` | replace resolver error messages |
+| `maskedMessage` | `"Internal server error"` | message used when masking |
+| `includeExtensions` | `false` | keep `extensions` on masked errors |
+| `onError` | – | log every error before masking |
+
+## Limits and error masking
+
+Both exist because the default `graphql` behaviour trusts the client.
+
+### Query limits
+
+```ts
+await pipeGraphQL(server, Application, {
+  path: "/graphql",
+  maxDepth: 8,
+  maxFieldCount: 200
+});
+```
+
+`maxDepth` counts selection set nesting, fragments are transparent and inline fragments add no depth. `maxFieldCount`
+counts field selections including aliases, with fragments expanded. Both are measured per operation, so an unused
+cheap operation does not mask an expensive one. A breach answers `400` before validation runs.
+
+These are **structural guards, not cost analysis**: every field counts as `1`, so a field backed by a full table
+scan costs the same as a scalar. For a real cost model, weigh fields per schema and add a persisted query
+allowlist or a reverse proxy timeout.
+
+### Error masking
+
+```ts
+await pipeGraphQL(server, Application, {
+  maskErrors: true,
+  onError: error => logger.error(error.originalError ?? error)
+});
+```
+
+`maskErrors` replaces messages of **execution** errors only, meaning errors carrying a `path`, i.e. thrown by a
+resolver. Parse and validation errors describe client input and keep their message. `path` and `locations` are kept
+so a client can still tell which field failed. `extensions` are dropped unless `includeExtensions: true`, because
+extensions regularly carry database payloads.
+
+`onError` always sees the real error, masked or not. Masking without `onError` throws the information away.
+
+```json
+// maskErrors: true
+{"data": null, "errors": [{"message": "Internal server error", "path": ["books"]}]}
+```
+
 
 ## Build time usage
 
@@ -275,8 +325,8 @@ Read them at runtime with `GraphQLModule.getDiagnostics(schema)`.
 - **Custom scalars as field types.** Only the built in `String`, `Number`, `Boolean`, `Date`, `Buffer`, `BigInt`
   and the exported `DateTime`/`Base64`/`JSON` are accepted. A user defined `GraphQLScalarType` is rejected with an
   explicit error rather than silently ignored.
-- **Query depth and complexity limits.** Nothing guards against a deeply nested or expensive query; add a reverse
-  proxy body/timeout limit or a persisted query allowlist in front of it.
+- **Query cost analysis.** `maxDepth` and `maxFieldCount` are structural guards; a real cost model with per field
+  weights is not implemented.
 - **`application/graphql-response+json`.** Only `application/json` is produced; the newer media type from the
   GraphQL-over-HTTP spec is not negotiated.
 - **Persisted queries and `@defer`/`@stream`.** Not supported.

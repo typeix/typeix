@@ -1,7 +1,6 @@
 import {
   DocumentNode,
   ExecutionResult,
-  GraphQLError,
   GraphQLSchema,
   NoSchemaIntrospectionCustomRule,
   execute,
@@ -14,6 +13,11 @@ import {getRequestBody, getRequest, getResponse, IRouteHandler, IResolvedRoute} 
 import {isArray, isObject, isString} from "@typeix/utils";
 import {renderPlayground} from "../ui/playground";
 import {RequestScope, REQUEST_SCOPE} from "../resolvers/request-scope";
+import {ErrorFormatOptions, errorOptionsOf, formatError, formatErrors} from "./errors";
+import {checkQueryLimits, QueryLimits} from "./limits";
+
+export {ErrorFormatOptions, formatError} from "./errors";
+export {checkQueryLimits, measureQueryShape, QueryLimits, QueryShape} from "./limits";
 
 /**
  * @since 9.0.0
@@ -23,7 +27,7 @@ import {RequestScope, REQUEST_SCOPE} from "../resolvers/request-scope";
  * @description
  * Http handler options
  */
-export interface GraphQLHandlerConfig {
+export interface GraphQLHandlerConfig extends QueryLimits, ErrorFormatOptions {
   schema: GraphQLSchema;
   /**
    * Module injector of the application.
@@ -50,17 +54,6 @@ interface OperationResult {
 
 const JSON_TYPE = "application/json; charset=utf-8";
 const HTML_TYPE = "text/html; charset=utf-8";
-
-/**
- * Format an error for the response, GraphQLError knows how to serialize itself
- * @param error
- */
-export function formatError(error: any): any {
-  if (error instanceof GraphQLError) {
-    return error.toJSON();
-  }
-  return {message: isString(error?.message) ? error.message : String(error)};
-}
 
 function acceptsHtml(headers: any): boolean {
   const accept = headers?.accept;
@@ -126,11 +119,12 @@ export async function runOperation(
   if (!isObject(payload) || !isString(payload.query)) {
     return badRequest("Must provide a query string.");
   }
+  const errorOptions: ErrorFormatOptions = errorOptionsOf(config);
   let document: DocumentNode;
   try {
     document = parse(payload.query);
   } catch (e) {
-    return {status: 400, body: {errors: [formatError(e)]}};
+    return {status: 400, body: {errors: [formatError(e, errorOptions)]}};
   }
   let variables = payload.variables;
   if (isString(variables) && variables.length > 0) {
@@ -140,12 +134,23 @@ export async function runOperation(
       return badRequest("Variables must be a valid JSON object.");
     }
   }
+  /**
+   * Limits are structural, they are checked before validation because a huge document is
+   * the cheap half of the attack and validation walks the whole thing
+   */
+  const limits = checkQueryLimits(document, config);
+  if (!limits.ok) {
+    return {status: 400, body: {errors: [{message: limits.message}]}};
+  }
   const rules = config.introspection === false ?
     [...specifiedRules, NoSchemaIntrospectionCustomRule] :
     specifiedRules;
   const validationErrors = validate(schema, document, rules);
   if (validationErrors.length > 0) {
-    return {status: 400, body: {errors: validationErrors.map(formatError)}};
+    return {
+      status: 400,
+      body: {errors: validationErrors.map(error => formatError(error, errorOptions))}
+    };
   }
   /**
    * graphql core executes a mutation regardless of the transport, so the restriction has
@@ -167,7 +172,27 @@ export async function runOperation(
     variableValues: isObject(variables) ? variables : undefined,
     operationName: isString(payload.operationName) ? payload.operationName : undefined
   });
-  return {status: 200, body: result};
+  return {status: 200, body: toResponseBody(result, errorOptions)};
+}
+
+/**
+ * Convert an execution result into a plain response body.
+ *
+ * The result cannot be returned as is once masking is possible: `GraphQLError` serializes
+ * itself and the router would stringify the unmasked message.
+ *
+ * @param result
+ * @param options
+ */
+export function toResponseBody(result: ExecutionResult, options: ErrorFormatOptions = {}): any {
+  const body: Record<string, any> = {data: result.data ?? null};
+  if (isArray(result.errors) && result.errors.length > 0) {
+    body.errors = formatErrors(result.errors, options);
+  }
+  if (isObject(result.extensions)) {
+    body.extensions = result.extensions;
+  }
+  return body;
 }
 
 /**

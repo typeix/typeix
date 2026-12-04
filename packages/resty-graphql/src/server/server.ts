@@ -93,7 +93,13 @@ export async function pipeGraphQL(
     maxBatchSize: config?.maxBatchSize,
     contextFactory: config?.contextFactory,
     ui: config?.ui,
-    title: config?.title
+    title: config?.title,
+    maxDepth: config?.maxDepth,
+    maxFieldCount: config?.maxFieldCount,
+    maskErrors: config?.maskErrors,
+    maskedMessage: config?.maskedMessage,
+    includeExtensions: config?.includeExtensions,
+    onError: config?.onError
   });
   router.post(base, handler);
   router.get(base, handler);

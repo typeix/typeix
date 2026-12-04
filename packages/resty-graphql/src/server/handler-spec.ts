@@ -186,6 +186,50 @@ describe("graphql handler", () => {
     expect(write.status).toBe(405);
   });
 
+  it("should reject a query over the depth limit", async () => {
+    const response = await run(
+      {query: "{ greeting { text } }"},
+      {maxDepth: 1}
+    );
+    expect(response.status).toBe(400);
+    expect(response.body.errors[0].message).toBe("Query depth 2 exceeds the maximum of 1");
+    expect(response.body.data).toBeUndefined();
+  });
+
+  it("should allow a query within the depth limit", async () => {
+    const response = await run({query: "{ greeting { text } }"}, {maxDepth: 2});
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual({greeting: {text: "hi"}});
+  });
+
+  it("should reject a query over the field count limit", async () => {
+    const response = await run({query: "{ hello greeting { text } }"}, {maxFieldCount: 2});
+    expect(response.status).toBe(400);
+    expect(response.body.errors[0].message).toContain("the maximum is 2");
+  });
+
+  it("should mask a resolver error end to end", async () => {
+    const response = await run({query: "{ fail }"}, {maskErrors: true});
+    expect(response.status).toBe(200);
+    expect(response.body.errors[0].message).toBe("Internal server error");
+    expect(response.body.errors[0].path).toEqual(["fail"]);
+  });
+
+  it("should not mask a validation error end to end", async () => {
+    const response = await run({query: "{ nope }"}, {maskErrors: true});
+    expect(response.status).toBe(400);
+    expect(response.body.errors[0].message).toContain("Cannot query field");
+  });
+
+  it("should log the real cause through onError while masking", async () => {
+    const logged: Array<string> = [];
+    await run({query: "{ fail }"}, {
+      maskErrors: true,
+      onError: error => logged.push(error.message)
+    });
+    expect(logged).toEqual(["boom"]);
+  });
+
   it("should format plain errors too", () => {
     expect(formatError(new Error("x"))).toEqual({message: "x"});
     expect(formatError("x")).toEqual({message: "x"});
