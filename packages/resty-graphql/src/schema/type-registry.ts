@@ -230,8 +230,20 @@ export class TypeRegistry {
     if (isRegisteredEnum(resolved) || (isObject(resolved) && isEnumType(resolved))) {
       return this.registerEnum(resolved as object);
     }
+    /**
+     * graphql scalar instances are objects with a `serialize` method, not constructors, so a
+     * custom GraphQLScalarType has to be rejected explicitly before the generic error
+     */
+    if (isObject(resolved) && isFunction((resolved as any).serialize)) {
+      throw new Error(
+        `custom scalar "${(resolved as any).name}" is not supported as a field type yet, use a built in scalar`
+      );
+    }
     if (!isFunction(resolved)) {
-      throw new Error(`unsupported field type "${String(resolved)}", use a class, an enum or a scalar`);
+      throw new Error(
+        `unsupported field type "${String(resolved)}", use a class, an enum or a built in scalar ` +
+        "(String, Number, Boolean, Date, Buffer, BigInt)"
+      );
     }
     switch (resolved) {
       case String:

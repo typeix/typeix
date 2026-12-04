@@ -5,6 +5,7 @@ import {
   GraphQLSchema,
   NoSchemaIntrospectionCustomRule,
   execute,
+  getOperationAST,
   parse,
   specifiedRules,
   validate
@@ -119,7 +120,8 @@ export async function runOperation(
   schema: GraphQLSchema,
   payload: any,
   contextValue: any,
-  config: GraphQLHandlerConfig
+  config: GraphQLHandlerConfig,
+  method = "POST"
 ): Promise<OperationResult> {
   if (!isObject(payload) || !isString(payload.query)) {
     return badRequest("Must provide a query string.");
@@ -144,6 +146,19 @@ export async function runOperation(
   const validationErrors = validate(schema, document, rules);
   if (validationErrors.length > 0) {
     return {status: 400, body: {errors: validationErrors.map(formatError)}};
+  }
+  /**
+   * graphql core executes a mutation regardless of the transport, so the restriction has
+   * to be enforced here: a GET must never cause a side effect
+   */
+  if (method === "GET") {
+    const operation = getOperationAST(document, isString(payload.operationName) ? payload.operationName : undefined);
+    if (operation && operation.operation !== "query") {
+      return {
+        status: 405,
+        body: {errors: [{message: `Method Not Allowed: ${operation.operation} over GET`}]}
+      };
+    }
   }
   const result: ExecutionResult = await execute({
     schema,
@@ -203,13 +218,13 @@ export function createGraphQLHandler(config: GraphQLHandlerConfig): IRouteHandle
           return {errors: [{message: `Batch size exceeds ${max}`}]};
         }
         const results = await Promise.all(
-          payload.map(item => runOperation(config.schema, item, contextValue, config))
+          payload.map(item => runOperation(config.schema, item, contextValue, config, request.method))
         );
-        const status = results.every(item => item.status === 400) ? 400 : 200;
+        const status = results.every(item => item.status >= 400) ? results[0].status : 200;
         response.statusCode = status;
         return results.map(item => item.body);
       }
-      const result = await runOperation(config.schema, payload, contextValue, config);
+      const result = await runOperation(config.schema, payload, contextValue, config, request.method);
       response.statusCode = result.status;
       return result.body;
     } catch {

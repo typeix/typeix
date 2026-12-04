@@ -1,6 +1,6 @@
 import {GraphQLSchema} from "graphql";
 import {Module, RootModule} from "@typeix/resty";
-import {Args, Field, ObjectType, Query, Resolver} from "../decorators";
+import {Args, Field, Mutation, ObjectType, Query, Resolver} from "../decorators";
 import {scanResolvers} from "../resolvers/resolver-scanner";
 import {buildSchema} from "../schema/schema-builder";
 import {formatError, GraphQLHandlerConfig, runOperation} from "./handler";
@@ -28,7 +28,18 @@ class GreetingResolver {
   fail(): string {
     throw new Error("boom");
   }
+
+  @Mutation(() => Greeting)
+  rename(@Args({name: "text", type: () => String, nullable: true}) text: string): Greeting {
+    sideEffects.push(text ?? "renamed");
+    return {text: text ?? "renamed"};
+  }
 }
+
+/**
+ * Side effects a GET request must never trigger
+ */
+const sideEffects: Array<string> = [];
 
 @Module({providers: [GreetingResolver], controllers: []})
 class GreetingModule {
@@ -60,8 +71,8 @@ describe("graphql handler", () => {
     };
   });
 
-  function run(payload: any, overrides?: Partial<GraphQLHandlerConfig>) {
-    return runOperation(schema, payload, contextValue, {...config, schema, ...(overrides ?? {})});
+  function run(payload: any, overrides?: Partial<GraphQLHandlerConfig>, method = "POST") {
+    return runOperation(schema, payload, contextValue, {...config, schema, ...(overrides ?? {})}, method);
   }
 
   it("should execute a query", async () => {
@@ -140,6 +151,39 @@ describe("graphql handler", () => {
     );
     expect(result.status).toBe(400);
     expect(result.body.errors[0].message).toContain("introspection");
+  });
+
+  it("should run a mutation over POST", async () => {
+    const response = await run({query: "mutation { rename(text: \"x\") { text } }"});
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual({rename: {text: "x"}});
+    expect(sideEffects).toEqual(["x"]);
+  });
+
+  it("should reject a mutation over GET without executing it", async () => {
+    const before = sideEffects.length;
+    const response = await run({query: "mutation { rename { text } }"}, undefined, "GET");
+    expect(response.status).toBe(405);
+    expect(response.body.errors[0].message).toContain("Method Not Allowed: mutation over GET");
+    expect(response.body.data).toBeUndefined();
+    expect(sideEffects.length).toBe(before);
+  });
+
+  it("should allow a query over GET", async () => {
+    const response = await run({query: "{ hello }"}, undefined, "GET");
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual({hello: "Hello world"});
+  });
+
+  it("should respect operationName when checking GET", async () => {
+    const document = `
+      query Read { hello }
+      mutation Write { rename { text } }
+    `;
+    const read = await run({query: document, operationName: "Read"}, undefined, "GET");
+    expect(read.status).toBe(200);
+    const write = await run({query: document, operationName: "Write"}, undefined, "GET");
+    expect(write.status).toBe(405);
   });
 
   it("should format plain errors too", () => {

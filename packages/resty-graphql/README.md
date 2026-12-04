@@ -92,7 +92,7 @@ async function bootstrap() {
 | Route | Content |
 |---|---|
 | `POST /graphql` | query and mutation execution |
-| `GET /graphql?query=...` | query only, mutations are rejected by graphql itself |
+| `GET /graphql?query=...` | queries only, a mutation over GET answers `405` and is not executed |
 | `GET /graphql` with `Accept: text/html` | built in playground |
 | `GET /graphql/schema.graphql` | SDL, with `sdl: true` |
 
@@ -211,13 +211,14 @@ read it, which is the natural place for per-request dataloaders.
 
 ## HTTP behaviour
 
-Status codes follow the GraphQL-over-HTTP specification:
+Status codes follow the GraphQL-over-HTTP specification for the behaviours implemented here:
 
 | Situation | Status |
 |---|---|
 | Execution with errors, `data` present or null | `200` |
 | Syntax or validation error, no execution | `400` |
 | Malformed JSON body or missing query | `400` |
+| Mutation or subscription sent over `GET` | `405` |
 | Batch larger than `maxBatchSize` | `400` |
 
 Batching is **disabled by default**; enable it with `maxBatchSize`.
@@ -271,6 +272,14 @@ Read them at runtime with `GraphQLModule.getDiagnostics(schema)`.
 - **SDL-first schemas.** The code-first path only.
 - **Federation.**
 - **Automatic type thunks.** A TypeScript transformer could infer `() => Type`, it is a separate project.
+- **Custom scalars as field types.** Only the built in `String`, `Number`, `Boolean`, `Date`, `Buffer`, `BigInt`
+  and the exported `DateTime`/`Base64`/`JSON` are accepted. A user defined `GraphQLScalarType` is rejected with an
+  explicit error rather than silently ignored.
+- **Query depth and complexity limits.** Nothing guards against a deeply nested or expensive query; add a reverse
+  proxy body/timeout limit or a persisted query allowlist in front of it.
+- **`application/graphql-response+json`.** Only `application/json` is produced; the newer media type from the
+  GraphQL-over-HTTP spec is not negotiated.
+- **Persisted queries and `@defer`/`@stream`.** Not supported.
 
 ## License
 
