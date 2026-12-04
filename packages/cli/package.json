@@ -1,6 +1,6 @@
 {
   "name": "@typeix/cli",
-  "version": "9.1.0-rc.1",
+  "version": "9.1.0-rc.2",
   "description": "Cli tools for Typeix",
   "main": "bin/typeix.js",
   "publishConfig": {
@@ -36,9 +36,9 @@
     "@angular-devkit/core": "^22.3.0",
     "@angular-devkit/schematics": "^22.3.0",
     "@angular-devkit/schematics-cli": "^22.3.0",
-    "@typeix/di": "^9.1.0-rc.1",
-    "@typeix/schematics": "^9.1.0-rc.1",
-    "@typeix/utils": "^9.1.0-rc.1",
+    "@typeix/di": "^9.1.0-rc.2",
+    "@typeix/schematics": "^9.1.0-rc.2",
+    "@typeix/utils": "^9.1.0-rc.2",
     "chalk": "~4.1.2",
     "chokidar": "^6.0.0",
     "cli-table3": "^0.6.5",
@@ -79,5 +79,5 @@
   "engines": {
     "node": "^26.0.0"
   },
-  "gitHead": "d3c95513660d4f32962123a8f4dcf2e1e169f653"
+  "gitHead": "63169969dd93dd9477446f7d664fa231e3e4fefd"
 }

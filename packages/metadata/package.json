@@ -1,6 +1,6 @@
 {
   "name": "@typeix/metadata",
-  "version": "9.1.0-rc.1",
+  "version": "9.1.0-rc.2",
   "description": "@typeix metadata apis::::",
   "main": "dist/index.js",
   "scripts": {
@@ -29,7 +29,7 @@
   },
   "homepage": "https://typeix.com",
   "dependencies": {
-    "@typeix/utils": "^9.1.0-rc.1",
+    "@typeix/utils": "^9.1.0-rc.2",
     "reflect-metadata": "~0.2.2"
   },
   "publishConfig": {
@@ -38,5 +38,5 @@
   "engines": {
     "node": "^26.0.0"
   },
-  "gitHead": "d3c95513660d4f32962123a8f4dcf2e1e169f653"
+  "gitHead": "63169969dd93dd9477446f7d664fa231e3e4fefd"
 }

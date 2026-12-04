@@ -1,7 +1,7 @@
 {
   "name": "@typeix/schematics",
   "testRunner": "jest-jasmine2",
-  "version": "9.1.0-rc.1",
+  "version": "9.1.0-rc.2",
   "files": [
     "dist/**/*"
   ],
@@ -24,7 +24,7 @@
     "@babel/preset-env": "^7.29.17",
     "@commitlint/cli": "~17.8.1",
     "@commitlint/config-angular": "~17.8.1",
-    "@typeix/resty": "^9.1.0-rc.1",
+    "@typeix/resty": "^9.1.0-rc.2",
     "@types/fs-extra": "~11.0.4",
     "@types/jest": "^30.0.0",
     "@types/node": "^26.6.11",
@@ -55,5 +55,5 @@
   "bugs": {
     "url": "https://github.com/typeix/schematics/issues"
   },
-  "gitHead": "d3c95513660d4f32962123a8f4dcf2e1e169f653"
+  "gitHead": "63169969dd93dd9477446f7d664fa231e3e4fefd"
 }
