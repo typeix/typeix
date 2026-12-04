@@ -9,18 +9,41 @@ tools for building efficient and scalable applications.
 </p>
 
 # @typeix/cli
-[![Build Status][travis-img]][travis-url]
+[![Build Status][actions-img]][actions-url]
 [![Coverage Status][coverage-img]][coverage-url]
 ![npm][npm-version-img]
 
 # Description
-The Typeix CLI is a command-line interface tool that helps you to initialize, develop, and maintain 
+The Typeix CLI is a command-line interface tool that helps you to initialize, develop, and maintain
 your Typeix applications.
 
 # Installation
 ```shell
 npm install -g @typeix/cli
 ```
+
+# Commands
+
+The binary is `typeix`:
+
+```bash
+typeix new my-app        # scaffold a new application
+typeix generate <name>   # run a schematic, e.g. controller, service, module
+typeix add <library>     # add a library to the project
+typeix remove <library>  # remove a library
+typeix update            # update dependencies
+typeix build             # build the project
+typeix start             # start the project
+typeix info              # print environment information
+```
+
+`typeix generate` delegates to [`@typeix/schematics`](../schematics), which provides the
+`application`, `sub-app`, `library`, `module`, `controller`, `service`, `provider`, `class`,
+`decorator` and `interceptor` generators.
+
+# Requirements
+
+- Node.js `^26.0.0`
 
 # Usage
 Learn more in the official documentation.
@@ -38,8 +61,8 @@ If you'd like to join them, please [read more here](https://docs.typeix.com/supp
 
 Typeix is [MIT licensed](LICENSE).
 
-[travis-url]: https://circleci.com/gh/typeix/typeix
-[travis-img]: https://img.shields.io/circleci/build/github/typeix/typeix/main
+[actions-url]: https://github.com/typeix/typeix/actions/workflows/ci.yml
+[actions-img]: https://github.com/typeix/typeix/actions/workflows/ci.yml/badge.svg
 [npm-version-img]: https://img.shields.io/npm/v/@typeix/cli
-[coverage-img]: https://coveralls.io/repos/github/typeix/cli/badge.svg?branch=master
-[coverage-url]: https://coveralls.io/github/typeix/cli?branch=master
+[coverage-img]: https://coveralls.io/repos/github/typeix/typeix/badge.svg?branch=main
+[coverage-url]: https://coveralls.io/github/typeix/typeix?branch=main

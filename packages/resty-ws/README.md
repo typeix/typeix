@@ -10,11 +10,23 @@ tools for building efficient and scalable applications.
 
 # @typeix/resty-ws
 
-[![Build Status][travis-img]][travis-url]
+[![Build Status][actions-img]][actions-url]
 [![Coverage Status][coverage-img]][coverage-url]
 ![npm][npm-version-img]
 
 Typeix websocket package for resty framework, each connection has dedicated controller instance and it's destroyed once connection is closed or staled.
+
+## Requirements
+
+- Node.js `^26.0.0`
+- `@typeix/resty` `^9.0.0`
+- `ws` as a peer dependency
+
+## Installing
+
+```bash
+npm i @typeix/resty-ws ws
+```
 
 ## Usage
 In example below you can find basic application server starter:
@@ -63,8 +75,30 @@ async function bootstrap() {
 export default bootstrap();
 ```
 
-[travis-url]: https://circleci.com/gh/typeix/typeix
-[travis-img]: https://img.shields.io/circleci/build/github/typeix/typeix/main
-[npm-version-img]: https://img.shields.io/npm/v/@typeix/resty
+## Decorators
+
+| Decorator | Level | Purpose |
+|---|---|---|
+| `@WebSocketController({socketOptions})` | class | declare a websocket controller, `socketOptions.path` is the endpoint |
+| `@Subscribe(event)` | method | handle an incoming event |
+| `@Args()` | parameter | inject every event argument |
+| `@Arg()` | parameter | inject the event body |
+
+`@Inject()` works as usual, so `socket`, `request`, `logger` and any provider in the module graph are injectable. A
+controller may also implement `IAfterConstruct` to run code once the instance exists.
+
+## Lifecycle
+
+- **One controller instance per connection**, created from a child injector and destroyed when the connection closes,
+  so per-connection state on the controller is safe.
+- **`pipeWebSocket` must run after `pipeServer`**, because it reads the module injector stored on the root module class.
+  It keeps its own state keyed by that class, so it never writes to the sealed module.
+- **Per-controller registration is logged at `debug` level**, not `info`.
+
+The package re-exports the `ws` `WebSocket` type so a single import is enough.
+
+[actions-url]: https://github.com/typeix/typeix/actions/workflows/ci.yml
+[actions-img]: https://github.com/typeix/typeix/actions/workflows/ci.yml/badge.svg
+[npm-version-img]: https://img.shields.io/npm/v/@typeix/resty-ws
 [coverage-img]: https://coveralls.io/repos/github/typeix/typeix/badge.svg?branch=main
 [coverage-url]: https://coveralls.io/github/typeix/typeix?branch=main

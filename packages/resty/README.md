@@ -10,13 +10,13 @@ framework for building scalable applications.
 
 # @typeix/resty Typescript framework for Node.js
 
-[![Build Status][travis-img]][travis-url]
+[![Build Status][actions-img]][actions-url]
 [![Coverage Status][coverage-img]][coverage-url]
 ![npm][npm-version-img]
 
 * [Typeix Official && Documentation](https://typeix.com)
 * `@typeix/resty` is typescript lightweight framework for node js
-* Works with node version >= 12.9.x > latest
+* Requires Node.js `^26.0.0` and TypeScript 6 with `experimentalDecorators` and `emitDecoratorMetadata` enabled
 
 # Resty
 Fast, unopinionated, minimalist REST framework for building efficient and scalable applications.
@@ -35,13 +35,41 @@ Resty has unique features:
 
 Fast start with [application starter kit](https://github.com/typeix/resty-webapp-starter).
 
-Documentation will be updated and each decorator and interface will be explained in separate section.
+## Bootstrapping
+
+`pipeServer` initialises the module graph, registers every route on the `Router` and stores the module injector on the
+root module class under the `"@typeix:moduleInjector"` key, then seals that class. Feature packages read that key, so
+they must run **after** `pipeServer` and reuse the same server:
+
+```ts
+import {createServer} from "http";
+import {pipeServer} from "@typeix/resty";
+
+const server = createServer();
+await pipeServer(server, Application);
+
+await pipeWebSocket(server, Application);              // @typeix/resty-ws
+await pipeGraphQL(server, Application, {path: "/graphql"});   // @typeix/resty-graphql
+await pipeSwagger(server, Application, {path: "/docs"});      // @typeix/resty-swagger
+
+server.listen(3000);
+```
+
+Things worth knowing:
+
+- **Calling `pipeServer` twice on one server does not merge applications.** Each call pipes its own `Router`, both
+  listen to `request`, and the one that does not match answers 404 — so every request fails. Put all modules in one
+  graph and use module `path` for versioning.
+- **The root module class is sealed**, so `pipeServer` cannot be used to stash state on it. Feature packages keep their
+  state in `WeakMap`s keyed by the class.
+- **Route registration is logged at `debug` level**, not `info`. Use `level: "debug"` on the `Logger` to see one line
+  per route.
 
 ## Usage
 In example below you can find basic application server starter:
 ```ts
 import {
-  pipeServer, Controller, Inject, ResolvedRoute,
+  pipeServer, Controller, Inject, ResolvedRoute, IResolvedRoute,
   GET, POST, OnError, RootModule, Logger, Router,
   addRequestInterceptor, BodyAsBufferInterceptor
 } from "@typeix/resty";
@@ -107,7 +135,7 @@ class ApplicationModule {}
 // START SERVER
 async function bootstrap() {
   const server = createServer();
-  const injector = await pipeServer(server, Application);
+  const injector = await pipeServer(server, ApplicationModule);
   server.on("error", e => console.error(e));
   server.listen(3000);
   return injector;
@@ -116,8 +144,77 @@ async function bootstrap() {
 export default bootstrap();
 ```
 
-[travis-url]: https://circleci.com/gh/typeix/typeix
-[travis-img]: https://img.shields.io/circleci/build/github/typeix/typeix/main
+## Controllers
+
+A controller is a class with `@Controller({path, interceptors?, providers?})`. Its `path` is prefixed to every route it
+declares.
+
+- **A new controller instance is created per request** from a child injector that is destroyed on `response.finish`.
+  That is what makes `@Inject() private request: IncomingMessage` legal, and it also means anything in
+  `@Controller({providers: [...]})` is per request.
+- **Handler arguments come from the injector**, not from parameter decorators. `getProviders` resolves them; a
+  parameter decorated with `@Inject(TOKEN)` is injected, and the rest reflect their declared type.
+- **The return value is written directly**: an object is `JSON.stringify`-ed, a `Buffer` or string is sent as is, and
+  `undefined` ends the response with no body.
+
+## Decorators
+
+Resty re-exports everything from `@typeix/di`, `@typeix/modules`, `@typeix/metadata`, `@typeix/logger`,
+`@typeix/router` and `@typeix/utils`, so a single import is usually enough.
+
+| Decorator | Level | Purpose |
+|---|---|---|
+| `@Controller({path, interceptors?, providers?})` | class | declare a controller and its path prefix |
+| `@RootModule({...})` | class | application root module |
+| `@Module({...})` | class | feature module |
+| `@GET(path?)` `@POST` `@PUT` `@DELETE` `@PATCH` `@HEAD` `@OPTIONS` `@TRACE` `@CONNECT` | method | REST route, `path` may be a string or a `RegExp` |
+| `@OnError(path?)` | method | error handler for the controller, `"*"` matches all routes |
+| `@PathParam(name)` | parameter | inject the named route parameter |
+| `@ResolvedRoute()` | property/parameter | inject the resolved route |
+| `@Inject(token?)` | property/parameter | inject a provider |
+| `@Injectable()` | class | register a class as a provider |
+| `@AfterConstruct()` | method | run immediately after the instance is created |
+| `@CreateProvider()` | property | create a fresh provider at the injection point, ignoring the parent |
+| `@AsyncInterceptor()` | method | intercept an async method call |
+| `@Produces(contentType)` | method | declare the response content type |
+| `@addRequestInterceptor(Class, args?)` | method/class | request interceptors, executed in order |
+
+Route paths support `<param>` and `<param:(regex)>`:
+
+```ts
+@GET("/users/<id:(\\d+)>")   // only digits
+@GET("/files/<name>")        // any single segment
+@GET("*")                    // catch-all
+```
+
+## Interceptors
+
+A request interceptor runs before the handler and may transform the body:
+
+```ts
+@POST()
+@addRequestInterceptor(BodyAsBufferInterceptor)
+action(body: Buffer) {
+  return body.toString();
+}
+```
+
+`BodyAsBufferInterceptor` is exported by resty. Method interceptors come from `@typeix/di` (`@AsyncInterceptor()` plus
+`createMethodInterceptor` / `createInterceptors` for programmatic use).
+
+## Ecosystem
+
+| Package | Adds |
+|---|---|
+| [`@typeix/resty-ws`](../resty-ws) | websocket controllers on the same injector |
+| [`@typeix/resty-socket-io`](../resty-socket-io) | socket.io adapter |
+| [`@typeix/resty-swagger`](../resty-swagger) | OpenAPI document and docs UI |
+| [`@typeix/resty-graphql`](../resty-graphql) | GraphQL endpoint |
+| [`@typeix/resty-aws-lambda`](../resty-aws-lambda) | Lambda handler |
+
+
+[actions-url]: https://github.com/typeix/typeix/actions/workflows/ci.yml
+[actions-img]: https://github.com/typeix/typeix/actions/workflows/ci.yml/badge.svg
 [npm-version-img]: https://img.shields.io/npm/v/@typeix/resty
 [coverage-img]: https://coveralls.io/repos/github/typeix/typeix/badge.svg?branch=main
 [coverage-url]: https://coveralls.io/github/typeix/typeix?branch=main

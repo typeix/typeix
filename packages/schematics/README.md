@@ -9,20 +9,41 @@ tools for building efficient and scalable applications.
 </p>
 
 # @typeix/schematics
-[![Build Status][travis-img]][travis-url]
+[![Build Status][actions-img]][actions-url]
 [![Coverage Status][coverage-img]][coverage-url]
 ![npm][npm-version-img]
 
 # Description
-The Typeix CLI is a command-line interface tool that helps you to initialize, develop, and maintain 
-your Typeix applications.
+Angular-style schematics that scaffold Typeix code. These are the generators used by
+[`@typeix/cli`](../cli), and they can also be run directly with the Angular CLI tooling or programmatically.
 
 # Installation
 ```shell
 npm install -g @typeix/schematics
 ```
 
+# Generators
+
+| Name | Produces |
+|---|---|
+| `application` | a new application |
+| `sub-app` | an application inside an existing workspace |
+| `library` | a shared library |
+| `module` | a `@Module()` class |
+| `controller` | a `@Controller()` class |
+| `service` | an injectable service |
+| `provider` | a provider |
+| `class` | a plain class |
+| `decorator` | a decorator |
+| `interceptor` | a request or method interceptor |
+
 # Usage
+
+```bash
+typeix generate controller users
+ng generate @typeix/schematics:controller users
+```
+
 Learn more in the official documentation.
 
 ## Support
@@ -37,8 +58,8 @@ If you'd like to join them, please [read more here](https://docs.typeix.com/supp
 
 Typeix is [MIT licensed](LICENSE).
 
-[travis-url]: https://circleci.com/gh/typeix/typeix
-[travis-img]: https://img.shields.io/circleci/build/github/typeix/typeix/main
+[actions-url]: https://github.com/typeix/typeix/actions/workflows/ci.yml
+[actions-img]: https://github.com/typeix/typeix/actions/workflows/ci.yml/badge.svg
 [npm-version-img]: https://img.shields.io/npm/v/@typeix/schematics
-[coverage-img]: https://coveralls.io/repos/github/typeix/schematics/badge.svg?branch=master
-[coverage-url]: https://coveralls.io/github/typeix/schematics?branch=master
+[coverage-img]: https://coveralls.io/repos/github/typeix/typeix/badge.svg?branch=main
+[coverage-url]: https://coveralls.io/github/typeix/typeix?branch=main

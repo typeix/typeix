@@ -8,14 +8,36 @@ A progressive <a href="https://nodejs.org" target="_blank">Node.js</a>
 framework for building scalable applications.
 </p>
 
-# @typeix/resty Typescript framework for Node.js
+# @typeix/resty-aws-lambda
 
-[![Build Status][travis-img]][travis-url]
+[![Build Status][actions-img]][actions-url]
 [![Coverage Status][coverage-img]][coverage-url]
 ![npm][npm-version-img]
 
 * [Typeix Official && Documentation](https://typeix.com)
-* `@typeix/resty-aws-lambda` is lambda adapter for resty server
+* `@typeix/resty-aws-lambda` is the lambda adapter for a resty server
+
+## Requirements
+
+- Node.js `^26.0.0`
+- `@typeix/resty` `^9.0.0`
+
+## Installing
+
+```bash
+npm i @typeix/resty-aws-lambda
+```
+
+## API
+
+| Export | Purpose |
+|---|---|
+| `lambdaServer(ApplicationModule)` | returns an AWS Lambda handler wrapping the resty application |
+| `isGatewayProxyEvent(event)` | is the event an API Gateway proxy event |
+| `isGatewayProxyAuthEvent(event)` | is the event an API Gateway proxy event with an authorizer |
+
+The adapter builds the resty application once, then reuses it across invocations, so the module graph and every
+singleton provider are created on the first (cold) invocation only.
 
 # Starters
 * TBD
@@ -23,7 +45,7 @@ framework for building scalable applications.
 ## Example Usage
 ```ts
 import {
-  Controller, Inject, ResolvedRoute, 
+  Controller, Inject, ResolvedRoute,
   GET, POST, OnError, RootModule, Logger, Router
 } from "@typeix/resty";
 import {lambdaServer} from "@typeix/resty-aws-lambda";
@@ -49,7 +71,7 @@ class HomeController {
   }
 
   @POST()
-  actionAjax(@RequestBody() body: Buffer) {
+  actionAjax(body: Buffer) {
     return JSON.stringify(body.toString());
   }
 
@@ -85,8 +107,8 @@ class ApplicationModule {}
 export const handler = lambdaServer(ApplicationModule);
 ```
 
-[travis-url]: https://circleci.com/gh/typeix/typeix
-[travis-img]: https://img.shields.io/circleci/build/github/typeix/typeix/main
-[npm-version-img]: https://img.shields.io/npm/v/@typeix/resty
+[actions-url]: https://github.com/typeix/typeix/actions/workflows/ci.yml
+[actions-img]: https://github.com/typeix/typeix/actions/workflows/ci.yml/badge.svg
+[npm-version-img]: https://img.shields.io/npm/v/@typeix/resty-aws-lambda
 [coverage-img]: https://coveralls.io/repos/github/typeix/typeix/badge.svg?branch=main
 [coverage-url]: https://coveralls.io/github/typeix/typeix?branch=main

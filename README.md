@@ -10,7 +10,7 @@ tools for building efficient and scalable applications.
 
 # @typeix
 [![lerna](https://img.shields.io/badge/maintained%20with-lerna-cc00ff.svg)](https://lerna.js.org/)
-[![Build Status][travis-img]][travis-url]
+[![Build Status][actions-img]][actions-url]
 [![Coverage Status][coverage-img]][coverage-url]
 ![npm][npm-version-img]
 
@@ -25,6 +25,120 @@ allowing for easy use of the myriad third-party plugins which are available.
 </p>
 
 
+## Requirements
+
+| | |
+|---|---|
+| Node.js | `^26.0.0` (LTS only) |
+| TypeScript | 6.x, with `experimentalDecorators` and `emitDecoratorMetadata` enabled |
+| Module system | CommonJS output (`target: es2019`) |
+
+Decorator metadata is what makes the framework work, so `emitDecoratorMetadata` is required, not optional.
+
+## Quick start
+
+```bash
+npm i @typeix/resty
+```
+
+```ts
+import {createServer} from "http";
+import {Controller, GET, Inject, RootModule, pipeServer} from "@typeix/resty";
+
+@Controller({path: "/users"})
+class UsersController {
+  @Inject() private service: UserService;
+
+  @GET()
+  list() {
+    return this.service.all();
+  }
+}
+
+@RootModule({shared_providers: [UserService], controllers: [UsersController]})
+class Application {}
+
+async function bootstrap() {
+  const server = createServer();
+  await pipeServer(server, Application);
+  server.listen(3000);
+}
+
+bootstrap();
+```
+
+Feature packages are mounted the same way, after `pipeServer`:
+
+```ts
+await pipeServer(server, Application);
+await pipeGraphQL(server, Application, {path: "/graphql"});   // @typeix/resty-graphql
+await pipeSwagger(server, Application, {path: "/docs"});      // @typeix/resty-swagger
+await pipeWebSocket(server, Application);                     // @typeix/resty-ws
+```
+
+## How the packages fit together
+
+The dependency graph is strict — every package only depends on the layer below it, which is why each one can be used
+on its own.
+
+```text
+      resty           resty-ws        resty-socket-io
+      resty-swagger   resty-graphql   resty-aws-lambda     cli   schematics
+           │               │                 │
+           └───────────────┴─────────────────┘
+                        router   modules   logger
+                             │        │
+                             └───── di ┘
+                                   │
+                                metadata
+                                   │
+                                 utils
+```
+
+| Package | What it gives you |
+|---|---|
+| [`@typeix/utils`](packages/utils) | Type predicates, `uuid`, `flatten`, `isEqual`. Zero dependencies. |
+| [`@typeix/metadata`](packages/metadata) | Decorator plumbing with namespaced keys, plus a cached, revision-validated scan of a class. |
+| [`@typeix/di`](packages/di) | Dependency injection: `@Injectable`, `@Inject`, injector hierarchy, interceptors. |
+| [`@typeix/modules`](packages/modules) | `@Module` / imports / exports and the module dependency graph. |
+| [`@typeix/router`](packages/router) | http / https / http2 routing with `<param>` captures and per-route error handlers. |
+| [`@typeix/logger`](packages/logger) | Pino wrapper with `debug` / `info` / … methods and `isLevelEnabled`. |
+| [`@typeix/resty`](packages/resty) | The framework itself: controllers, REST decorators, interceptors, `pipeServer`. |
+| [`@typeix/resty-ws`](packages/resty-ws) | WebSocket controllers (`@WebSocketController`) on the same injector. |
+| [`@typeix/resty-socket-io`](packages/resty-socket-io) | Socket.IO adapter for resty. |
+| [`@typeix/resty-swagger`](packages/resty-swagger) | OpenAPI 3.1 document generation and a docs UI, generated from the live routes. |
+| [`@typeix/resty-graphql`](packages/resty-graphql) | Code-first GraphQL schema, `pipeGraphQL`, resolver scoping, query limits. |
+| [`@typeix/resty-aws-lambda`](packages/resty-aws-lambda) | Runs a resty application as a Lambda handler. |
+| [`@typeix/cli`](packages/cli) | Scaffolding and project maintenance. |
+| [`@typeix/schematics`](packages/schematics) | Angular-style generators used by the CLI. |
+
+## Decorator metadata in one paragraph
+
+`@typeix/metadata` stores everything as `@typeix:<type>:<name>:<uuid>` keys on the class or member and can resolve the
+whole prototype chain at once. The scan is cached per class and invalidated by a revision counter, so a decorator
+applied after a scan is still visible. Two consequences worth knowing up front:
+
+- **Interfaces, unions, generics and `import type` are erased at runtime.** They reflect as `Object`. Anyplace that
+  needs them (OpenAPI schemas, GraphQL field types) requires an explicit type thunk.
+- **Discovery enumerates own prototype keys.** Metadata written for a property that was never declared cannot be found.
+
+## Development
+
+```bash
+npm install          # installs every workspace, one root lockfile
+npm run build        # lerna run build, topological order
+npm test             # lerna exec npm test --parallel, all packages
+npm run test:ci      # same, with a CI timeout
+```
+
+Lint runs per package (there is no root `lint` script):
+
+```bash
+npx lerna exec npm run lint --parallel
+```
+
+Root scripts: `clean`, `clean:all`, `publish:beta`, `publish:rc`, `coveralls-merge`.
+
 ## Philosophy
 <p>
 In 2016 when I was Head of Engineering at <a href="https://global-savings-group.com" target="_blank">GSG</a> I had team of 20+ engineers working on
@@ -36,24 +150,37 @@ aws lambda adapter, (gcp & azure will be added).
 
 </p>
 
-## DEV
-- npm install
-- npm run build
-- npm run test
-
 ## Core Packages
-* [@typeix/cli](packages/cli)
-* [@typeix/metadata](packages/metadata)
-* [@typeix/di](packages/di)
-* [@typeix/modules](packages/modules)
-* [@typeix/router](packages/router)
-* [@typeix/resty](packages/resty)
-* [@typeix/resty-graphql](packages/resty-graphql) graphql support for resty
-* [@typeix/resty-swagger](packages/resty-swagger) openapi / swagger support for resty
-* [@typeix/resty-ws](packages/resty-ws) websocket support for resty
-* [@typeix/resty-aws-lambda](packages/resty-aws-lambda)  
-* [@typeix/utils](packages/utils)
-* [@typeix/logger](packages/logger)
+
+Every package ships its own README with the API reference, options and limitations:
+
+* [`@typeix/utils`](packages/utils) — type predicates, `uuid`, `flatten`, `isEqual`
+* [`@typeix/metadata`](packages/metadata) — decorator metadata, cached scans, invalidation
+* [`@typeix/di`](packages/di) — dependency injection, injector hierarchy, interceptors
+* [`@typeix/modules`](packages/modules) — module graph, imports and exports
+* [`@typeix/router`](packages/router) — http / https / http2 routing
+* [`@typeix/logger`](packages/logger) — Pino wrapper
+* [`@typeix/resty`](packages/resty) — the framework, controllers and REST decorators
+* [`@typeix/resty-ws`](packages/resty-ws) — websocket support for resty
+* [`@typeix/resty-socket-io`](packages/resty-socket-io) — socket.io support for resty
+* [`@typeix/resty-swagger`](packages/resty-swagger) — openapi / swagger support for resty
+* [`@typeix/resty-graphql`](packages/resty-graphql) — graphql support for resty
+* [`@typeix/resty-aws-lambda`](packages/resty-aws-lambda) — aws lambda adapter
+* [`@typeix/cli`](packages/cli) — command line tools
+* [`@typeix/schematics`](packages/schematics) — generators used by the cli
+
+## Documentation
+
+| Topic | Where |
+|---|---|
+| Controllers, REST decorators, interceptors | [`@typeix/resty`](packages/resty) |
+| Dependency injection and injector scopes | [`@typeix/di`](packages/di) |
+| Module graph and `exports`/`imports` | [`@typeix/modules`](packages/modules) |
+| Route definitions and matching | [`@typeix/router`](packages/router) |
+| OpenAPI documents and docs UI | [`@typeix/resty-swagger`](packages/resty-swagger) |
+| GraphQL schema, resolver scope, query limits | [`@typeix/resty-graphql`](packages/resty-graphql) |
+| Decorator metadata and caching | [`@typeix/metadata`](packages/metadata) |
+| Contributing and issue guidelines | [CONTRIBUTING.md](CONTRIBUTING.md) |
 
 ## Questions
 For questions and support please use the official Discord channel. 
@@ -79,8 +206,8 @@ If you'd like to join them, please [read more here](https://docs.typeix.com/supp
 
 Typeix is [MIT licensed](LICENSE).
 
-[travis-url]: https://github.com/typeix/typeix/actions
-[travis-img]: https://github.com/typeix/typeix/actions/workflows/ci.yml/badge.svg
+[actions-url]: https://github.com/typeix/typeix/actions/workflows/ci.yml
+[actions-img]: https://github.com/typeix/typeix/actions/workflows/ci.yml/badge.svg
 [npm-version-img]: https://img.shields.io/npm/v/@typeix/resty
 [coverage-img]: https://coveralls.io/repos/github/typeix/typeix/badge.svg?branch=main
 [coverage-url]: https://coveralls.io/github/typeix/typeix?branch=main

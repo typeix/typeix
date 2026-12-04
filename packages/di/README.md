@@ -10,7 +10,7 @@ tools for building efficient and scalable applications.
 
 # @typeix/di
 
-[![Build Status][travis-img]][travis-url]
+[![Build Status][actions-img]][actions-url]
 [![Coverage Status][coverage-img]][coverage-url]
 ![npm][npm-version-img]
 
@@ -202,11 +202,72 @@ class SyncInjector {
   setName(provider: IProvider): void;
   hasChild(injector: Injector): boolean;
   addChild(injector: Injector): this;
+  removeChild(injector: Injector): boolean;
 }
 ```
 
-[travis-url]: https://circleci.com/gh/typeix/typeix
-[travis-img]: https://img.shields.io/circleci/build/github/typeix/typeix/main
-[npm-version-img]: https://img.shields.io/npm/v/@typeix/resty
+## Injector scopes
+
+An injector holds providers and can have one parent and many children. `get()` looks at the current injector first and
+then walks up the parent chain; `has()` only checks the current injector.
+
+```ts
+const root = new SyncInjector();
+root.set("TOKEN", "value");
+
+const child = new SyncInjector(root);
+root.addChild(child);
+child.get("TOKEN");   // "value", resolved through the parent
+child.has("TOKEN");   // false, has() is local only
+```
+
+Rules worth knowing:
+
+- **`new Injector(parent)` does not register the child.** The parent pointer is set, but the child is not in
+  `parent.getChildren()`. Call `parent.addChild(child)` for that, otherwise `child.destroy()` cannot detach it.
+- **`addChild` is idempotent** and refuses to move a child that already has a different parent.
+- **`removeChild(child)`** detaches a registered child, preserving the order of the remaining children, and returns
+  `false` when the child was never registered. `detach()` delegates to it, so detaching an unregistered child no
+  longer removes an unrelated sibling.
+- **`destroy()`** detaches, clears providers and clears children. Anything still resolving after that throws.
+
+## Metadata caching
+
+`getProviders` resolves constructor parameters once per class and caches the result:
+
+- The cache is a **`WeakMap` keyed by `useClass`**, so dynamically created classes stay collectable. It used to be a
+  strong `Map` keyed by `provide`, which retained every class ever seen.
+- Entries are **validated against `getMetadataVersion()`** from `@typeix/metadata`, so a decorator applied after the
+  first resolution is honoured instead of served stale.
+- **`design:paramtypes` is never mutated.** The array belongs to reflect-metadata and is shared with every other
+  reader of the class (`resty-ws`, `@typeix/resty-swagger`, `@typeix/resty-graphql`). Resolution copies it before
+  substituting inject tokens, so the declared types stay readable.
+- **A provider without a class** (`{provide: "TOKEN"}`, `{provide: T, useValue: …}`) resolves to an empty metadata
+  list rather than throwing.
+
+## Performance notes
+
+Measured on Node 26:
+
+| | cost |
+|---|---|
+| instantiating one class (`new SyncInjector` + `createAndResolve` + `destroy`) | ~2 µs |
+| `verifyProvider` | 0.0027 µs |
+| `getProviders`, cache hit | one `WeakMap` lookup |
+| adding 1 000 children | ~0.3 ms total |
+
+Injection is roughly 4% of an HTTP request in a resty application, so this is not a place to look for speedups.
+
+## Limitations
+
+- **`verifyProviders` on a bare token** produces `{provide: undefined, useClass: undefined}`; `createInstance` only
+  survives that through its `isDefined(item.provide)` fallback. Prefer passing a full `IProvider` when the token is
+  not a class.
+- **The parameter cache is per class**, not per provider token, so two providers aliasing the same class share the
+  cached parameter list.
+
+[actions-url]: https://github.com/typeix/typeix/actions/workflows/ci.yml
+[actions-img]: https://github.com/typeix/typeix/actions/workflows/ci.yml/badge.svg
+[npm-version-img]: https://img.shields.io/npm/v/@typeix/di
 [coverage-img]: https://coveralls.io/repos/github/typeix/typeix/badge.svg?branch=main
-[coverage-url]: https://coveralls.io/github/typeix/typeix?branch=mainaster
+[coverage-url]: https://coveralls.io/github/typeix/typeix?branch=main
