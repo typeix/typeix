@@ -120,6 +120,30 @@ describe("Decorators", () => {
     });
   });
 
+  test("PropertyDecorator does not redefine the property", () => {
+    let Inject = (token: Function) => createPropertyDecorator(Inject, {token});
+
+    class AService {
+    }
+
+    class BService {
+      @Inject(AService)
+      publicProperty: AService;
+
+      @Inject(AService)
+      initialized: AService = new AService();
+    }
+
+    expect(Object.getOwnPropertyDescriptor(BService.prototype, "publicProperty")).toBeUndefined();
+    expect(Object.getOwnPropertyDescriptor(BService.prototype, "initialized")).toBeUndefined();
+
+    const service = new BService();
+    const replacement = new AService();
+    service.publicProperty = replacement;
+    expect(service.publicProperty).toBe(replacement);
+    expect(service.initialized).toBeInstanceOf(AService);
+  });
+
   test("Parameter with Args", () => {
     let Injectable = () => createClassDecorator(Injectable);
     let Inject = (token?) => createParameterAndPropertyDecorator(Inject, {token});

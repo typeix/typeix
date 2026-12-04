@@ -1,0 +1,292 @@
+<p align="center">
+  <a href="https://typeix.com" target="blank">
+    <img src="https://avatars.githubusercontent.com/u/38910665?s=200&v=4" width="120" alt="Typeix Logo" />
+  </a>
+</p>
+<p align="center">
+A progressive <a href="https://nodejs.org" target="_blank">Node.js</a>
+tools for building efficient and scalable applications.
+</p>
+
+# Typeix Documentation
+
+[![Build Status][actions-img]][actions-url]
+[![Coverage Status][coverage-img]][coverage-url]
+![npm][npm-version-img]
+
+This page is the map. It explains how the packages fit together, points at the right README for every task, and
+records the few concepts that cut across all of them — so you do not have to reverse engineer the layering.
+
+Every package has its own reference: decorators, options and limitations live there, not here.
+
+---
+
+## How to read the docs
+
+| If you want to… | Start here |
+|---|---|
+| get a server running in five minutes | [Quick start](#quick-start) |
+| understand the architecture | [How the layers fit](#how-the-layers-fit) |
+| look up a decorator or option | the package table in [Package reference](#package-reference) |
+| add OpenAPI docs, GraphQL, websockets or lambda | [Recipes](#recipes) |
+| understand decorator metadata or injector scope | [Core concepts](#core-concepts) |
+| know which Node/TypeScript versions work | [Compatibility](#compatibility) |
+| build, test or publish the monorepo | [Working on typeix](#working-on-typeix) |
+
+---
+
+## Quick start
+
+```bash
+npm i @typeix/resty
+```
+
+```ts
+import {createServer} from "http";
+import {Controller, GET, Inject, RootModule, pipeServer} from "@typeix/resty";
+
+@Controller({path: "/users"})
+class UsersController {
+  @Inject() private service: UserService;
+
+  @GET()
+  list() {
+    return this.service.all();   // objects are JSON.stringify-ed for you
+  }
+}
+
+@RootModule({shared_providers: [UserService], controllers: [UsersController]})
+class Application {}
+
+const server = createServer();
+await pipeServer(server, Application);
+server.listen(3000);
+```
+
+That is the whole bootstrap. Everything else is additive — each extension is mounted on the same server *after*
+`pipeServer`.
+
+---
+
+## How the layers fit
+
+Dependencies point one way only. A package never imports something above it, which is why each one can be used on
+its own without the framework.
+
+```text
+   resty        resty-ws      resty-socket-io     resty-swagger
+   resty-graphql     resty-aws-lambda      cli     schematics
+        │              │                       │
+        └──────────────┴───────────────────────┘
+                       │
+                router   modules   logger
+                    │        │
+                    └── di ──┘
+                         │
+                     metadata
+                         │
+                      utils
+```
+
+| Layer | Responsibility |
+|---|---|
+| **utils** | pure helpers, zero dependencies |
+| **metadata** | turns decorators into namespaced, cached metadata |
+| **di** | injects values, owns the injector hierarchy |
+| **modules** | builds the module graph and resolves `imports` / `exports` |
+| **router** | matches a URL + method to a route definition |
+| **resty** | controllers, REST decorators, interceptors, `pipeServer` |
+| **extensions** | add a protocol or a document format on top of resty |
+| **tooling** | scaffolding (`cli`, `schematics`) |
+
+The practical consequence: **anything that reads decorators** — OpenAPI generation, GraphQL schema building — is
+constrained by what metadata can express. See [decorator metadata](#decorator-metadata).
+
+---
+
+## Package reference
+
+### Core
+
+| Package | What it does | Key entry points |
+|---|---|---|
+| [`@typeix/utils`](../packages/utils/README.md) | type predicates, `uuid`, `flatten`, `isEqual` | `isObject`, `uuid`, `flatten` |
+| [`@typeix/metadata`](../packages/metadata/README.md) | decorator plumbing, cached class scans | `createClassDecorator`, `getAllMetadataForTarget`, `getMetadataVersion` |
+| [`@typeix/di`](../packages/di/README.md) | dependency injection and injector hierarchy | `@Injectable`, `@Inject`, `Injector`, `SyncInjector` |
+| [`@typeix/modules`](../packages/modules/README.md) | module graph, `imports` / `exports` | `@Module`, `@RootModule`, `ModuleInjector` |
+| [`@typeix/router`](../packages/router/README.md) | http / https / http2 routing | `Router`, `RouteRule`, `RouteParser` |
+| [`@typeix/logger`](../packages/logger/README.md) | Pino wrapper with `isLevelEnabled` | `Logger` |
+| [`@typeix/resty`](../packages/resty/README.md) | the framework | `pipeServer`, `@Controller`, `@GET`, `@PathParam` |
+
+### Extensions
+
+| Package | Adds | Mount with |
+|---|---|---|
+| [`@typeix/resty-ws`](../packages/resty-ws/README.md) | websocket controllers | `await pipeWebSocket(server, Application)` |
+| [`@typeix/resty-socket-io`](../packages/resty-socket-io/README.md) | Socket.IO controllers | `await pipeWebSocket(server, Application)` |
+| [`@typeix/resty-swagger`](../packages/resty-swagger/README.md) | OpenAPI 3.1 document and docs UI | `await pipeSwagger(server, Application, {path: "/docs"})` |
+| [`@typeix/resty-graphql`](../packages/resty-graphql/README.md) | code-first GraphQL endpoint | `await pipeGraphQL(server, Application, {path: "/graphql"})` |
+| [`@typeix/resty-aws-lambda`](../packages/resty-aws-lambda/README.md) | Lambda handler for a resty app | `export const handler = lambdaServer(Application)` |
+
+### Tooling
+
+| Package | What it does |
+|---|---|
+| [`@typeix/cli`](../packages/cli/README.md) | `typeix new`, `generate`, `add`, `build`, `start` |
+| [`@typeix/schematics`](../packages/schematics/README.md) | the generators behind `typeix generate` |
+
+---
+
+## Recipes
+
+Each recipe is the same three lines of bootstrap plus the package's own options. Follow the link for options and
+limitations.
+
+**REST API with interactive docs**
+
+```ts
+await pipeServer(server, Application);
+await pipeSwagger(server, Application, {path: "/docs", yaml: true});
+// GET /docs, /docs/openapi.json, /docs/openapi.yaml
+```
+
+The document is generated from the routes `pipeServer` actually registered, so it cannot drift from the router.
+See [`resty-swagger`](../packages/resty-swagger/README.md), including multi-version APIs via `includePathPrefix` and
+`stripPathPrefix`.
+
+**GraphQL endpoint next to the REST API**
+
+```ts
+await pipeServer(server, Application);
+await pipeGraphQL(server, Application, {
+  path: "/graphql",
+  maxDepth: 8,
+  maskErrors: true,
+  onError: error => logger.error(error.originalError ?? error)
+});
+```
+
+Resolvers are request-scoped by default and the schema is built from decorator metadata. See
+[`resty-graphql`](../packages/resty-graphql/README.md) for `@ObjectType`, `@Query`, resolver scope and query limits.
+
+**Realtime**
+
+```ts
+await pipeServer(server, Application);
+await pipeWebSocket(server, Application);   // resty-ws or resty-socket-io
+```
+
+**Lambda**
+
+```ts
+export const handler = lambdaServer(Application);
+```
+
+**Validation and serialization**
+
+There is no dedicated package. Use `@typeix/metadata` to declare field metadata and read it in your own interceptor,
+or validate inside the controller. See [`resty` interceptors](../packages/resty/README.md#interceptors).
+
+---
+
+## Core concepts
+
+Four things explain most of the framework's behaviour. Each has a full section in a package README.
+
+### Decorator metadata
+
+`@typeix/metadata` stores metadata under `@typeix:<type>:<name>:<uuid>` keys and resolves a whole prototype chain in
+one scan. The scan is cached per class and invalidated by a revision counter, so a decorator applied later is still
+visible.
+
+Two consequences drive most of the API design:
+
+- **Interfaces, unions, generics and `import type` are erased at runtime** — they reflect as `Object`. OpenAPI and
+  GraphQL therefore require explicit type thunks such as `@ApiProperty({type: () => User})` or
+  `@Field(() => [Post])`.
+- **Discovery enumerates own prototype keys**, so metadata for a property that was never declared cannot be found.
+
+→ [`@typeix/metadata`](../packages/metadata/README.md)
+
+### Injector scope
+
+Injectors form a parent/child tree. `get()` walks up to the parent, `has()` does not. The root module's injector is
+created at boot and child injectors are created per request by the router, which is what makes
+`@Inject() private request: IncomingMessage` legal in a controller.
+
+Resolvers in `resty-graphql` follow the same idea with a per-request child injector, and `"singleton"` scope opts out.
+
+→ [`@typeix/di`](../packages/di/README.md) · [`resty-graphql` scope](../packages/resty-graphql/README.md#resolver-scope)
+
+### Module graph
+
+`@Module({imports, providers, exports, controllers})` describes a node. Imports are initialised depth first and
+initialised once, and an `export` binds the token to the *resolved instance* of the owning module. A local provider
+always wins over an exported one with the same token.
+
+→ [`@typeix/modules`](../packages/modules/README.md)
+
+### Route matching
+
+`@Controller({path})` prefixes every route in the class; route paths support `<id>` and `<id:(regex)>`. Rules are
+matched by method and registration order, first match wins. `parseRequest` is asynchronous on purpose so a custom
+rule can resolve dynamically.
+
+→ [`@typeix/router`](../packages/router/README.md#matching)
+
+---
+
+## Compatibility
+
+| | |
+|---|---|
+| Node.js | `^26.0.0` — LTS only |
+| TypeScript | 6.x |
+| Compiler options | `experimentalDecorators: true`, `emitDecoratorMetadata: true` |
+| Module output | CommonJS (`target: es2019`) |
+| Versioning | single version for the whole monorepo (`lerna` fixed mode, currently `9.0.0`) |
+
+`emitDecoratorMetadata` is not optional: constructor parameter types reach the injector only through
+`design:paramtypes`.
+
+Because every package is released together, `@typeix/*` dependencies should always be pinned to the same version.
+
+---
+
+## Working on typeix
+
+```bash
+npm install            # one root lockfile, npm workspaces
+npm run build          # lerna run build, dependency order
+npm test               # every package, in parallel
+npm run test:ci        # same with a CI timeout
+npx lerna exec npm run lint --parallel   # lint is per package
+```
+
+| Script | Purpose |
+|---|---|
+| `npm run clean` | remove `dist` everywhere |
+| `npm run clean:all` | remove `dist`, lockfile, `node_modules`, coverage |
+| `npm run publish:beta` | publish with the `beta` dist-tag |
+| `npm run coveralls-merge` | merge per-package coverage |
+
+Contributions: read [CONTRIBUTING.md](../CONTRIBUTING.md) first — the issue template requirements are enforced.
+
+---
+
+## Questions and issues
+
+- **Documentation for a package** — the package README, linked above.
+- **Bug report or feature request** — the issue list, after reading the
+  [issue checklist](../CONTRIBUTING.md).
+- **Usage questions** — the official Discord channel.
+
+## License
+
+Typeix is [MIT licensed](../LICENSE).
+
+[actions-url]: https://github.com/typeix/typeix/actions/workflows/ci.yml
+[actions-img]: https://github.com/typeix/typeix/actions/workflows/ci.yml/badge.svg
+[npm-version-img]: https://img.shields.io/npm/v/@typeix/resty
+[coverage-img]: https://coveralls.io/repos/github/typeix/typeix/badge.svg?branch=main
+[coverage-url]: https://coveralls.io/github/typeix/typeix?branch=main

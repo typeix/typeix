@@ -171,6 +171,9 @@ Every package ships its own README with the API reference, options and limitatio
 
 ## Documentation
 
+Start with the **[documentation map](docs/README.md)** — it explains how the layers fit, routes every task to the
+right package, and covers the concepts shared by all of them.
+
 | Topic | Where |
 |---|---|
 | Controllers, REST decorators, interceptors | [`@typeix/resty`](packages/resty) |

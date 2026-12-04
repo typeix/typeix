@@ -106,21 +106,24 @@ describe("metadata cache", () => {
     expect(countRoutes(getAllMetadataForTarget(Late))).toBe(1);
   });
 
-  it("should not discover metadata of a property that never existed", () => {
+  it("should discover a key decorated after the first scan", () => {
     /**
-     * Discovery enumerates own prototype keys, so decorating a key that is not declared
-     * cannot be found. Pinned here so the boundary is explicit, it is not a cache effect.
+     * Decorator keys are remembered when the decorator runs, so discovery does not depend on
+     * the key existing as an own prototype property. A property declaration without an
+     * initializer compiles to nothing, and decoration has to be observable anyway.
      */
     class Ghost {
       @Prop() real: string;
     }
     Model()(Ghost);
     expect(getAllMetadataForTarget(Ghost).length).toBeGreaterThan(0);
+    expect(getAllMetadataForTarget(Ghost).filter(item => item.propertyKey === "ghost").length).toBe(0);
 
     Prop()(Ghost.prototype, "ghost");
 
     const ghost = getAllMetadataForTarget(Ghost).filter(item => item.propertyKey === "ghost");
-    expect(ghost.length).toBe(0);
+    expect(ghost.length).toBe(1);
+    expect(ghost[0].decorator).toBe(Prop);
   });
 
   it("should return a copy so a caller cannot corrupt the cache", () => {

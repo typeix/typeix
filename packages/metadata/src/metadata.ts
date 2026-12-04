@@ -417,22 +417,47 @@ export function getMetadataForTarget(target: Function, targetKey?: string | symb
 }
 
 /**
+ * Property, parameter and method keys a decorator was applied to.
+ *
+ * `Reflect.ownKeys` only reports keys that exist on the object, and a TypeScript property
+ * declaration without an initializer compiles to nothing. Decorator keys are therefore
+ * remembered at decoration time, so metadata discovery does not depend on the property
+ * being defined on the prototype.
+ */
+const decoratedKeys = new WeakMap<object, Set<string | symbol>>();
+
+function rememberDecoratedKey(target: any, propertyKey: any, type: string): void {
+  if (type === "constructor" || !isDefined(propertyKey)) {
+    return;
+  }
+  const keys = decoratedKeys.get(target) ?? new Set<string | symbol>();
+  keys.add(propertyKey);
+  decoratedKeys.set(target, keys);
+}
+
+/**
  * Get all decorator keys
  * @param target
  */
-export function getAllKeysForTarget(target: Function): Array<{ key: string; target: Function }> {
+export function getAllKeysForTarget(target: Function): Array<{ key: string | symbol; target: Function }> {
   let keys = isObject(target.prototype) ? [ {target: target, key: undefined} ] : [],
     _target = isObject(target.prototype) ? target.prototype : target;
+  const ownKeys = new Set<string | symbol>();
+  for (const key of Reflect.ownKeys(_target)) {
+    if (isSymbol(key) || isString(key)) {
+      ownKeys.add(key as string | symbol);
+    }
+  }
+  for (const key of decoratedKeys.get(_target) ?? []) {
+    ownKeys.add(key);
+  }
   return keys.concat(
-    Reflect
-      .ownKeys(_target)
-      .filter(item => isSymbol(item) || isString(item))
-      .map(key => {
-        return {
-          key,
-          target: _target
-        };
-      })
+    Array.from(ownKeys).map(key => {
+      return {
+        key,
+        target: _target
+      };
+    })
   );
 }
 
@@ -567,7 +592,16 @@ function decorate(decorator: Function, type: string, args: object): any {
     } else {
       defineMetadata(metadata.metadataKey, metadata, target, propertyKey);
     }
-    return target;
+    rememberDecoratedKey(target, propertyKey, metadata.type);
+    /**
+     * Only a class decorator may return a value, and TypeScript replaces the class with it.
+     * Property, parameter and method decorators must return undefined: the legacy `__decorate`
+     * helper of a CommonJS target runs `Object.defineProperty(target, key, returnedValue)`, so
+     * returning the prototype turns every decorated property into a non writable prototype
+     * property and `new Model(); model.id = 1` throws "Cannot assign to read only property".
+     * `Reflect.decorate` from reflect-metadata makes the same mistake with a returned object.
+     */
+    return type === "constructor" ? target : undefined;
   };
 }
 
