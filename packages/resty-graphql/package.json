@@ -1,6 +1,6 @@
 {
   "name": "@typeix/resty-graphql",
-  "version": "9.0.0",
+  "version": "9.1.0-rc.0",
   "description": "GraphQL schema generation and server for the resty framework",
   "main": "dist/index.js",
   "scripts": {
@@ -40,11 +40,11 @@
     "graphql": "^16.0.0"
   },
   "dependencies": {
-    "@typeix/di": "^9.0.0",
-    "@typeix/metadata": "^9.0.0",
-    "@typeix/modules": "^9.0.0",
-    "@typeix/resty": "^9.0.0",
-    "@typeix/router": "^9.0.0",
-    "@typeix/utils": "^9.0.0"
+    "@typeix/di": "^9.1.0-rc.0",
+    "@typeix/metadata": "^9.1.0-rc.0",
+    "@typeix/modules": "^9.1.0-rc.0",
+    "@typeix/resty": "^9.1.0-rc.0",
+    "@typeix/router": "^9.1.0-rc.0",
+    "@typeix/utils": "^9.1.0-rc.0"
   }
 }
