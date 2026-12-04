@@ -49,9 +49,15 @@ export function getMethodDecorator(method: string) {
  * @param methodName
  */
 export function getMethodParams(allMetadata: Array<IMetadata>, methodName: string | symbol): Array<any> {
-  let actionParams = allMetadata.find(item =>
+  /**
+   * The design:paramtypes array belongs to reflect-metadata and is shared by every reader of
+   * the controller, including resty-ws and the openapi/graphql generators. Splicing it would
+   * rewrite the declared types with inject tokens, so the resolved list is built by copy.
+   */
+  const declared = allMetadata.find(item =>
     item.propertyKey === methodName && item.metadataKey === "design:paramtypes"
-  )?.args ?? [];
+  )?.args;
+  const actionParams = isArray(declared) ? declared.slice() : [];
   allMetadata.filter(item => item.propertyKey === methodName && item.type === "parameter").forEach(item => {
     if (isDefined(item.args.token)) {
       if (actionParams.length > 0) {

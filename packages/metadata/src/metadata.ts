@@ -25,6 +25,32 @@ export const TS_TYPE = "design:type";
 export const TS_RETURN = "design:returntype";
 
 /**
+ * Metadata revision counter.
+ *
+ * Every write or delete through this module bumps it. Caches built on top of the
+ * metadata store compare the revision they were built from with the current one,
+ * so a decorator applied after a scan invalidates that scan instead of being
+ * silently ignored.
+ */
+let METADATA_VERSION = 0;
+
+/**
+ * Current metadata revision
+ * @since 9.0.0
+ */
+export function getMetadataVersion(): number {
+  return METADATA_VERSION;
+}
+
+/**
+ * Invalidate every cache built from this module and start a new revision
+ * @since 9.0.0
+ */
+export function clearMetadataCache(): void {
+  METADATA_VERSION++;
+}
+
+/**
  * @param name of decorator
  * @param key metadata key
  * @param args decorator args
@@ -56,6 +82,7 @@ export function defineMetadata(metadataKey: any, metadataValue: any, target: Obj
     throw new Error(`You can't override typescript metadata: ${TS_TYPE}, ${TS_PARAMS}, ${TS_RETURN}`);
   }
   Reflect.defineMetadata(metadataKey, metadataValue, target, targetKey);
+  clearMetadataCache();
 }
 
 /**
@@ -142,7 +169,11 @@ export function deleteMetadata(metadataKey: any, target: Object, targetKey?: str
     throw new Error(`You can't delete typescript metadata: ${TS_TYPE}, ${TS_PARAMS}, ${TS_RETURN}`);
   }
   try {
-    return Reflect.deleteMetadata(metadataKey, target, targetKey);
+    const deleted = Reflect.deleteMetadata(metadataKey, target, targetKey);
+    if (deleted) {
+      clearMetadataCache();
+    }
+    return deleted;
   } catch (e) {
     return false;
   }
@@ -308,14 +339,42 @@ function mapKeyToMetadata(key: IDecoratorMetadataKey): IMetadata {
   };
 }
 /**
- * Merge two decorator keys
+ * Framework prototypes can never carry a typeix decorator: decorators are only applied to
+ * classes and their members, and this library rejects static property/method decoration.
+ * Walking them is pure waste, Function.prototype and Object.prototype alone account for
+ * most metadata key lookups on a plain class.
+ *
+ * @param target
+ */
+function isFrameworkPrototype(target: any): boolean {
+  return target === Function.prototype || target === Object.prototype;
+}
+
+/**
+ * Dedupe signature of a metadata key, the same pair a merge has to compare
+ * @param item
+ */
+function keySignature(item: IDecoratorMetadataKey): string {
+  return `${item.metadataKey}\u0000${String(item.propertyKey)}`;
+}
+
+/**
+ * Merge two decorator keys, the first list wins on duplicates
  * @param a
  * @param b
  */
 function mergeKeys(a: Array<IDecoratorMetadataKey>, b: Array<IDecoratorMetadataKey>) {
-  return a.concat(b.filter((bI: IDecoratorMetadataKey) =>
-    isFalsy(a.find((aI: IDecoratorMetadataKey) => aI.metadataKey === bI.metadataKey && aI.propertyKey === bI.propertyKey))
-  ));
+  const seen = new Set<string>(a.map(keySignature));
+  const merged = a.slice();
+  for (const item of b) {
+    const signature = keySignature(item);
+    if (seen.has(signature)) {
+      continue;
+    }
+    seen.add(signature);
+    merged.push(item);
+  }
+  return merged;
 }
 
 /**
@@ -351,7 +410,7 @@ export function getMetadataKeysForTarget(target: Function, targetKey?: string | 
  */
 export function getMetadataForTarget(target: Function, targetKey?: string | symbol): Array<IMetadata> {
   let keys = getMetadataKeysForTarget(target, targetKey), proto = Object.getPrototypeOf(target);
-  if (!isNull(proto)) {
+  if (!isNull(proto) && !isFrameworkPrototype(proto)) {
     keys = mergeKeys(keys, getMetadataKeysForTarget(proto, targetKey));
   }
   return flatten(keys.map(item => mapKeyToMetadata(item)));
@@ -379,23 +438,60 @@ export function getAllKeysForTarget(target: Function): Array<{ key: string; targ
 
 /**
  * Get decorator metadata keys
+ *
+ * The prototype chain is walked iteratively with one dedupe set instead of merging at
+ * every level, which turned the old build into O(n^2) on wide classes.
+ *
  * @param target
  */
 export function getAllMetadataKeysForTarget(target: Function): Array<IDecoratorMetadataKey> {
-  let keys = getAllKeysForTarget(target), metadata = [], proto = Object.getPrototypeOf(target);
-  keys.forEach(item => metadata = metadata.concat(getMetadataKeysForTarget(item.target, item.key)));
-  if (!isNull(proto)) {
-    metadata = mergeKeys(metadata, getAllMetadataKeysForTarget(proto));
+  const metadata: Array<IDecoratorMetadataKey> = [];
+  const seen = new Set<string>();
+  let current: any = target;
+  while (isDefined(current) && !isNull(current) && !isFrameworkPrototype(current)) {
+    for (const entry of getAllKeysForTarget(current)) {
+      for (const item of getMetadataKeysForTarget(entry.target, entry.key)) {
+        const signature = keySignature(item);
+        if (seen.has(signature)) {
+          continue;
+        }
+        seen.add(signature);
+        metadata.push(item);
+      }
+    }
+    current = Object.getPrototypeOf(current);
   }
   return metadata;
 }
 
+interface ICachedMetadata {
+  epoch: number;
+  records: Array<IMetadata>;
+}
+
+/**
+ * Resolved metadata per class, discarded when the metadata revision moves
+ */
+const allMetadataCache = new WeakMap<Function, ICachedMetadata>();
+
 /**
  * Return decorator metadata
+ *
+ * The result is cached per class and validated against the metadata revision, a class
+ * decorated after a scan is scanned again. A copy is returned so a caller cannot corrupt
+ * the cached array.
+ *
  * @param target
  */
 export function getAllMetadataForTarget(target: Function): Array<IMetadata> {
-  return flatten(getAllMetadataKeysForTarget(target).map(item => mapKeyToMetadata(item)));
+  const epoch = METADATA_VERSION;
+  const cached = allMetadataCache.get(target);
+  if (isDefined(cached) && cached.epoch === epoch) {
+    return cached.records.slice();
+  }
+  const records = flatten(getAllMetadataKeysForTarget(target).map(item => mapKeyToMetadata(item)));
+  allMetadataCache.set(target, {epoch, records});
+  return records.slice();
 }
 
 /**

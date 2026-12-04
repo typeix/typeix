@@ -131,6 +131,32 @@ eg.:
 ```
 
 
+## Caching and invalidation
+
+`getAllMetadataForTarget` resolves the whole prototype chain, so its result is cached per class
+in a `WeakMap`. The cache is validated against a metadata revision counter that is bumped by
+`defineMetadata` and `deleteMetadata`, which means a decorator applied after a scan is visible on
+the next scan instead of being served stale.
+
+```js
+import {getMetadataVersion, clearMetadataCache, getAllMetadataForTarget} from "@typeix/metadata";
+
+getAllMetadataForTarget(User);   // scanned and cached
+getMetadataVersion();            // revision the cache entries were built from
+clearMetadataCache();            // force every cached scan to be rebuilt
+```
+
+Two limits are worth knowing:
+
+- **Discovery enumerates own prototype keys.** Metadata written for a property that is not
+  declared on the class cannot be found, because the key is never enumerated. Declaring the
+  property makes it discoverable.
+- **The cache returns a copy of the record array**, so a caller can reorder or truncate it
+  without corrupting the cache. The records themselves are shared objects.
+
+The chain walk stops at `Function.prototype` and `Object.prototype`, which cannot carry
+typeix decorators. This removes most of the `Reflect.getMetadataKeys` calls on a plain class.
+
 [travis-url]: https://circleci.com/gh/typeix/typeix
 [travis-img]: https://img.shields.io/circleci/build/github/typeix/typeix/main
 [npm-version-img]: https://img.shields.io/npm/v/@typeix/resty

@@ -8,7 +8,9 @@ import {isArray, isDefined, isTruthy, isUndefined} from "@typeix/utils";
 interface InjectorImpl {
   getInjectorsByProvider(provider: IProvider): Array<InjectorImpl>;
   getChildren(): Array<InjectorImpl>;
+  getParent(): InjectorImpl;
   setParent(injector: InjectorImpl): void;
+  removeChild(injector: InjectorImpl): boolean;
   get(provider: string, Class?: IProvider): any;
   get<P>(provider: Type<P>, Class?: IProvider): P;
 }
@@ -19,6 +21,14 @@ export abstract class AbstractInjector<T extends InjectorImpl> implements Inject
   protected _name: string;
   protected _providers: ProviderList;
   protected _children: Array<InjectorImpl> = [];
+  /**
+   * Membership index of `_children`.
+   *
+   * A child can be constructed with a parent (`new Injector(parent)`) without being
+   * registered, so the parent pointer alone cannot answer "is this already a child".
+   * Keeping a Set makes that check O(1) instead of an indexOf scan.
+   */
+  protected _childrenIndex: Set<InjectorImpl> = new Set<InjectorImpl>();
 
   protected constructor(protected _parent?: T, keys: Array<any> = []) {
     this._providers = new ProviderList(keys);
@@ -36,8 +46,7 @@ export abstract class AbstractInjector<T extends InjectorImpl> implements Inject
    */
   detach(): void {
     if (isDefined(this._parent)) {
-      const childIndex = this.getChildren().indexOf(this);
-      this._parent.getChildren().splice(childIndex, 1);
+      this._parent.removeChild(this);
     }
     this._parent = undefined;
   }
@@ -49,6 +58,7 @@ export abstract class AbstractInjector<T extends InjectorImpl> implements Inject
     this.detach();
     this._providers.clear();
     this._children = [];
+    this._childrenIndex.clear();
   }
 
   /**
@@ -108,7 +118,22 @@ export abstract class AbstractInjector<T extends InjectorImpl> implements Inject
    * @returns {boolean}
    */
   hasChild(injector: T): boolean {
-    return this._children.indexOf(injector) > -1;
+    return this._childrenIndex.has(injector);
+  }
+
+  /**
+   * Remove a registered child, used by detach
+   * @param injector
+   * @returns {boolean} true when the child was registered
+   */
+  removeChild(injector: InjectorImpl): boolean {
+    if (!this._childrenIndex.has(injector)) {
+      return false;
+    }
+    this._childrenIndex.delete(injector);
+    const index = this._children.indexOf(injector);
+    this._children.splice(index, 1);
+    return true;
   }
 
   /**
@@ -148,13 +173,20 @@ export abstract class AbstractInjector<T extends InjectorImpl> implements Inject
 
   /**
    * Set set injector child
+   *
+   * Membership is checked against an index instead of scanning the children array, which made
+   * adding n children O(n^2) on long lived lists such as one child injector per in flight
+   * request.
+   *
    * @param {InjectorImpl} injector
    */
   addChild(injector: T): this {
-    if (!this.hasChild(injector)) {
-      injector.setParent(this);
-      this._children.push(injector);
+    if (this._childrenIndex.has(injector)) {
+      return this;
     }
+    injector.setParent(this);
+    this._children.push(injector);
+    this._childrenIndex.add(injector);
     return this;
   }
 

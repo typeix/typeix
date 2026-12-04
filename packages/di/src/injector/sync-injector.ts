@@ -7,7 +7,7 @@ import {
   verifyProviders,
   createInterceptors
 } from "../helpers";
-import {getAllMetadataForTarget, IMetadata} from "@typeix/metadata";
+import {getAllMetadataForTarget, getMetadataVersion, IMetadata} from "@typeix/metadata";
 import {isArray, isDefined, isFunction, isUndefined} from "@typeix/utils";
 import {Inject, CreateProvider, AfterConstruct} from "../decorators";
 import {AbstractInjector} from "./abstract-injector";
@@ -17,8 +17,23 @@ import {Injector} from "./injector";
  * Main injector logic
  */
 export class SyncInjector extends AbstractInjector<SyncInjector> {
-  static readonly __actionParams__ = new Map<any, Map<string, Array<IProvider>>>();
-  static readonly __metadataCache__ = new Map();
+  /**
+   * Resolved constructor and method providers per class, validated against the metadata
+   * revision.
+   *
+   * A WeakMap keyed by the class keeps dynamic classes collectable, and the revision check
+   * makes a decorator applied after the first resolution visible instead of being served
+   * stale forever.
+   */
+  static readonly __actionParams__ = new WeakMap<Function, {epoch: number; methods: Map<string, Array<IProvider>>}>();
+  /**
+   * Metadata cache keyed by class, validated against the metadata revision.
+   *
+   * A WeakMap keyed by the class (not by the provider token, which can be a string alias)
+   * keeps dynamic classes collectable, and the revision check makes a class decorated
+   * after its first scan visible again instead of serving stale records forever.
+   */
+  static readonly __metadataCache__ = new WeakMap<Function, {epoch: number; records: Array<IMetadata>}>();
   static readonly __interceptors__: Set<Function> = new Set<Function>();
   /**
    * Create instance of Injector
@@ -58,20 +73,36 @@ export class SyncInjector extends AbstractInjector<SyncInjector> {
     if (!isClassProvider(provider)) {
       return [];
     }
-    const provide = provider.provide;
-    let map = SyncInjector.__actionParams__.has(provide) ? SyncInjector.__actionParams__.get(provide) : new Map();
-    if (!map.has(propertyKey)) {
-      const metadata = SyncInjector.getAllMetadataForTarget(provider);
-      let paramTypes = metadata.find(item => SyncInjector.designParamComparator(item, propertyKey))?.args ?? [];
-      metadata.filter(item => SyncInjector.parameterComparator(item, propertyKey)).forEach(
-        item => paramTypes.splice(item.paramIndex, 1, isDefined(item.args.token) ? item.args.token : item.designType)
-      );
-      const providers = verifyProviders(paramTypes);
-      map.set(propertyKey, providers);
-      SyncInjector.__actionParams__.set(provide, map);
-      return providers;
+    const Class = provider.useClass;
+    if (!isFunction(Class)) {
+      return [];
     }
-    return map.get(propertyKey);
+    const epoch = getMetadataVersion();
+    const cached = SyncInjector.__actionParams__.get(Class);
+    if (isDefined(cached) && cached.epoch === epoch && cached.methods.has(propertyKey)) {
+      return cached.methods.get(propertyKey);
+    }
+    const metadata = SyncInjector.getAllMetadataForTarget(provider);
+    /**
+     * The design:paramtypes array belongs to reflect-metadata and is shared by every reader
+     * of the class, including resty-ws and the openapi/graphql generators. Splicing it would
+     * rewrite the declared types with inject tokens, so the resolved list is built by copy.
+     */
+    const declared = metadata.find(item => SyncInjector.designParamComparator(item, propertyKey))?.args;
+    const paramTypes = isArray(declared) ? declared.slice() : [];
+    metadata
+      .filter(item => SyncInjector.parameterComparator(item, propertyKey))
+      .forEach(item => paramTypes.splice(
+        item.paramIndex,
+        1,
+        isDefined(item.args.token) ? item.args.token : item.designType
+      ));
+    const providers = verifyProviders(paramTypes);
+    SyncInjector.__actionParams__.set(Class, {
+      epoch,
+      methods: (isDefined(cached) && cached.epoch === epoch ? cached.methods : new Map()).set(propertyKey, providers)
+    });
+    return providers;
   }
 
   /**
@@ -79,12 +110,19 @@ export class SyncInjector extends AbstractInjector<SyncInjector> {
    * @param provider
    */
   static getAllMetadataForTarget(provider: IProvider): Array<IMetadata> {
-    if (SyncInjector.__metadataCache__.has(provider.provide)) {
-      return SyncInjector.__metadataCache__.get(provider.provide);
+    const Class = provider.useClass;
+    if (!isFunction(Class)) {
+      /** a token or value provider has no class metadata, never hand a primitive to the scanner */
+      return [];
     }
-    let providers = getAllMetadataForTarget(provider.useClass);
-    SyncInjector.__metadataCache__.set(provider.provide, providers);
-    return providers;
+    const epoch = getMetadataVersion();
+    const cached = SyncInjector.__metadataCache__.get(Class);
+    if (isDefined(cached) && cached.epoch === epoch) {
+      return cached.records;
+    }
+    const records = getAllMetadataForTarget(Class);
+    SyncInjector.__metadataCache__.set(Class, {epoch, records});
+    return records;
   }
 
   /**

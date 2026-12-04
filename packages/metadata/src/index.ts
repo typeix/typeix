@@ -29,6 +29,8 @@ export {
   getAllKeysForTarget,
   getAllMetadataKeysForTarget,
   getAllMetadataForTarget,
+  getMetadataVersion,
+  clearMetadataCache,
   TS_PARAMS,
   TS_RETURN,
   TS_TYPE
