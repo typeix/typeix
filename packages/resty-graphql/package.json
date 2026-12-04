@@ -1,0 +1,50 @@
+{
+  "name": "@typeix/resty-graphql",
+  "version": "9.0.0",
+  "description": "GraphQL schema generation and server for the resty framework",
+  "main": "dist/index.js",
+  "scripts": {
+    "prebuild": "rimraf dist",
+    "build": "tsc --project tsconfig.json",
+    "pretest": "tsc",
+    "test": "jest -c jest-runner.json --coverage --detectOpenHandles --forceExit",
+    "lint": "eslint src/**/*.ts",
+    "format": "eslint src/**/*.ts --fix"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/typeix/typeix.git"
+  },
+  "keywords": [
+    "typeix",
+    "resty",
+    "graphql",
+    "typescript"
+  ],
+  "author": "developer@typeix.com",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/typeix/typeix/issues"
+  },
+  "homepage": "https://typeix.com",
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": "^26.0.0"
+  },
+  "peerDependencies": {
+    "graphql": "^16.0.0"
+  },
+  "devDependencies": {
+    "graphql": "^16.0.0"
+  },
+  "dependencies": {
+    "@typeix/di": "^9.0.0",
+    "@typeix/metadata": "^9.0.0",
+    "@typeix/modules": "^9.0.0",
+    "@typeix/resty": "^9.0.0",
+    "@typeix/router": "^9.0.0",
+    "@typeix/utils": "^9.0.0"
+  }
+}

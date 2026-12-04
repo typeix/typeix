@@ -1,0 +1,255 @@
+import {
+  DocumentNode,
+  ExecutionResult,
+  GraphQLError,
+  GraphQLSchema,
+  NoSchemaIntrospectionCustomRule,
+  execute,
+  parse,
+  specifiedRules,
+  validate
+} from "graphql";
+import {getRequestBody, getRequest, getResponse, IRouteHandler, IResolvedRoute} from "@typeix/resty";
+import {isArray, isObject, isString} from "@typeix/utils";
+import {renderPlayground} from "../ui/playground";
+import {RequestScope, REQUEST_SCOPE} from "../resolvers/request-scope";
+
+/**
+ * @since 9.0.0
+ * @interface
+ * @name GraphQLHandlerConfig
+ *
+ * @description
+ * Http handler options
+ */
+export interface GraphQLHandlerConfig {
+  schema: GraphQLSchema;
+  /**
+   * Module injector of the application.
+   *
+   * When present, every request gets its own child injectors so request scoped
+   * resolvers are created and destroyed like resty controllers.
+   */
+  moduleInjector?: any;
+  /** allow introspection queries, defaults to true */
+  introspection?: boolean;
+  /** maximum number of operations in one batch, 0 disables batching */
+  maxBatchSize?: number;
+  /** build the per request context, `injector` and `request` are added */
+  contextFactory?: (injector: any) => any;
+  /** serve the built in playground on GET with an html accept header */
+  ui?: boolean;
+  title?: string;
+}
+
+interface OperationResult {
+  status: number;
+  body: any;
+}
+
+const JSON_TYPE = "application/json; charset=utf-8";
+const HTML_TYPE = "text/html; charset=utf-8";
+
+/**
+ * Format an error for the response, GraphQLError knows how to serialize itself
+ * @param error
+ */
+export function formatError(error: any): any {
+  if (error instanceof GraphQLError) {
+    return error.toJSON();
+  }
+  return {message: isString(error?.message) ? error.message : String(error)};
+}
+
+function acceptsHtml(headers: any): boolean {
+  const accept = headers?.accept;
+  return isString(accept) && accept.indexOf("text/html") !== -1;
+}
+
+function badRequest(message: string): OperationResult {
+  return {status: 400, body: {errors: [{message}]}};
+}
+
+function fromSearchParams(params: URLSearchParams): any {
+  return {
+    query: params.get("query"),
+    variables: params.get("variables"),
+    operationName: params.get("operationName")
+  };
+}
+
+/**
+ * Parse the request payload, returns an error string on malformed input
+ * @param request
+ * @param route
+ */
+async function readPayload(request: any, route: IResolvedRoute): Promise<{payload?: any; error?: string}> {
+  if (request.method === "GET") {
+    return {payload: fromSearchParams(route.url?.searchParams as URLSearchParams)};
+  }
+  let raw: Buffer;
+  try {
+    raw = await getRequestBody(request);
+  } catch {
+    return {error: "Request body could not be read"};
+  }
+  const text = raw.toString("utf8").trim();
+  if (text.length === 0) {
+    return {error: "Request body is empty"};
+  }
+  try {
+    return {payload: JSON.parse(text)};
+  } catch {
+    return {error: "Request body must be valid JSON"};
+  }
+}
+
+/**
+ * Execute one graphql operation.
+ *
+ * Parse and validation failures answer 400 with no data, execution failures answer
+ * 200 with `errors`, as required by the GraphQL-over-HTTP specification.
+ *
+ * @param schema
+ * @param payload
+ * @param contextValue
+ * @param config
+ */
+export async function runOperation(
+  schema: GraphQLSchema,
+  payload: any,
+  contextValue: any,
+  config: GraphQLHandlerConfig
+): Promise<OperationResult> {
+  if (!isObject(payload) || !isString(payload.query)) {
+    return badRequest("Must provide a query string.");
+  }
+  let document: DocumentNode;
+  try {
+    document = parse(payload.query);
+  } catch (e) {
+    return {status: 400, body: {errors: [formatError(e)]}};
+  }
+  let variables = payload.variables;
+  if (isString(variables) && variables.length > 0) {
+    try {
+      variables = JSON.parse(variables);
+    } catch {
+      return badRequest("Variables must be a valid JSON object.");
+    }
+  }
+  const rules = config.introspection === false ?
+    [...specifiedRules, NoSchemaIntrospectionCustomRule] :
+    specifiedRules;
+  const validationErrors = validate(schema, document, rules);
+  if (validationErrors.length > 0) {
+    return {status: 400, body: {errors: validationErrors.map(formatError)}};
+  }
+  const result: ExecutionResult = await execute({
+    schema,
+    document,
+    contextValue,
+    variableValues: isObject(variables) ? variables : undefined,
+    operationName: isString(payload.operationName) ? payload.operationName : undefined
+  });
+  return {status: 200, body: result};
+}
+
+/**
+ * @since 9.0.0
+ * @function
+ * @name createGraphQLHandler
+ *
+ * @param {GraphQLHandlerConfig} config
+ * @returns {IRouteHandler}
+ *
+ * @description
+ * Resty route handler serving graphql over http.
+ *
+ * Every error is caught here: an exception escaping into `Router#requestHandler`
+ * would be rewritten into the router error payload and break spec compliance.
+ */
+export function createGraphQLHandler(config: GraphQLHandlerConfig): IRouteHandler {
+  return async (injector: any, route: IResolvedRoute) => {
+    const request = getRequest(injector);
+    const response = getResponse(injector);
+    response.setHeader("Content-Type", JSON_TYPE);
+    if (request.method === "GET" && config.ui !== false && acceptsHtml(route.headers)) {
+      response.setHeader("Content-Type", HTML_TYPE);
+      return renderPlayground({
+        endpoint: route.url?.pathname ?? "/graphql",
+        title: config.title ?? "GraphQL"
+      });
+    }
+    const {payload, error} = await readPayload(request, route);
+    if (error) {
+      response.statusCode = 400;
+      return {errors: [{message: error}]};
+    }
+    const contextValue = buildContext(injector, request, response, config);
+    const scope = createScope(config, request, response);
+    if (scope) {
+      Object.defineProperty(contextValue, REQUEST_SCOPE, {value: scope, enumerable: false});
+    }
+    try {
+      if (isArray(payload)) {
+        const max = config.maxBatchSize ?? 0;
+        if (max <= 0) {
+          response.statusCode = 400;
+          return {errors: [{message: "Batching is disabled"}]};
+        }
+        if (payload.length > max) {
+          response.statusCode = 400;
+          return {errors: [{message: `Batch size exceeds ${max}`}]};
+        }
+        const results = await Promise.all(
+          payload.map(item => runOperation(config.schema, item, contextValue, config))
+        );
+        const status = results.every(item => item.status === 400) ? 400 : 200;
+        response.statusCode = status;
+        return results.map(item => item.body);
+      }
+      const result = await runOperation(config.schema, payload, contextValue, config);
+      response.statusCode = result.status;
+      return result.body;
+    } catch {
+      response.statusCode = 500;
+      return {errors: [{message: "Internal server error"}]};
+    }
+  };
+}
+
+/**
+ * Create the per request scope and destroy it once the response is over.
+ *
+ * `finish` is the normal path, `close` covers a client abort; the scope guards against
+ * double destroy.
+ * @param config
+ * @param request
+ * @param response
+ */
+function createScope(config: GraphQLHandlerConfig, request: any, response: any): RequestScope | undefined {
+  if (!config.moduleInjector) {
+    return undefined;
+  }
+  const scope = new RequestScope(config.moduleInjector, request, response);
+  const destroy = () => scope.destroy();
+  response.once("finish", destroy);
+  response.once("close", destroy);
+  return scope;
+}
+
+function buildContext(injector: any, request: any, response: any, config: GraphQLHandlerConfig): any {
+  const provided = config.contextFactory ? config.contextFactory(injector) : undefined;
+  const contextValue = isObject(provided) ? provided : {};
+  if (contextValue.injector === undefined) {
+    contextValue.injector = injector;
+  }
+  if (contextValue.request === undefined) {
+    contextValue.request = request;
+  }
+  if (contextValue.response === undefined) {
+    contextValue.response = response;
+  }
+  return contextValue;
+}
