@@ -60,20 +60,27 @@ export class AbstractModuleInjector<T extends InjectorImpl> {
 
   /**
    * Remove module
+   *
+   * Returns false for a module that was never registered instead of throwing, so a caller
+   * can use it defensively.
+   *
    * @param {Function | IProvider} Class
    * @returns {boolean}
    */
   remove(Class: Function | IProvider): boolean {
     let provider: IProvider = verifyProvider(Class);
+    if (!this._providers.has(provider.provide)) {
+      return false;
+    }
     this.getInjector(provider).destroy();
     return this._providers.delete(provider.provide);
   }
 
 
   /**
-   * Return all metadata
+   * Return all metadata, a copy so a caller cannot corrupt the injector through it
    */
   getAllMetadata(): Map<any, IModuleMetadata>  {
-    return this._allModulesMetadata;
+    return new Map(this._allModulesMetadata);
   }
 }

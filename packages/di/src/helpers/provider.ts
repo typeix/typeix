@@ -1,7 +1,6 @@
 import {
   isArray,
   isDefined,
-  isFalsy,
   isFunction,
   isObject,
   isString
@@ -24,13 +23,26 @@ export function getProviderName(Class: any): string {
 
 
 /**
+ * Provides already present in source, used to dedupe without a nested scan
+ * @param source
+ */
+function providesOf(source: Array<IProvider>): Set<any> {
+  return new Set(source.map((item: IProvider) => item.provide));
+}
+
+/**
  * Merge providers, source will be shifted right, and target copied into source if element does not exist in source
+ *
+ * Uses a Set for the membership check: the previous `find` made both shift helpers O(n*m),
+ * which is paid once per imported module during bootstrap.
+ *
  * @param {Array<IProvider>} source
  * @param {Array<IProvider>} target
  * @returns {IProvider[]}
  */
 export function shiftRight(source: Array<IProvider>, target: Array<IProvider>) {
-  return target.filter((bI: IProvider) => isFalsy(source.find((aI: IProvider) => aI.provide === bI.provide))).concat(source);
+  const present = providesOf(source);
+  return target.filter((bI: IProvider) => !present.has(bI.provide)).concat(source);
 }
 
 /**
@@ -40,9 +52,8 @@ export function shiftRight(source: Array<IProvider>, target: Array<IProvider>) {
  * @returns {IProvider[]}
  */
 export function shiftLeft(source: Array<IProvider>, target: Array<IProvider>) {
-  return source.concat(target.filter((bI: IProvider) =>
-    isFalsy(source.find((aI: IProvider) => aI.provide === bI.provide))
-  ));
+  const present = providesOf(source);
+  return source.concat(target.filter((bI: IProvider) => !present.has(bI.provide)));
 }
 
 /**

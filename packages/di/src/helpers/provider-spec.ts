@@ -31,6 +31,44 @@ describe("provider", () => {
     ]);
   });
 
+  test("shift preserves order and source precedence", async () => {
+    /** a token already in source must not be overwritten by target, and target order is kept */
+    const source = [{provide: "b", useValue: 1}, {provide: "a", useValue: 2}];
+    const target = [{provide: "a", useValue: 3}, {provide: "c", useValue: 4}, {provide: "d", useValue: 5}];
+
+    expect(shiftLeft(source, target).map(item => item.provide)).toEqual(["b", "a", "c", "d"]);
+    expect(shiftLeft(source, target)[1]).toBe(source[1]);
+    expect(shiftRight(source, target).map(item => item.provide)).toEqual(["c", "d", "b", "a"]);
+  });
+
+  test("shift keeps duplicates inside target", async () => {
+    /** `find` used to check source only, so a repeated token in target stays repeated */
+    const source = [{provide: "a", useValue: 1}];
+    const target = [{provide: "b", useValue: 2}, {provide: "b", useValue: 3}];
+    expect(shiftLeft(source, target).map(item => item.provide)).toEqual(["a", "b", "b"]);
+    expect(shiftRight(source, target).map(item => item.provide)).toEqual(["b", "b", "a"]);
+  });
+
+  test("shift handles empty lists", async () => {
+    expect(shiftLeft([], [])).toEqual([]);
+    expect(shiftRight([], [])).toEqual([]);
+    expect(shiftLeft([{provide: "a", useValue: 1}], []).map(item => item.provide)).toEqual(["a"]);
+    expect(shiftRight([], [{provide: "b", useValue: 2}]).map(item => item.provide)).toEqual(["b"]);
+  });
+
+  test("shift does not scan the source per element", async () => {
+    const source = Array.from({length: 200}, (_, index) => ({provide: `s${index}`, useValue: index}));
+    const target = Array.from({length: 200}, (_, index) => ({provide: `t${index}`, useValue: index}));
+    const find = jest.spyOn(Array.prototype, "find");
+    try {
+      expect(shiftLeft(source, target).length).toBe(400);
+      expect(shiftRight(source, target).length).toBe(400);
+      expect(find).not.toHaveBeenCalled();
+    } finally {
+      find.mockRestore();
+    }
+  });
+
   test("getProviderName", async () => {
     @Injectable()
     class A {}
