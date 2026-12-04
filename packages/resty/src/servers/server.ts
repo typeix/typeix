@@ -44,11 +44,18 @@ export async function pipeServer(server: Server, Class: Function, config?: Serve
   const injector = moduleInjector.getInjector(Class);
   const router = injector.get(Router);
   const logger = injector.get(Logger);
+  /**
+   * Per route logging dominated boot time at info level and flooded the log with one line per
+   * route. The level is checked once instead of per route, the message is not built when off.
+   */
+  const logRoutes = logger.isLevelEnabled("debug");
   for (const def of routeDefinitions) {
     const routeInjector = moduleInjector.getInjector(def.module.provider);
     const path = getRoutePath(def, def.module.metadata.path);
     const method = def.method.decorator === OnError ? Router.ERROR : def.method.decorator.name;
-    logger.info(`Router.add ${path} for controller ${def.controller.provider.provide.name} on method ${method}`);
+    if (logRoutes) {
+      logger.debug(`Router.add ${path} for controller ${def.controller.provider.provide.name} on method ${method}`);
+    }
     Reflect.get(
       router,
       method === Router.ERROR ? "onError" : method.toLowerCase()

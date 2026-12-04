@@ -39,9 +39,13 @@ export async function pipeWebSocket(
   const moduleInjector = Reflect.get(Class, MODULE_INJECTOR);
   const injector = moduleInjector.getInjector(Class);
   const logger = injector.get(Logger);
+  const logControllers = logger.isLevelEnabled("debug");
   for (const def of getSocketDefinitions(moduleInjector)) {
     const socketInjector = moduleInjector.getInjector(def.module.provider);
-    logger.info(`Create socket for controller ${def.controller.provider.provide.name}`);
+    /** per controller logging is debug level, see the same decision in resty pipeServer */
+    if (logControllers) {
+      logger.debug(`Create socket for controller ${def.controller.provider.provide.name}`);
+    }
     await createSocketHandler(server, socketInjector, def, config);
   }
   return moduleInjector;

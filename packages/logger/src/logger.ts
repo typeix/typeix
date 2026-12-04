@@ -103,4 +103,17 @@ export class Logger {
     this.logger.silent.apply(this.logger, args);
     return this;
   };
+
+  /**
+   * Check if a level is enabled.
+   *
+   * Hot paths should guard a costly message build with this instead of relying on the
+   * logger to discard it: arguments are evaluated before the call, and a discarded log
+   * still costs the wrapper call plus pino's level check.
+   *
+   * @param level
+   */
+  isLevelEnabled(level: string): boolean {
+    return this.logger.isLevelEnabled(level as any);
+  }
 }

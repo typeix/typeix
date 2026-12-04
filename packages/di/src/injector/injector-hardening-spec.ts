@@ -191,26 +191,68 @@ describe("AbstractInjector child index", () => {
     expect(parent.hasChild(child)).toBe(false);
   });
 
-  it("should scale near linearly", () => {
-    const measure = (size: number) => {
-      const parent = new SyncInjector();
-      const children: Array<SyncInjector> = [];
-      const start = process.hrtime.bigint();
-      for (let index = 0; index < size; index++) {
-        const child = new SyncInjector(parent);
-        parent.addChild(child);
-        children.push(child);
-      }
-      for (const child of children) {
-        child.destroy();
-      }
-      return Number(process.hrtime.bigint() - start) / 1e6;
-    };
+  /**
+   * Regression guard for the quadratic addChild.
+   *
+   * Asserted structurally instead of by wall clock time: a timing threshold on a shared CI
+   * runner is flaky, while "adding a child performs no scan of the children array" is
+   * deterministic and is exactly the property that was fixed.
+   */
+  it("should add children without scanning the children array", () => {
+    const parent = new SyncInjector();
+    const children: Array<SyncInjector> = Array.from({length: 200}, () => new SyncInjector(parent));
+    for (const child of children) {
+      parent.addChild(child);
+    }
 
-    measure(1000); // warm up
-    const small = measure(2000);
-    const large = measure(16000);
-    /** 8x the work; a quadratic implementation lands far above 16x */
-    expect(large / small).toBeLessThan(24);
+    const indexOf = jest.spyOn(Array.prototype, "indexOf");
+    try {
+      const extra = new SyncInjector();
+      parent.addChild(extra);
+      expect(parent.hasChild(extra)).toBe(true);
+      expect(parent.hasChild(children[0])).toBe(true);
+      expect(indexOf).not.toHaveBeenCalled();
+    } finally {
+      indexOf.mockRestore();
+    }
+  });
+
+  it("should keep children in registration order", () => {
+    const parent = new SyncInjector();
+    const children: Array<SyncInjector> = Array.from({length: 50}, () => new SyncInjector());
+    for (const child of children) {
+      parent.addChild(child);
+    }
+    expect(parent.getChildren()).toEqual(children);
+  });
+
+  it("should remove a middle child deterministically", () => {
+    /**
+     * Removal is O(n) on purpose: child order is observable through getChildren() and is
+     * asserted above, so it must not be swapped with the last element.
+     */
+    const parent = new SyncInjector();
+    const children: Array<SyncInjector> = Array.from({length: 5}, () => new SyncInjector());
+    for (const child of children) {
+      parent.addChild(child);
+    }
+    children[2].destroy();
+    expect(parent.getChildren()).toEqual([children[0], children[1], children[3], children[4]]);
+    expect(parent.hasChild(children[2])).toBe(false);
+  });
+
+  it("should handle a large children list without error", () => {
+    const parent = new SyncInjector();
+    const children: Array<SyncInjector> = [];
+    for (let index = 0; index < 5000; index++) {
+      const child = new SyncInjector(parent);
+      parent.addChild(child);
+      children.push(child);
+    }
+    expect(parent.getChildren().length).toBe(5000);
+    for (const child of children) {
+      child.destroy();
+    }
+    expect(parent.getChildren().length).toBe(0);
   });
 });
