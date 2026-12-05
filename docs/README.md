@@ -214,7 +214,10 @@ factory only registers checkers, and every module sees the same instance. Name t
 
 `pipeServer(server, Application)` stays exactly as it is: the decorator publishes the chain through metadata. Rules
 are first match wins, anything unmatched is denied, and an invalid rule fails at boot. See
-[`resty-security`](../packages/resty-security/README.md).
+[`resty-security`](../packages/resty-security/README.md), and its references for
+[every authenticator form](../packages/resty-security/README.md#authenticator-reference),
+[the rule functions](../packages/resty-security/README.md#complete-function-reference) and
+[the boot-error catalogue](../packages/resty-security/README.md#error-catalogue).
 
 **Lambda**
 

@@ -144,15 +144,16 @@ function sharedProvidersOf(target: Function): Array<IProvider | Function> | unde
 }
 
 /**
- * The root module's `shared_providers`, rewritten in place.
+ * The root module's `shared_providers`, normalized in place.
  *
  * `@SecurityConfiguration` is applied after `@RootModule` (an outermost decorator runs last), and
  * the provider list it reads is the live array `pipeServer` later resolves. That is the hook which
- * makes `shared_providers: [UsersStore, DefaultAuthenticator]` work: the authenticator entry is
- * replaced by a zero-arg factory before the injector looks at the class.
+ * makes `shared_providers: [UsersStore, DefaultAuthenticator]` work: the bare class is replaced by
+ * a zero-arg factory before the injector looks at the class.
  *
- * Only the authenticator entry is touched - every other provider keeps the form it was declared
- * with.
+ * Only the **bare class** form is touched, plus the redundant `{provide, useClass}` spelling of it.
+ * A provider the application wrote itself keeps working - its token, its `useFactory` and its own
+ * dependencies are none of this package's business.
  *
  * @param target root module
  * @returns provider tokens in declaration order
@@ -164,13 +165,17 @@ function rewriteSharedProviders(target: Function): Array<any> {
   }
   for (let index = 0; index < shared.length; index++) {
     const entry: any = shared[index];
-    const isAuthenticator = entry === DefaultAuthenticator ||
-      (isProviderLike(entry) && entry.provide === DefaultAuthenticator);
-    if (isAuthenticator) {
+    const isBareClass = entry === DefaultAuthenticator;
+    const isRedundantClassProvider = isProviderLike(entry) &&
+      entry.provide === DefaultAuthenticator &&
+      entry.useClass === DefaultAuthenticator &&
+      typeof entry.useFactory !== "function" &&
+      typeof entry.useValue === "undefined";
+    if (isBareClass || isRedundantClassProvider) {
       shared[index] = asProvider(DefaultAuthenticator);
     }
   }
-  return shared.map(provider => typeof provider === "function" ? provider : provider?.provide);
+  return shared.map(provider => typeof provider === "function" ? provider : provider.provide);
 }
 
 /**

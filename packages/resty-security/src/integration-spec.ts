@@ -125,16 +125,25 @@ class InternalController {
   }
 }
 
+@Controller({path: "/probe-path"})
+class PathScopeController {
+  @GET()
+  read(): object {
+    return {ok: true};
+  }
+}
+
 @SecurityConfiguration({
   authenticator: {provide: DefaultAuthenticator, useFactory: () => authenticator},
   guards: guards => guards
     .match("/public/**", "allow()")
     .match("/articles/open-feed", "allow()")
     .match("/internal/**", "identity.tenant == 'acme'")
+    .match("/probe-path", "path == '/probe-path' and query('ok') == '1'")
     .match("/articles", "may('article:write')", ["POST"])
     .anyRequest("identified()")
 })
-@RootModule({shared_providers: [], controllers: [ArticlesController, InternalController]})
+@RootModule({shared_providers: [], controllers: [ArticlesController, InternalController, PathScopeController]})
 class App {
 }
 
@@ -256,6 +265,19 @@ describe("secured application", () => {
     it("should deny a caller from another tenant", async () => {
       const response = await send(port, {path: "/internal", token: "token:carol"});
       expect(response.status).toBe(403);
+    });
+  });
+
+  describe("path and query in a route rule", () => {
+
+    it("should ignore the query string when comparing the path", async () => {
+      const allowed = await send(port, {path: "/probe-path?ok=1", token: "token:ada"});
+      expect(allowed.status).toBe(200);
+    });
+
+    it("should read the query string", async () => {
+      expect((await send(port, {path: "/probe-path?ok=0", token: "token:ada"})).status).toBe(403);
+      expect((await send(port, {path: "/probe-path", token: "token:ada"})).status).toBe(403);
     });
   });
 

@@ -1,8 +1,8 @@
 import {createMethodInterceptor, Interceptor, Method} from "@typeix/di";
 import {createParameterDecorator, IMetadata} from "@typeix/metadata";
-import {RouterError} from "@typeix/resty";
+import {getRequest, RouterError} from "@typeix/resty";
 import {parseExpression, ExpressionNode} from "../expression/parser";
-import {evaluateExpression} from "../expression/evaluate";
+import {evaluateExpression, ExpressionScope} from "../expression/evaluate";
 import {IDENTITY, IDENTITY_CONTEXT, IdentityContext} from "../identity/context";
 import {Identity, guestIdentity} from "../identity/model";
 
@@ -49,15 +49,61 @@ export class GuardMethodInterceptor implements Interceptor {
        * ones passed to it, so calling it without arguments silently drops every `@PathParam`.
        */
       const result = await method.invoke();
-      if (!evaluateExpression(config.expression, {identity, result})) {
+      const resultScope = {...this.requestScope(method), identity, result};
+      if (!evaluateExpression(config.expression, resultScope)) {
         throw new RouterError(`Forbidden: ${config.source}`, 403);
       }
       return result;
     }
-    if (!evaluateExpression(config.expression, {identity, params: this.paramsOf(method.methodArgs)})) {
+    const scope = {...this.requestScope(method), identity};
+    if (!evaluateExpression(config.expression, scope)) {
       throw new RouterError(`Forbidden: ${config.source}`, 403);
     }
     return await method.invoke();
+  }
+
+  /**
+   * The request as a rule sees it.
+   *
+   * A method rule runs inside the route pipeline, but `@typeix/di` builds the intercepted method
+   * with `injector`, `decoratorArgs` and `methodArgs` only - no route, no request - so the request
+   * is read through the injector helper. `route` and `request` are still consulted first: resty
+   * passes both on a request interceptor, and reading them keeps this in step with the chain when
+   * the shape is available.
+   *
+   * Route parameters are **not** available here, see {@link assertNoRouteParams}.
+   *
+   * @param method
+   * @private
+   */
+  private requestScope(method: Method): Omit<ExpressionScope, "identity"> {
+    const route: any = (method as any).route;
+    const request: any = (method as any).request ?? this.requestOf(method.injector);
+    const url: string = request?.url ?? "";
+    const [pathname, search] = url.split("?");
+    return {
+      path: route?.url?.pathname ?? (pathname || route?.path),
+      method: request?.method ?? route?.method,
+      headers: route?.headers ?? request?.headers,
+      query: route?.url?.searchParams ?? new URLSearchParams(search ?? "")
+    };
+  }
+
+  /**
+   * The request, when the injector has one.
+   *
+   * `getRequest` throws on an injector that was never wired to a server - a unit test building a
+   * bare injector, for instance - and a rule that only reads the identity must keep working there.
+   *
+   * @param injector
+   * @private
+   */
+  private requestOf(injector: Method["injector"]): any {
+    try {
+      return getRequest(injector);
+    } catch {
+      return undefined;
+    }
   }
 
   /**
@@ -74,15 +120,38 @@ export class GuardMethodInterceptor implements Interceptor {
     }
     return guestIdentity();
   }
+}
 
-  /**
-   * Route parameters, when the handler was called with an object of them
-   * @param methodArgs
-   * @private
-   */
-  private paramsOf(methodArgs: any): Record<string, any> {
-    const [first] = Array.isArray(methodArgs) ? methodArgs : [];
-    return first !== null && typeof first === "object" && !Array.isArray(first) ? first : {};
+/**
+ * Reject `#param` in a method rule at declaration time.
+ *
+ * A route parameter only exists on the resolved route, and a `@typeix/di` method interceptor is
+ * built without one, so `#id` could never resolve here. Leaving it in would make the comparison
+ * `undefined == …`, which turns into a 403 for every request - a silent denial. Failing at class
+ * definition names the problem instead, and `path` covers the cases a method rule can express.
+ *
+ * @param node parsed rule
+ * @param decorator decorator name, for the message
+ */
+function assertNoRouteParams(node: ExpressionNode, decorator: string): void {
+  if (node.kind === "compare") {
+    for (const operand of [node.left, node.right]) {
+      if (operand.kind === "param") {
+        throw new Error(
+          `${decorator}: route parameters like "#${operand.name}" are only available in a route rule ` +
+          "(GuardBuilder.match), not on a method; use a route rule, or compare `path`"
+        );
+      }
+    }
+    return;
+  }
+  if (node.kind === "not") {
+    assertNoRouteParams(node.operand, decorator);
+    return;
+  }
+  if (node.kind === "and" || node.kind === "or") {
+    assertNoRouteParams(node.left, decorator);
+    assertNoRouteParams(node.right, decorator);
   }
 }
 
@@ -101,12 +170,14 @@ export class GuardMethodInterceptor implements Interceptor {
  *
  * @example
  * \@GET("/<id>")
- * \@Guard("inGrant('EDITOR') or #id == identity.name")
+ * \@Guard("inGrant('EDITOR')")
  * read(@PathParam("id") id: string) {}
  */
 export function Guard(expression: string): MethodDecorator {
+  const parsed = parseExpression(expression);
+  assertNoRouteParams(parsed, "@Guard");
   return createMethodInterceptor(Guard, GuardMethodInterceptor, {
-    expression: parseExpression(expression),
+    expression: parsed,
     source: expression
   } as RuleConfig);
 }
@@ -123,8 +194,10 @@ export function Guard(expression: string): MethodDecorator {
  * @returns {MethodDecorator}
  */
 export function GuardResult(expression: string): MethodDecorator {
+  const parsed = parseExpression(expression);
+  assertNoRouteParams(parsed, "@GuardResult");
   return createMethodInterceptor(GuardResult, GuardMethodInterceptor, {
-    expression: parseExpression(expression),
+    expression: parsed,
     isResult: true,
     source: expression
   } as RuleConfig);

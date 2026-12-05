@@ -230,4 +230,24 @@ describe("GuardChain", () => {
     const {method} = methodOf({authorization: "Digest xyz"});
     expect((await chain.invoke(method)).statusCode).toBe(401);
   });
+
+  it("should match the path without its query string", async () => {
+    const chain = new GuardChain({
+      guards: buildGuards(builder => builder.anyRequest("path == '/private'")),
+      authenticator
+    });
+    const {method} = methodOf({authorization: "Bearer good"}, "/private?page=2");
+    expect(await chain.invoke(method)).toBe("handled");
+  });
+
+  it("should fall back to the route path when the route has no parsed url", async () => {
+    const chain = new GuardChain({
+      guards: buildGuards(builder => builder.anyRequest("path == '/private'")),
+      authenticator
+    });
+    const {method} = methodOf({authorization: "Bearer good"}, "/private");
+    /** a custom rule may resolve a route outside the router, so `url` can be absent */
+    delete (method.route as any).url;
+    expect(await chain.invoke(method)).toBe("handled");
+  });
 });

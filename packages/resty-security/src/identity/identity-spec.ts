@@ -30,6 +30,12 @@ describe("ScryptPasswordHasher", () => {
     expect(await hasher.verify("x", stored)).toBe(true);
   });
 
+  it("should default to the documented cost when constructed without options", async () => {
+    /** the README quotes 16384 as the default, so the default has to be what is actually used */
+    const stored = await new ScryptPasswordHasher().hash("x");
+    expect(stored.startsWith("scrypt$16384$")).toBe(true);
+  });
+
   it("should reject a malformed hash instead of throwing", async () => {
     expect(await hasher.verify("x", "nope")).toBe(false);
     expect(await hasher.verify("x", "scrypt$1$2$3$4")).toBe(false);

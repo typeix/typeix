@@ -947,7 +947,7 @@ const AUTHENTICATOR = "AppAuthenticator";
 class ArticlesController {
 
   @GET("/<id>")
-  @Guard("inGrant('EDITOR') or #id == identity.name")
+  @Guard("inGrant('EDITOR')")
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   read(@PathParam("id") id: string): object {
     return {id, owner: id};
@@ -1009,7 +1009,7 @@ class ArticlesController {
 
   /** route rule already allowed any identified caller, this narrows it further */
   @GET("/<id>")
-  @Guard("inGrant('EDITOR') or #id == identity.name")
+  @Guard("inGrant('EDITOR')")
   read(@PathParam("id") id: string) { … }
 
   @POST()
@@ -1287,6 +1287,173 @@ A closed grammar, parsed once at boot. An unknown function is a startup error, n
 Role names get a prefix, `ROLE_` by default, so `inGrant('EDITOR')` checks `ROLE_EDITOR`. Permissions are matched as
 written.
 
+### Complete function reference
+
+| Function | Arguments | Answers | Notes |
+|---|---|---|---|
+| `allow()` | none | `true` | the whole rule list can be bypassed; use it only for a deliberate public route |
+| `deny()` | none | `false` | the explicit fallback; an unmatched request is denied anyway |
+| `identified()` | none | authenticated? | false for the guest identity, even on an open route |
+| `guest()` | none | anonymous? | the exact inverse of `identified()` |
+| `inGrant('A','B')` | one or more strings | any role held | each argument gets the `ROLE_` prefix unless it already has one |
+| `inAnyGrant('A','B')` | one or more strings | any role held | same as `inGrant`; the name documents intent |
+| `may('a:b')` | one or more strings | any permission held | compared as written, no prefix |
+| `mayAny('a:b')` | one or more strings | any permission held | same as `may` |
+| `header('name')` | exactly one string | a value | only valid inside a comparison; case insensitive; first value when repeated |
+| `query('name')` | exactly one string | a value | only valid inside a comparison |
+
+An unknown name — including the pre-9.1 names `open()` and `closed()` — fails at boot with
+`unknown rule function "open"` rather than silently denying or allowing.
+
+### Operands and comparison
+
+| Operand | Example | Result |
+|---|---|---|
+| quoted string | `'POST'`, `"acme"` | string literal, single or double quotes |
+| number | `2`, `-1.5` | number literal |
+| boolean | `true`, `false` | boolean literal |
+| identity property | `identity.name`, `identity.tenant` | the identity field, then an attribute of the same name |
+| route parameter | `#id` | the captured path parameter — route rules only |
+| request field | `path`, `method` | the resolved request |
+| value function | `header('x')`, `query('q')` | a request value |
+
+There are exactly two operators, `==` and `!=`. When either side is a string the comparison is done as strings, so
+`header('x-api-version') == 2` matches the header value `"2"`. Precedence is `not`/`!` first, then the comparison,
+then `and`, then `or` — parentheses override it.
+
+```ts
+guards: guards => guards
+  .match("/a", "not guest() and inGrant('ADMIN')")
+  .match("/b", "identified() and (inGrant('ADMIN') or inGrant('SUPPORT'))")
+  .match("/c", "method == 'POST' and may('article:write')")
+```
+
+`path` never includes the query string, so `path == '/articles'` also matches `/articles?page=2`. Read the query with
+`query('page')`, never by comparing `path`.
+
+### What each rule can read
+
+| Symbol | Route rule (`match`, `anyRequest`) | `@Guard` | `@GuardResult` |
+|---|---|---|---|
+| `identity`, `identified()`, `guest()` | yes | yes | yes |
+| `header(…)`, `query(…)` | yes | yes | yes |
+| `path`, `method` | yes | yes | yes |
+| `#param` | yes | **rejected at boot** | **rejected at boot** |
+| `result` | not available | not available | yes |
+
+A route rule sees the resolved route, so it is the only place a path parameter exists. A `@typeix/di` method
+interceptor is built without the route, so `#id` could never resolve inside `@Guard` — it would compare `undefined` and
+deny every request. Instead of that silent denial, the decorator throws when the class is defined. The first snippet is
+the one that fails; the two after it are the fixes:
+
+```ts
+// fails at class definition:
+// @Guard: route parameters like "#id" are only available in a route rule
+// (GuardBuilder.match), not on a method; use a route rule, or compare `path`
+@Guard("#id == identity.name")
+read(@PathParam("id") id: string) {}
+```
+
+```ts
+// move it to the route rule
+guards: guards => guards.match("/articles/<id>", "#id == identity.name")
+
+// or keep it on the method and compare the path
+@Guard("path == '/articles/mine'")
+read() {}
+```
+
+`@Open()` is shorthand for `@Guard("allow()")`.
+
+## Authenticator reference
+
+Everything `@SecurityConfiguration({authenticator})` accepts, and what each form registers.
+
+### Every declaration form
+
+| Form | Declaration | Resolved | Dependencies come from |
+|---|---|---|---|
+| factory | `authenticator: (store, auth) => auth.add(…)` | boot | shared providers in order, or `providers` |
+| provider factory | `authenticator: {provide: DefaultAuthenticator, useFactory: () => …}` | boot | its own `providers` array |
+| provider value | `authenticator: {provide: DefaultAuthenticator, useValue: instance}` | boot | none, handed over as is |
+| provider class | `authenticator: {provide: Token, useClass: ZeroArgAuthenticator}` | boot | none, constructed with no arguments |
+| none | omit `authenticator` | – | every caller is a guest |
+
+A bare instance is **not** accepted — a pre-built authenticator is a value provider:
+
+```ts
+// rejected at declaration time
+authenticator: new DefaultAuthenticator([new TokenChecker(verify)])
+// @SecurityConfiguration: authenticator must be a provider or a factory -
+// use {provide: DefaultAuthenticator, useFactory: () => instance}
+
+// accepted
+authenticator: {provide: DefaultAuthenticator, useValue: new DefaultAuthenticator([new TokenChecker(verify)])}
+```
+
+### Where the arguments come from
+
+The factory form receives its parameters positionally, and there are three sources, in priority order:
+
+| Source | When | Order |
+|---|---|---|
+| `providers` on the config | declared | exactly as declared |
+| `@RootModule({shared_providers})` | `providers` omitted | declaration order, sliced to the factory's arity |
+| the provider's own `providers` | provider factory | as declared on the provider |
+
+```ts
+// shared order
+@RootModule({shared_providers: [UsersStore, DefaultAuthenticator]})
+authenticator: (store: UsersStore, authenticator: DefaultAuthenticator) => …
+
+// explicit order, when the shared order does not match
+providers: [ScryptPasswordHasher, UsersStore, DefaultAuthenticator]
+authenticator: (hasher: ScryptPasswordHasher, store: UsersStore, authenticator: DefaultAuthenticator) => …
+```
+
+A factory is an arrow function with no parameter metadata, so the arity is all this package can see. Declaring fewer
+providers than parameters is a boot error naming both numbers; declaring more is fine and the surplus is ignored. A
+zero-argument factory ignores the shared list entirely.
+
+### Reuse, not duplication
+
+An authenticator the application already registered is **reused**:
+
+```ts
+@RootModule({
+  shared_providers: [{
+    provide: DefaultAuthenticator,
+    useFactory: () => new DefaultAuthenticator([new JwtTokenChecker(verifier)])
+  }]
+})
+```
+
+- The declared `authenticator` is then only a fallback: if its token already resolves, its factory is never invoked.
+- A **bare** `DefaultAuthenticator` in `shared_providers` is normalized to a zero-arg factory, because `useClass` is
+  the one injector path that reads `design:paramtypes`, and the class takes a `checkers` array.
+- A provider **you wrote** under that token is left alone — including its own `useFactory` and dependencies. Only the
+  bare class and the redundant `{provide, useClass}` spelling are normalized.
+- Nothing is removed from `shared_providers`, so the instance stays reachable from **every** module.
+
+### What is registered
+
+| Token | Value | Why |
+|---|---|---|
+| `DefaultAuthenticator` (or the provider's own `provide`) | the instance the chain uses | so `@Inject(DefaultAuthenticator)` is the same object, not a second one |
+| `GuardChain` | the chain, as a **value** | resty invokes the interceptor instance; an authenticator placed in the interceptor list would be treated as an interceptor |
+| `providers` entries | only when the token does not already resolve | a duplicate throws `… is already defined in injector` |
+
+### Common mistakes
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `… must be a provider or a factory` at class definition | a bare instance was passed | wrap it in `{provide: DefaultAuthenticator, useValue: …}` |
+| `No provider Array on class Array` at boot | `useClass` on a class with a collection constructor parameter | use a zero-arg `useFactory` |
+| `the authenticator factory declares 2 dependencies, but only 1 provider(s) are available` | shared list shorter than the arity | add the service to `shared_providers`, or declare `providers` |
+| `DefaultAuthenticator is already defined in injector` | the same token in `providers` **and** registered elsewhere | remove it from `providers`; an existing registration is reused automatically |
+| 404 on every route | a boot error surfaced as a missing route | read the server log; resty maps DI failures to 404 |
+| the chain sees a promise | an `async` factory | the factory must be synchronous |
+
 ## Credentials
 
 `DefaultAuthenticator` holds the checkers. The first one that supports the credential kind and answers non-null wins.
@@ -1330,7 +1497,7 @@ touching this package.
 class ArticlesController {
 
   @GET("/<id>")
-  @Guard("inGrant('EDITOR') or #id == identity.name")
+  @Guard("inGrant('EDITOR')")
   read(@PathParam("id") id: string) { … }
 
   @POST()
@@ -1386,12 +1553,80 @@ await pipeServer(server, Application, {interceptors: [new GuardChain(options)]})
 
 ## Diagnostics and failure modes
 
-- **An invalid rule fails at boot.** `Guard("hasRole('ADMIN')")` throws `unknown rule function "hasRole"` when the
-  class is defined, not when a request arrives. The same applies to a malformed expression or an empty rule.
-- **A denial is a returned body, not a thrown error.** The chain sets the status and returns
-  `{message, statusCode}`. A thrown `RouterError` would be re-dispatched to the error route, and without an `@OnError`
-  handler that lookup throws its own 404 and overwrites the status.
-- **A request that matches no rule is denied.**
+Everything below fails **at boot**, when the class is defined or the server is wired — never at request time.
+
+### Error catalogue
+
+| Message | Raised by | Cause | Fix |
+|---|---|---|---|
+| `@SecurityConfiguration: guards is required` | the decorator | `guards` missing or not a function | pass `guards: g => …` |
+| `@SecurityConfiguration: authenticator must be a provider or a factory - use {provide: DefaultAuthenticator, useFactory: () => instance}` | the builder | a bare instance was passed | wrap it in a provider |
+| `@SecurityConfiguration: the authenticator factory declares 2 dependencies, but only 1 provider(s) are available` | the builder | the shared list is shorter than the factory's arity | add the service to `shared_providers`, or declare `providers` |
+| `unknown rule function "hasRole"` (+ the accepted names) | the parser | a name outside the grammar, including `open()`/`closed()` | use `inGrant`, `allow()`, `deny()` … |
+| `"inGrant" expects string arguments` | the parser | `inGrant(EDITOR)` without quotes | quote every argument |
+| `"header" expects one string argument` | the parser | `header()` or `header(1)` | `header('x-api-version')` |
+| `a rule must be a function call or a comparison` | the parser | a bare value function, e.g. `header('x')` | use it inside a comparison |
+| `rule expression is empty` | the parser | `""` or whitespace | remove the rule or give it one |
+| `a rule was declared after anyRequest(), it could never match; order rules from specific to general` | `GuardBuilder` | `match` after `anyRequest` | move `anyRequest` last |
+| `anyRequest() was called twice` | `GuardBuilder` | two fallbacks | keep one |
+| `@Guard: route parameters like "#id" are only available in a route rule (GuardBuilder.match), not on a method` | `@Guard` / `@GuardResult` | `#param` in a method rule | move it to `match`, or compare `path` |
+| `No provider Array on class Array` | the injector | `useClass` on a class with a collection parameter | use a zero-arg `useFactory` |
+| `DefaultAuthenticator is already defined in injector` | the injector | the same token registered twice by hand | remove it from `providers`; an existing registration is reused |
+| `ScryptPasswordHasher: cost must be a power of two greater than 1` | the hasher | an invalid cost | use a power of two above 1 |
+
+### Runtime behaviour
+
+- **A denial is a returned body, not a thrown error.** The chain sets the status and returns `{message, statusCode}`.
+  A thrown `RouterError` would be re-dispatched to the error route, and without an `@OnError` handler that lookup
+  throws its own 404 and overwrites the status.
+- **401 vs 403.** An anonymous caller that is denied gets `401`; an identified caller that is denied gets `403`. The
+  body is `challengeMessage` / `denialMessage`.
+- **A request that matches no rule is denied**, with the same `401`/`403` split.
+- **A method rule throws `RouterError(403)`**, which the chain translates back into a status, so the handler result
+  never leaks on a denial.
+- **A 404 on a secured route usually means a boot error.** resty maps an unresolvable provider to a not-found route;
+  the server log has the real cause.
+- **A malformed JWT is a rejection, not an exception.** `JwtTokenChecker` answers `null`, so the chain answers `401`.
+
+## Testing
+
+The suite is part of the design, not an afterthought: every documented behaviour has a spec, and coverage is enforced
+by `jest` thresholds.
+
+| Suite | What it proves |
+|---|---|
+| `expression/parser-spec` | tokenizer and grammar, including every rejected form |
+| `expression/rule-matrix-spec` | 104 cases: every function × identity shape × request scope, plus completeness meta-tests that fail when a function is added without a case |
+| `guard/guard-spec` | patterns and inline regex, method restriction, trailing slash, builder order, fallback, precedence, the boot errors |
+| `guard/chain-spec` | 401/403 split, header and prefix handling, guest factory, identity propagation |
+| `guard/complex-routes-spec` | parity with `@typeix/router`'s own parser on nested and inline patterns |
+| `decorators/decorators-spec` | `@Guard`, `@GuardResult`, `@Open`, `@CurrentIdentity` metadata |
+| `decorators/method-scope-spec` | what a method rule can read over real HTTP, and the boot error for `#param` |
+| `config/security-configuration-spec` | every authenticator form, the boot errors, the published metadata |
+| `config/authenticator-di-spec` | shared providers over real HTTP: `@Inject`, imported modules, one instance |
+| `config/authenticator-forms-spec` | the declaration matrix: reuse, provider-local `providers`, zero-arg factory, normalization |
+| `integration-spec` | a secured app over real HTTP: token, basic login, tenant rules, method rules, `path`/`query` |
+| `e2e-spec` | a full app with swagger, graphql and websockets behind one chain |
+| `docs-integration-spec` | `/docs` protected by the same chain |
+| `jwt/jwt-spec`, `jwt/http-spec` | signature and claim validation, algorithm confusion and `alg: none` attacks |
+| `benchmark-spec` | parse/eval budgets and the relationships between them |
+
+```bash
+npm test            # 17 suites, 427 specs, 100% statements/branches/functions/lines
+BENCH_STRICT=1 npm test   # tight performance budgets on a quiet machine
+```
+
+## Compatibility
+
+Renamed in 9.1.0, before the package was published — the old spellings are **not** aliases, they fail at boot:
+
+| Was | Now | Why |
+|---|---|---|
+| `open()` | `allow()` | reads as a verb next to `identified()` / `guest()` |
+| `closed()` | `deny()` | same |
+| `authenticator: instance` | `authenticator: {provide: DefaultAuthenticator, useValue: instance}` | only providers and factories are declarative |
+| `authenticatorToken` | – | the provider's own `provide` is the token |
+| `providers` (required for the factory form) | optional | taken from `shared_providers` in order |
 
 ## Performance
 
@@ -1449,13 +1684,18 @@ why the AST is cached), and 16x the rules stays well under quadratic.
 
 ## Limitations
 
-- **Route rules match on the path and method only.** There is no per-tenant or per-header rule at the route level; use
-  a `guestFactory` attribute plus an expression, or a `@Guard` on the method.
+- **Route rules match on the path and method only.** There is no per-tenant or per-header *binding* at the route
+  level, but a rule can read them: `identity.tenant == 'acme'`, `header('x-tenant') == 'acme'`. Use `guestFactory` to
+  attach attributes, or a `@Guard` on the method.
 - **Rule lookup is a linear scan.** With first match wins, an unmatched path pays for every rule before the fallback:
   about 0.024 µs per rule, so 400 rules cost ~15 µs. Put the rules that match most traffic first, and prefer a small
   rule list over one entry per route.
 - **`@Guard` cannot read the handler result.** It runs before the handler, so `result` is undefined and a rule that
   references it never matches. Use `@GuardResult` for anything that inspects the return value.
+- **`@Guard` cannot read route parameters.** A `@typeix/di` method interceptor is constructed without the resolved
+  route, so `#id` has no value there; it is rejected at boot rather than denying silently. Put the rule on the route
+  with `match("/articles/<id>", "#id == …")`, or compare `path` on the method. Headers, query values, `path`, `method`
+  and the identity all work in a method rule.
 - **Declare specific routes before parameterised ones.** Resty matches by registration order, so `@GET("/open")` must
   come before `@GET("/<id>")` or the second one wins for both.
 - **Sessions are not implemented.** Credentials are re-resolved on every request; a session store would be an

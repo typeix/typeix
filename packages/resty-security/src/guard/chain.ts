@@ -118,7 +118,11 @@ export class GuardChain implements RequestInterceptor {
     }
 
     const decision = this.options.guards.allows({
-      path: request.url ?? method.route.path,
+      /**
+       * `request.url` carries the query string, so `path == '/articles'` would fail on
+       * `/articles?page=2`. The resolved route has the parsed pathname.
+       */
+      path: method.route.url?.pathname ?? (request.url ?? method.route.path).split("?")[0],
       method: request.method ?? method.route.method,
       params: method.route.params,
       headers: method.route.headers ?? request.headers,
