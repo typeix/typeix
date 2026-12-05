@@ -134,7 +134,7 @@ describe("complex route parity with the router", () => {
     it("should pick the rule for a multi parameter route", () => {
       const guards = buildGuards(builder => builder
         .match("/org/<org>/team/<team>/members/<member>", "inGrant('EDITOR') and #org == identity.tenant")
-        .anyRequest("closed()"));
+        .anyRequest("deny()"));
       const identity = identityOf({name: "ada", grants: ["ROLE_EDITOR"], attributes: {tenant: "acme"}});
       expect(guards.allows({
         path: "/org/acme/team/core/members/ada",
@@ -151,7 +151,7 @@ describe("complex route parity with the router", () => {
     it("should pick the rule for a wildcard tail route", () => {
       const guards = buildGuards(builder => builder
         .match("/files/<path:([\\s\\S]+)>", "inGrant('EDITOR')")
-        .anyRequest("closed()"));
+        .anyRequest("deny()"));
       expect(guards.allows({
         path: "/files/a/b/c.txt", method: "GET", params: {path: "a/b/c.txt"}
       }, editor).allowed).toBe(true);
@@ -163,7 +163,7 @@ describe("complex route parity with the router", () => {
     it("should pick the rule for a versioned prefix route", () => {
       const guards = buildGuards(builder => builder
         .match("/v<version:(\\d+)>/users/<id>", "header('x-api-version') == #version")
-        .anyRequest("closed()"));
+        .anyRequest("deny()"));
       expect(guards.allows({
         path: "/v2/users/7", method: "GET", params: {version: "2", id: "7"}, headers: {"x-api-version": "2"}
       }, editor).allowed).toBe(true);
@@ -175,16 +175,16 @@ describe("complex route parity with the router", () => {
     it("should let rule order decide between a wildcard tail and a specific prefix", () => {
       /** first match wins, so the wildcard declared first also covers /files/private */
       const wildcardFirst = buildGuards(builder => builder
-        .match("/files/<path:([\\s\\S]+)>", "open()")
+        .match("/files/<path:([\\s\\S]+)>", "allow()")
         .match("/files/private/**", "inGrant('ADMIN')")
-        .anyRequest("closed()"));
+        .anyRequest("deny()"));
       expect(wildcardFirst.allows({path: "/files/private/key", method: "GET"}, guest).allowed).toBe(true);
 
       /** declaring the specific rule first protects it */
       const specificFirst = buildGuards(builder => builder
         .match("/files/private/**", "inGrant('ADMIN')")
-        .match("/files/<path:([\\s\\S]+)>", "open()")
-        .anyRequest("closed()"));
+        .match("/files/<path:([\\s\\S]+)>", "allow()")
+        .anyRequest("deny()"));
       expect(specificFirst.allows({path: "/files/private/key", method: "GET"}, guest).allowed).toBe(false);
       expect(specificFirst.allows({path: "/files/public/readme", method: "GET"}, guest).allowed).toBe(true);
     });
@@ -192,8 +192,8 @@ describe("complex route parity with the router", () => {
     it("should deny a nested path that only the router would match", () => {
       /** `/a/<x>/b/<y>` and `/a/1/x/b/2`: the router says yes, a segment matcher says no */
       const guards = buildGuards(builder => builder
-        .match("/a/<x>/b/<y>", "open()")
-        .anyRequest("closed()"));
+        .match("/a/<x>/b/<y>", "allow()")
+        .anyRequest("deny()"));
       expect(guards.allows({path: "/a/1/b/2", method: "GET"}, guest).allowed).toBe(true);
       expect(guards.allows({path: "/a/1/x/b/2", method: "GET"}, guest).allowed).toBe(false);
     });

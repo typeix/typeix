@@ -1,1 +1,9 @@
-export {pipeServer, SERVER_CONFIG, APPLICATION_INTERCEPTORS, getServerInterceptors, ServerConfig} from "./server";
+export {
+  pipeServer,
+  SERVER_CONFIG,
+  APPLICATION_INTERCEPTORS,
+  APPLICATION_INTERCEPTOR_FACTORIES,
+  getServerInterceptors,
+  getServerInterceptorFactories,
+  ServerConfig
+} from "./server";

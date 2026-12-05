@@ -57,19 +57,19 @@ describe("rule matrix", () => {
   describe("boolean functions", () => {
 
     const cases: Array<[string, ExpressionScope, ExpressionScope]> = [
-      ["open()", scope(), scope()],
-      ["closed()", scope({identity: guest}), scope()]
+      ["allow()", scope(), scope()],
+      ["deny()", scope({identity: guest}), scope()]
     ];
 
-    it("should evaluate open() as always true", () => {
-      const ast = parseExpression("open()");
+    it("should evaluate allow() as always true", () => {
+      const ast = parseExpression("allow()");
       for (const current of [guest, viewer, identified]) {
         expect(evaluateExpression(ast, scope({identity: current}))).toBe(true);
       }
     });
 
-    it("should evaluate closed() as always false", () => {
-      const ast = parseExpression("closed()");
+    it("should evaluate deny() as always false", () => {
+      const ast = parseExpression("deny()");
       for (const current of [guest, viewer, identified]) {
         expect(evaluateExpression(ast, scope({identity: current}))).toBe(false);
       }
@@ -470,6 +470,9 @@ describe("rule matrix", () => {
       ["denyAll()", /unknown rule function/],
       ["isAuthenticated()", /unknown rule function/],
       ["OPEN()", /unknown rule function/],
+      /** the old names are gone: a rule written before the rename fails at boot, not at request time */
+      ["open()", /unknown rule function "open"/],
+      ["closed()", /unknown rule function "closed"/],
       ["inGrant(1)", /expects string arguments/],
       ["inGrant(name)", /expects string arguments/],
       ["header() == 'x'", /expects one string argument/],
@@ -477,22 +480,22 @@ describe("rule matrix", () => {
       ["query() == 'x'", /expects one string argument/],
       ["header('x')", /function call or a comparison/],
       ["query('x')", /function call or a comparison/],
-      ["open", /unexpected token/],
-      ["open() open()", /unexpected token/],
+      ["allow", /unexpected token/],
+      ["allow() allow()", /unexpected token/],
       ["identity.name =", /unexpected character|comparison|end of expression/],
       ["identity.name ==", /end of expression/],
       ["identity. == 'x'", /expected a property/],
       ["request.url == '/x'", /unexpected token/],
-      ["(open()", /expected "\)"/],
-      ["open() and", /unexpected end/],
-      ["open() & open()", /unexpected character/],
+      ["(allow()", /expected "\)"/],
+      ["allow() and", /unexpected end/],
+      ["allow() & allow()", /unexpected character/],
       ["'unterminated", /unterminated string/],
       ["may('x)", /unterminated string/],
       ["#1 == 'x'", /unexpected character|invalid parameter/],
-      ["open() identity", /unexpected token "identity"/],
+      ["allow() identity", /unexpected token "identity"/],
       ["identity", /expected "."/],
       /** trailing operator: exercises the "unexpected token" path with an operator token */
-      ["open() !=", /unexpected token "!="/],
+      ["allow() !=", /unexpected token "!="/],
       /** an operator where an operand is required */
       ["== 'x'", /unexpected token/]
     ];
@@ -513,8 +516,8 @@ describe("rule matrix", () => {
      * unimplemented name would deny every request that used it and look like a rule mismatch.
      */
     const SAMPLES: Record<string, {call: string; truthy: ExpressionScope; falsy: ExpressionScope}> = {
-      open: {call: "open()", truthy: scope(), falsy: scope()},
-      closed: {call: "closed()", truthy: scope(), falsy: scope()},
+      allow: {call: "allow()", truthy: scope(), falsy: scope()},
+      deny: {call: "deny()", truthy: scope(), falsy: scope()},
       identified: {call: "identified()", truthy: scope(), falsy: scope({identity: guest})},
       guest: {call: "guest()", truthy: scope({identity: guest}), falsy: scope()},
       inGrant: {call: "inGrant('EDITOR')", truthy: scope(), falsy: scope({identity: viewer})},
@@ -536,10 +539,10 @@ describe("rule matrix", () => {
       expect(ast.kind).toBe("call");
       const truthy = evaluateExpression(ast, sample.truthy);
       const falsy = evaluateExpression(ast, sample.falsy);
-      /** open()/closed() are constants: their two scopes are the same on purpose */
-      if (name === "open") {
+      /** allow()/deny() are constants: their two scopes are the same on purpose */
+      if (name === "allow") {
         expect([truthy, falsy]).toEqual([true, true]);
-      } else if (name === "closed") {
+      } else if (name === "deny") {
         expect([truthy, falsy]).toEqual([false, false]);
       } else {
         expect([truthy, falsy]).toEqual([true, false]);

@@ -43,6 +43,26 @@ export interface ServerConfig {
 export const APPLICATION_INTERCEPTORS = "@typeix:applicationInterceptors";
 
 /**
+ * Metadata key under which an extension package declares interceptor *factories*.
+ *
+ * A factory receives the root module injector, so it can resolve providers - an authenticator built
+ * by the injector, for instance - and return a ready interceptor. The returned object is used as a
+ * value provider, which keeps the `invoke` method resty calls on an interceptor.
+ *
+ * @since 9.1.0
+ */
+export const APPLICATION_INTERCEPTOR_FACTORIES = "@typeix:applicationInterceptorFactories";
+
+/**
+ * Read interceptor factories declared on a root module
+ * @param Class root module class
+ */
+export function getServerInterceptorFactories(Class: Function): Array<(injector: any) => any> {
+  const declared = getMetadata(APPLICATION_INTERCEPTOR_FACTORIES, Class);
+  return Array.isArray(declared) ? declared.slice() : [];
+}
+
+/**
  * Read interceptors declared on a root module by decorators
  * @param Class root module class
  */
@@ -92,9 +112,22 @@ export async function pipeServer(server: Server, Class: Function, config?: Serve
    * the same one, and used below so application routes get it too.
    */
   const declaredInterceptors = getServerInterceptors(Class);
+  /**
+   * Factories run here, once, with the module injector available, so an extension can resolve its
+   * own providers when building an interceptor.
+   */
+  const builtInterceptors = getServerInterceptorFactories(Class)
+    .map(factory => {
+      const instance = factory(injector);
+      /**
+       * A built interceptor is an instance, so it has to be published as a value provider: resty
+       * later instantiates whatever is in the list, and an instance has no constructor to call.
+       */
+      return {provide: instance.constructor, useValue: instance};
+    });
   const effectiveConfig: ServerConfig = {
     ...(config ?? {}),
-    interceptors: [...declaredInterceptors, ...(config?.interceptors ?? [])]
+    interceptors: [...builtInterceptors, ...declaredInterceptors, ...(config?.interceptors ?? [])]
   };
   if (!injector.has(SERVER_CONFIG)) {
     injector.set(SERVER_CONFIG, effectiveConfig);
@@ -105,7 +138,7 @@ export async function pipeServer(server: Server, Class: Function, config?: Serve
    * Per route logging dominated boot time at info level and flooded the log with one line per
    * route. The level is checked once instead of per route, the message is not built when off.
    */
-  const logRoutes = logger.isLevelEnabled("debug");
+  const logRoutes = logger.isLevelEnabled("info");
   for (const def of routeDefinitions) {
     const routeInjector = moduleInjector.getInjector(def.module.provider);
     const path = getRoutePath(def, def.module.metadata.path);

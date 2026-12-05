@@ -79,9 +79,9 @@ class HealthController {
 }
 
 @SecurityConfiguration({
-  authenticator,
+  authenticator: {provide: DefaultAuthenticator, useFactory: () => authenticator},
   guards: guards => guards
-    .match("/health", "open()")
+    .match("/health", "allow()")
     .match("/articles", "may('article:write')", ["POST"])
     .match("/articles/me", "identified()")
     .match("/articles/<id>", "#id == 'public' or inGrant('EDITOR')")
@@ -262,7 +262,7 @@ describe("SecurityConfiguration", () => {
 
   it("should reject an unknown function at declaration time", () => {
     /** the parser is the boot time validation: an unknown function never reaches a request */
-    const guards = createGuardBuilder(builder => builder.match("/x", "open()"));
+    const guards = createGuardBuilder(builder => builder.match("/x", "allow()"));
     expect(guards.getRules().length).toBe(1);
     expect(() => createGuardBuilder(builder => builder.match("/x", "hasRole('ADMIN')")))
       .toThrow(/unknown rule function/);

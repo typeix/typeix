@@ -61,7 +61,7 @@ export interface Credential {
 /**
  * The implicit identity of an unauthenticated caller.
  *
- * It exists so that `open()` and `identified()` can both be expressed without null checks, and
+ * It exists so that `allow()` and `identified()` can both be expressed without null checks, and
  * so a rule can inspect `identity.authenticated` instead of a missing value.
  *
  * @since 9.1.0

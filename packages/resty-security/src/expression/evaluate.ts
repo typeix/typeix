@@ -137,9 +137,9 @@ export function evaluateExpression(node: ExpressionNode, scope: ExpressionScope)
   }
   const {identity} = scope;
   switch (node.name) {
-    case "open":
+    case "allow":
       return true;
-    case "closed":
+    case "deny":
       return false;
     case "identified":
       return identity.authenticated === true;

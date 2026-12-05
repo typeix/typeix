@@ -74,7 +74,7 @@ describe("GuardChain", () => {
     expect((await chain.invoke(unauth.method)).message).toBe("Who are you");
 
     const denied = chainOf({
-      guards: buildGuards(builder => builder.anyRequest("closed()")),
+      guards: buildGuards(builder => builder.anyRequest("deny()")),
       denialMessage: "Nope"
     });
     const {method} = methodOf({authorization: "Bearer good"});
@@ -216,7 +216,7 @@ describe("GuardChain", () => {
   it("should work without an authenticator, every caller is a guest", async () => {
     const noAuth = new GuardChain({
       guards: buildGuards(builder => builder
-        .match("/open", "open()")
+        .match("/open", "allow()")
         .anyRequest("identified()"))
     });
     const open = methodOf({}, "/open");

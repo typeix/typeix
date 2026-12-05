@@ -67,9 +67,12 @@ class ArticlesController {
 }
 
 @SecurityConfiguration({
-  authenticator: new DefaultAuthenticator(new LoginChecker(new UsersStore(), new ScryptPasswordHasher())),
+  authenticator: {
+    provide: DefaultAuthenticator,
+    useFactory: () => new DefaultAuthenticator([new LoginChecker(new UsersStore(), new ScryptPasswordHasher())])
+  },
   guards: guards => guards
-    .match("/health", "open()")
+    .match("/health", "allow()")
     .match("/docs/**", "inGrant('DEVELOPER')")
     .match("/articles", "may('article:write')", ["POST"])
     .match("/articles/<id>", "#id == 'public' or inGrant('EDITOR')")
@@ -92,6 +95,7 @@ Every example below compiles against the public API. Pick the one closest to wha
 
 - [Public API, nothing protected](#public-api-nothing-protected)
 - [Bearer token](#bearer-token)
+- [JWT tokens](#jwt-tokens)
 - [Login with a password](#login-with-a-password)
 - [Static API key](#static-api-key)
 - [Roles](#roles)
@@ -100,7 +104,16 @@ Every example below compiles against the public API. Pick the one closest to wha
 - [Versioned API by header](#versioned-api-by-header)
 - [Anonymous access with attributes](#anonymous-access-with-attributes)
 - [Several credential kinds at once](#several-credential-kinds-at-once)
+- [An authenticator shared across modules](#an-authenticator-shared-across-modules)
 - [Protecting docs, GraphQL and websockets](#protecting-docs-graphql-and-websockets)
+- [A custom credential checker](#a-custom-credential-checker)
+- [A custom identity store](#a-custom-identity-store)
+- [Multi-tenant isolation](#multi-tenant-isolation)
+- [Reading the identity outside a handler](#reading-the-identity-outside-a-handler)
+- [A custom guard interceptor](#a-custom-guard-interceptor)
+- [Identity helpers](#identity-helpers)
+- [Testing a secured endpoint](#testing-a-secured-endpoint)
+- [Putting it together](#putting-it-together)
 - [Method rules](#method-rules-examples)
 - [Reading the identity in a handler](#reading-the-identity-in-a-handler)
 - [Custom header, prefix and messages](#custom-header-prefix-and-messages)
@@ -113,45 +126,271 @@ Every example below compiles against the public API. Pick the one closest to wha
 
 ```ts
 @SecurityConfiguration({
-  guards: guards => guards.anyRequest("open()")
+  guards: guards => guards.anyRequest("allow()")
 })
 @RootModule({shared_providers: [], controllers: [CatalogController]})
 class Application {}
 ```
 
-`open()` allows everyone and, because no `authenticator` is configured, every caller is a guest.
+`allow()` allows everyone and, because no `authenticator` is configured, every caller is a guest.
 
 ### Bearer token
 
 ```ts
 import {DefaultAuthenticator, SecurityConfiguration, TokenChecker, identityOf} from "@typeix/resty-security";
 
-const authenticator = new DefaultAuthenticator()
-  .add(new TokenChecker(token =>
-    token === process.env.STATIC_TOKEN
-      ? identityOf({name: "service", grants: ["ROLE_SERVICE", "catalog:read"]})
-      : null
-  ));
+const authenticator = {
+  provide: DefaultAuthenticator,
+  useFactory: () => new DefaultAuthenticator()
+    .add(new TokenChecker(token =>
+      token === process.env.STATIC_TOKEN
+        ? identityOf({name: "service", grants: ["ROLE_SERVICE", "catalog:read"]})
+        : null
+    ))
+};
 
 @SecurityConfiguration({
   authenticator,
   guards: guards => guards
-    .match("/health", "open()")
+    .match("/health", "allow()")
     .anyRequest("identified()")
 })
 @RootModule({shared_providers: [], controllers: [CatalogController]})
 class Application {}
 ```
 
-The verifier is a plain function, so a real JWT library plugs in without this package depending on one:
+For an opaque or custom token the verifier is a plain function. For a JWT, use the built-in adapter —
+see [JWT tokens](#jwt-tokens):
 
 ```ts
-const authenticator = new DefaultAuthenticator()
-  .add(new TokenChecker(async token => {
-    const payload = await jose.jwtVerify(token, secret);      // your library, your policy
-    return identityOf({name: payload.sub, grants: payload.grants});
-  }));
+const authenticator = {
+  provide: DefaultAuthenticator,
+  useFactory: () => new DefaultAuthenticator()
+    .add(new JwtTokenChecker(new JwtVerifier({algorithms: ["HS256"], secret: process.env.JWT_SECRET})))
+};
 ```
+
+### JWT tokens
+
+A JWT is a signed credential, so it fits the same `token` kind as any bearer token. The adapter verifies the signature
+and the registered claims with `node:crypto`, no dependency, and maps the payload to an `Identity`.
+
+```ts
+import {DefaultAuthenticator, SecurityConfiguration} from "@typeix/resty-security";
+import {JwtTokenChecker, JwtVerifier} from "@typeix/resty-security";
+
+const verifier = new JwtVerifier({
+  algorithms: ["HS256"],
+  secret: process.env.JWT_SECRET,
+  issuer: "https://auth.example.com",
+  audience: "api",
+  clockTolerance: 5,          // seconds
+  minValidity: 10,            // refuse a token that expires within 10s
+  grantsClaim: "grants",
+  attributesClaim: "attributes"
+});
+
+@SecurityConfiguration({
+  authenticator: {
+    provide: DefaultAuthenticator,
+    useFactory: () => new DefaultAuthenticator([new JwtTokenChecker(verifier)])
+  },
+  guards: guards => guards
+    .match("/health", "allow()")
+    .anyRequest("identified()")
+})
+@RootModule({shared_providers: [], controllers: [ArticleController]})
+class Application {}
+```
+
+A caller sends `Authorization: Bearer <token>`. A token that fails any check answers `null` from the checker, so the
+chain returns **401** — it never throws, so a bad token cannot become a 500.
+
+```json
+{
+  "sub": "ada",
+  "grants": ["ROLE_EDITOR", "article:write"],
+  "attributes": {"tenant": "acme"},
+  "iss": "https://auth.example.com",
+  "aud": "api",
+  "exp": 1767225600
+}
+```
+
+| Option | Meaning |
+|---|---|
+| `algorithms` | **required** allowlist, e.g. `["HS256"]` or `["RS256","RS384"]` |
+| `secret` | HMAC secret for `HS*` |
+| `publicKey` | PEM public key for `RS*` |
+| `issuer` | expected `iss`, checked when set |
+| `audience` | expected `aud`, a string or a list, checked when set |
+| `clockTolerance` | seconds of skew allowed for `exp` and `nbf`, default `0` |
+| `minValidity` | refuse a token expiring sooner than this many seconds |
+| `grantsClaim` | claim holding grants, default `grants` |
+| `attributesClaim` | claim holding attributes, default `attributes` |
+| `rolePrefix` | prefix added to a grant that lacks it, e.g. `ROLE_` |
+| `mapClaims` | build the identity yourself, wins over the default mapping |
+| `now` | injectable clock, for tests |
+
+`sub` becomes `Identity.name`, `iat`/`exp` become `issuedAt`/`expiresAt` in milliseconds, and a token without `sub` is
+rejected.
+
+**Supported algorithms:** `HS256`, `HS384`, `HS512` (shared secret) and `RS256`, `RS384`, `RS512` (public key). `none`
+and everything else is refused at construction, never at request time.
+
+#### The algorithm trap
+
+The header `alg` is checked **against the allowlist only** — it never selects a verification path beyond that. Without
+the allowlist an `RS256` service would accept an `HS256` token whose "secret" is the *public key*, which the attacker
+already has. The verifier refuses that token because `HS256` is not in `["RS256"]`:
+
+```ts
+// forged: alg HS256, signed with the RSA public key as an HMAC secret
+// an RS256 configuration rejects it with code "algorithm"
+```
+
+The same reasoning rejects `alg: "none"` and an RS token whose header was downgraded to `HS`. All three are covered by
+tests.
+
+#### Asymmetric keys
+
+```ts
+const verifier = new JwtVerifier({
+  algorithms: ["RS256"],
+  publicKey: readFileSync("./keys/public.pem")     // never the private key
+});
+```
+
+`JwtVerifier` only ever needs the **public** key, so a service can verify tokens it cannot mint.
+
+#### Issuing a token
+
+`signJwt` is included so issuing and verifying agree on the encoding, and so tests do not have to hand-build a token:
+
+```ts
+import {signJwt} from "@typeix/resty-security";
+
+const token = signJwt(
+  {sub: "ada", grants: ["ROLE_EDITOR"], iss: "https://auth.example.com", aud: "api"},
+  {algorithm: "HS256", secret: process.env.JWT_SECRET, expiresIn: 3600}
+);
+```
+
+`RS256` works the same way with `privateKey` instead of `secret`. It is not meant as a full identity provider: no
+refresh tokens, no revocation, no key rotation.
+
+#### Rotating keys
+
+`kid` is decoded into `header.kid` but this package does not select a key from it. For rotation, dispatch yourself:
+
+```ts
+import {CredentialChecker, Identity} from "@typeix/resty-security";
+import {base64urlDecodeString, JwtVerifier} from "@typeix/resty-security";
+
+class RotatingChecker implements CredentialChecker {
+  constructor(private readonly byKid: Map<string, JwtVerifier>) {
+  }
+
+  supports(kind: string): boolean {
+    return kind === "token";
+  }
+
+  async check(value: string): Promise<Identity | null> {
+    const header = value.split(".")[0];
+    if (header === undefined) {
+      return null;
+    }
+    const {kid} = JSON.parse(base64urlDecodeString(header));
+    const verifier = this.byKid.get(kid);
+    return verifier === undefined ? null : await verifier.resolve(value);
+  }
+}
+
+const checker = new RotatingChecker(new Map([
+  ["k1", new JwtVerifier({algorithms: ["RS256"], publicKey: key1})],
+  ["k2", new JwtVerifier({algorithms: ["RS256"], publicKey: key2})]
+]));
+```
+
+An unknown `kid` is a rejection, not a fallback to another key.
+
+### Building the authenticator through DI
+
+`DefaultAuthenticator` is injectable, so the injector owns the instance: declare it once in the root module and the
+factory only registers checkers on it. No token, no provider list, no factory provider of your own:
+
+```ts
+@Injectable()
+class UsersStore implements IdentityStore {
+  async find(name: string): Promise<Identity | null> {
+    return name === "ada" ? identityOf({name, grants: ["ROLE_EDITOR"]}) : null;
+  }
+
+  async passwordOf(name: string): Promise<string | null> {
+    return name === "ada" ? await new ScryptPasswordHasher().hash("secret") : null;
+  }
+}
+
+@SecurityConfiguration({
+  /** both services come from the shared injector, in declaration order */
+  authenticator: (store: UsersStore, authenticator: DefaultAuthenticator) => authenticator
+    .add(new JwtTokenChecker(new JwtVerifier({algorithms: ["HS256"], secret: SECRET})))
+    .add(new LoginChecker(store, new ScryptPasswordHasher())),
+  guards: guards => guards.anyRequest("identified()")
+})
+@RootModule({shared_providers: [UsersStore, DefaultAuthenticator], controllers: [ArticleController]})
+class Application {}
+```
+
+`pipeServer(server, Application)` still takes no options: `@SecurityConfiguration` publishes a **factory**, and
+`pipeServer` calls it with the module injector at boot. The chain and `@Inject(DefaultAuthenticator)` resolve to the
+same object, so a controller can read what the factory configured.
+
+Two details the wiring depends on:
+
+- **Order matters when `providers` is omitted.** The factory's parameters are the shared providers in declaration
+  order, so list the services it needs first — or name them explicitly with
+  `providers: [UsersStore, DefaultAuthenticator]` when the order does not match.
+- **The instance is built by the injector, but not through `useClass`.** `DefaultAuthenticator` takes a collection
+  of checkers, and the injector resolves every constructor parameter as a provider ("No provider Array"). So
+  `@SecurityConfiguration` changes *how* that one shared provider is built — the entry stays in `shared_providers`
+  under the same token, now with a zero-arg factory — and nothing is removed. `add()` is still how checkers are
+  registered, and the class keeps its public constructor for hand-made instances.
+
+Because the entry stays shared, it remains reachable in **every** module: a controller in an imported feature module
+injects `DefaultAuthenticator` and `UsersStore` and gets the very same instances the guard chain uses — one
+authenticator, one store, no second copy.
+
+The provider object form works too, and it is the one to prefer: `provide` names the token, `useFactory` builds the
+value.
+
+```ts
+@SecurityConfiguration({
+  authenticator: {
+    provide: DefaultAuthenticator,
+    useFactory: () => new DefaultAuthenticator([new TokenChecker(verifyOpaqueToken)])
+  },
+  guards: guards => guards.anyRequest("identified()")
+})
+```
+
+| Option | Meaning |
+|---|---|
+| `authenticator` | a provider (`useFactory` preferred, `useValue` and `useClass` also accepted) or a factory `(deps...) => DefaultAuthenticator` |
+| `providers` | optional; dependencies passed to the factory when they are not in `shared_providers`, or in another order |
+
+`useClass` constructs the class with no arguments, so a class with its own dependencies belongs in `useFactory` —
+`DefaultAuthenticator` itself is the exception, it is normalized to a zero-arg factory. `useValue` still works for a
+value you already hold, but a factory keeps construction where the injector can see it and reads the same at the call
+site as every other example here.
+
+Two rules the implementation relies on, both learned the hard way:
+
+- **The factory must be synchronous.** `createFactory` in the sync injector does not `await`, so an `async` factory
+  would hand the chain a promise. The same reason makes a declarative authenticator be materialized eagerly instead
+  of through the asynchronous `createAndResolve`.
+- **Everything is declared, nothing is pre-resolved.** A provider or a factory is resolved at boot by the injector;
+  the shape is `{provide: DefaultAuthenticator, useFactory: () => instance}`.
 
 ### Login with a password
 
@@ -177,7 +416,10 @@ class UsersStore implements IdentityStore {
 }
 
 @SecurityConfiguration({
-  authenticator: new DefaultAuthenticator([new LoginChecker(new UsersStore(), new ScryptPasswordHasher())]),
+  authenticator: {
+    provide: DefaultAuthenticator,
+    useFactory: () => new DefaultAuthenticator([new LoginChecker(new UsersStore(), new ScryptPasswordHasher())])
+  },
   guards: guards => guards.anyRequest("identified()")
 })
 @RootModule({shared_providers: [], controllers: [AccountController]})
@@ -195,13 +437,13 @@ No authenticator needed — the rule reads the header directly:
 @SecurityConfiguration({
   guards: guards => guards
     .match("/api/**", "header('x-api-key') == 'secret-key'")
-    .anyRequest("closed()")
+    .anyRequest("deny()")
 })
 @RootModule({shared_providers: [], controllers: [ApiController]})
 class Application {}
 ```
 
-`closed()` on the fallback means anything not matched is denied, including a path somebody adds later.
+`deny()` on the fallback means anything not matched is denied, including a path somebody adds later.
 
 ### Roles
 
@@ -279,10 +521,99 @@ Any identity attribute is readable as `identity.<name>`, and any route parameter
 Checkers are tried in order and the first one that answers non-null wins:
 
 ```ts
-const authenticator = new DefaultAuthenticator()
-  .add(new LoginChecker(new UsersStore(), new ScryptPasswordHasher()))     // Basic login
-  .add(new TokenChecker(token => resolveApiToken(token)))                  // Bearer token
-  .add(new TokenChecker(token => resolveServiceToken(token)));             // second bearer source
+const authenticator = {
+  provide: DefaultAuthenticator,
+  useFactory: () => new DefaultAuthenticator()
+    .add(new LoginChecker(new UsersStore(), new ScryptPasswordHasher()))   // Basic login
+    .add(new TokenChecker(token => resolveApiToken(token)))                // Bearer token
+    .add(new TokenChecker(token => resolveServiceToken(token)))            // second bearer source
+};
+```
+
+### An authenticator shared across modules
+
+`DefaultAuthenticator` is injectable. Declare it in `shared_providers` next to the services its checkers need, and
+`@SecurityConfiguration` asks the injector for both, passing them to the factory in declaration order — no
+`providers` list, no token, no factory provider of your own:
+
+```ts
+import {createServer} from "http";
+import {Controller, GET, Inject, Injectable, Module, pipeServer, RootModule} from "@typeix/resty";
+import {
+  DefaultAuthenticator, Identity, IdentityStore, JwtTokenChecker, JwtVerifier,
+  LoginChecker, ScryptPasswordHasher, SecurityConfiguration, identityOf
+} from "@typeix/resty-security";
+
+@Injectable()
+class UsersStore implements IdentityStore {
+  async find(name: string): Promise<Identity | null> {
+    const user = await db.users.byName(name);
+    return user === null ? null : identityOf({name: user.name, grants: user.roles});
+  }
+
+  async passwordOf(name: string): Promise<string | null> {
+    return db.users.passwordHashOf(name);
+  }
+}
+
+const SECRET = process.env.JWT_SECRET as string;
+
+@SecurityConfiguration({
+  /** `store` and `authenticator` are the shared providers, in this order */
+  authenticator: (store: UsersStore, authenticator: DefaultAuthenticator) => authenticator
+    .add(new JwtTokenChecker(new JwtVerifier({algorithms: ["HS256"], secret: SECRET})))
+    .add(new LoginChecker(store, new ScryptPasswordHasher())),
+  guards: guards => guards
+    .match("/health", "allow()")
+    .anyRequest("identified()")
+})
+@RootModule({
+  shared_providers: [UsersStore, DefaultAuthenticator],
+  controllers: [AuthController],
+  imports: [ArticlesModule]
+})
+class Application {
+}
+
+@Controller({path: "/session"})
+class AuthController {
+  constructor(@Inject(DefaultAuthenticator) private readonly authenticator: DefaultAuthenticator) {
+  }
+
+  @GET()
+  me(): object {
+    /** the same instance the guard chain uses */
+    return {checkers: (this.authenticator as unknown as {checkers: Array<unknown>}).checkers.length};
+  }
+}
+
+@Module({providers: [], controllers: [ArticlesController]})
+class ArticlesModule {
+}
+```
+
+A controller in an imported module needs nothing extra: `@Inject(DefaultAuthenticator)` and `@Inject(UsersStore)`
+resolve through the shared injector to the very instances the chain uses — one authenticator, one store, no second
+copy. That is the point of listing them as *shared* providers.
+
+Two things to keep in mind:
+
+- **Declaration order is the argument order** when `providers` is omitted. Put `UsersStore` before
+  `DefaultAuthenticator` because the factory takes the store first. A factory that declares more parameters than the
+  module shares fails at boot with a message naming the option instead of passing `undefined` into a checker.
+- **`DefaultAuthenticator` keeps its public constructor**, so `new DefaultAuthenticator([...])` still works for a
+  hand-built authenticator; in the DI form, checkers are added with `add()` on the injector-built instance.
+
+Only when the order does not match, or when a factory needs a token that is not shared, name the dependencies
+explicitly:
+
+```ts
+@SecurityConfiguration({
+  providers: [ScryptPasswordHasher, UsersStore, DefaultAuthenticator],
+  authenticator: (hasher: ScryptPasswordHasher, store: UsersStore, authenticator: DefaultAuthenticator) =>
+    authenticator.add(new LoginChecker(store, hasher)),
+  guards: guards => guards.anyRequest("identified()")
+})
 ```
 
 ### Protecting docs, GraphQL and websockets
@@ -298,7 +629,7 @@ import {pipeGraphQL} from "@typeix/resty-graphql";
 @SecurityConfiguration({
   authenticator,
   guards: guards => guards
-    .match("/health", "open()")
+    .match("/health", "allow()")
     .match("/docs/**", "inGrant('DEVELOPER')")
     .match("/graphql", "identified()")
     .anyRequest("identified()")
@@ -349,6 +680,326 @@ class ChatController {
 
 The handshake decides who the connection belongs to; `@Guard` on an event reuses the identity established there. Note
 that `@typeix/resty-ws` has no `middlewares` option, so a raw websocket controller cannot authenticate at connect time.
+
+### A custom credential checker
+
+`CredentialChecker` is the seam for any credential shape this package does not ship. A checker answers
+`supports(kind)` and `check(value)`; returning `null` is a rejection, and the authenticator tries the next checker.
+
+```ts
+import {CredentialChecker, DefaultAuthenticator, Identity, identityOf} from "@typeix/resty-security";
+
+/** `X-Api-Key: <org>:<secret>`, resolved against a per-tenant table */
+class ApiKeyChecker implements CredentialChecker {
+  constructor(private readonly keys: Map<string, {org: string; grants: Array<string>}>) {
+  }
+
+  supports(kind: string): boolean {
+    return kind === "token";
+  }
+
+  async check(value: string): Promise<Identity | null> {
+    const record = this.keys.get(value);
+    if (record === undefined) {
+      return null;
+    }
+    return identityOf({
+      name: `key:${record.org}`,
+      grants: record.grants,
+      attributes: {tenant: record.org, kind: "api-key"}
+    });
+  }
+}
+
+const authenticator = {
+  provide: DefaultAuthenticator,
+  useFactory: () => new DefaultAuthenticator()
+    .add(new ApiKeyChecker(new Map([
+      ["acme:abc123", {org: "acme", grants: ["ROLE_SERVICE", "catalog:read"]}]
+    ])))
+};
+```
+
+Checkers are additive, so an API key and a JWT can coexist:
+
+```ts
+const authenticator = {
+  provide: DefaultAuthenticator,
+  useFactory: () => new DefaultAuthenticator()
+    .add(new JwtTokenChecker(verifier))
+    .add(new ApiKeyChecker(keys))
+    .add(new LoginChecker(store, hasher))
+};
+```
+
+### A custom identity store
+
+`IdentityStore` is the only thing the login path needs from the application: "who has this name" and "what is their
+stored hash". Nothing else is prescribed.
+
+```ts
+import {Identity, IdentityStore, identityOf} from "@typeix/resty-security";
+
+class PrismaIdentityStore implements IdentityStore {
+  async find(name: string): Promise<Identity | null> {
+    const user = await prisma.user.findUnique({
+      where: {name},
+      include: {roles: {include: {role: true}}}
+    });
+    if (user === null || user.disabled) {
+      /** a disabled account is simply not an identity */
+      return null;
+    }
+    return identityOf({
+      name: user.name,
+      /** store grants already prefixed, `inGrant("EDITOR")` checks `ROLE_EDITOR` */
+      grants: user.roles.map(entry => entry.role.name),
+      attributes: {tenant: user.tenantSlug, email: user.email}
+    });
+  }
+
+  async passwordOf(name: string): Promise<string | null> {
+    const user = await prisma.user.findUnique({where: {name}, select: {passwordHash: true}});
+    return user?.passwordHash ?? null;
+  }
+}
+```
+
+`find` returning `null` is a rejection, so a locked or disabled account needs no special handling in the chain.
+
+### Multi-tenant isolation
+
+Tenant isolation is a rule reading an attribute the store puts on the identity, not a separate mechanism:
+
+```ts
+@SecurityConfiguration({
+  authenticator,
+  guards: guards => guards
+    .match("/t/<tenant>/public/**", "allow()")
+    .match("/t/<tenant>/**", "#tenant == identity.tenant")
+    .match("/admin/**", "inGrant('ADMIN')")
+    .anyRequest("identified()")
+})
+```
+
+A caller from `acme` can only reach `/t/acme/...`. Pair it with a `header('x-tenant')` check when the tenant also
+arrives as a header:
+
+```ts
+.match("/api/**", "header('x-tenant') == identity.tenant")
+```
+
+### Reading the identity outside a handler
+
+`@CurrentIdentity()` needs a handler parameter. In a service, read the `IdentityContext` from the request injector —
+declare the service in `@Controller({providers: [...]})` so it is request scoped:
+
+```ts
+import {Identity, IdentityContext, IDENTITY_CONTEXT} from "@typeix/resty-security";
+
+@Injectable()
+class AuditService {
+  @Inject() private injector!: Injector;
+
+  actor(): string {
+    const context = this.injector.has(IDENTITY_CONTEXT) ?
+      this.injector.get(IDENTITY_CONTEXT) as IdentityContext :
+      undefined;
+    return context?.identity.name ?? "guest";
+  }
+
+  isEditor(): boolean {
+    const context = this.injector.has(IDENTITY_CONTEXT) ?
+      this.injector.get(IDENTITY_CONTEXT) as IdentityContext :
+      undefined;
+    return context?.holds("ROLE_EDITOR") ?? false;
+  }
+}
+```
+
+The context is a mutable holder the chain writes into; `IDENTITY` is the resolved value. Both live on the request
+injector and die with the request.
+
+### A custom guard interceptor
+
+`GuardMethodInterceptor` is the class `@Guard` and `@GuardResult` register. When a rule needs to inspect the method
+metadata itself, register your own `createMethodInterceptor` and read the same `decoratorArgs` contract:
+
+```ts
+import {createMethodInterceptor} from "@typeix/di";
+import {Identity, IDENTITY} from "@typeix/resty-security";
+
+class FeatureFlagInterceptor {
+  async invoke(method: any): Promise<any> {
+    const flag = method.decoratorArgs?.flag;
+    const identity: Identity = method.injector.get(IDENTITY);
+    if (flags.isOff(flag, identity)) {
+      /** returning a value stops the handler, exactly like a denial */
+      return {message: `Feature ${flag} is off`, statusCode: 403};
+    }
+    return await method.invoke();
+  }
+}
+
+/** usage */
+function FeatureFlag(flag: string): MethodDecorator {
+  return createMethodInterceptor(FeatureFlag, FeatureFlagInterceptor, {flag});
+}
+```
+
+`method.decoratorArgs` is the third argument passed to `createMethodInterceptor`, and `method.invoke()` (never
+`invokeWithArgs()` with no arguments) preserves the handler parameters.
+
+### Identity helpers
+
+```ts
+import {
+  GUEST_IDENTITY, guestIdentity, grantForRole, identityOf, isIdentityValid
+} from "@typeix/resty-security";
+
+identityOf({name: "ada", grants: ["ROLE_EDITOR"]});        // authenticated defaults to true
+guestIdentity({tenant: "public"});                          // authenticated false, with attributes
+grantForRole("EDITOR");                                     // "ROLE_EDITOR"
+grantForRole("EDITOR", "G:");                               // "G:EDITOR"
+
+const identity = identityOf({name: "ada", expiresAt: Date.now() + 60_000});
+isIdentityValid(identity);                                  // true, false once expired or a guest
+GUEST_IDENTITY;                                             // the shared frozen guest
+```
+
+`isIdentityValid` is membership-independent: it answers "is this a live authenticated identity", which is useful when
+you cache an identity yourself.
+
+### Testing a secured endpoint
+
+Two levels, and both are worth having. Rules can be asserted without a server; the chain can be asserted against a
+real one:
+
+```ts
+import {createServer} from "http";
+import {pipeServer} from "@typeix/resty";
+import {signJwt} from "@typeix/resty-security";
+
+describe("articles", () => {
+  let server: ReturnType<typeof createServer>;
+  let port: number;
+
+  beforeAll(async () => {
+    server = createServer();
+    await pipeServer(server, Application);
+    port = await new Promise<number>(resolve => server.listen(0, () => {
+      resolve((server.address() as AddressInfo).port);
+    }));
+  });
+
+  afterAll(() => new Promise<void>(resolve => server.close(() => resolve())));
+
+  it("answers 401 without a token", async () => {
+    expect((await request(port, "/articles")).status).toBe(401);
+  });
+
+  it("answers 403 for a token without the grant", async () => {
+    const token = signJwt({sub: "bob", grants: ["ROLE_VIEWER"]}, {secret: SECRET, expiresIn: 60});
+    expect((await request(port, "/articles", {authorization: `Bearer ${token}`})).status).toBe(403);
+  });
+
+  it("answers 200 for a valid token", async () => {
+    const token = signJwt({sub: "ada", grants: ["article:write"]}, {secret: SECRET, expiresIn: 60});
+    expect((await request(port, "/articles", {authorization: `Bearer ${token}`})).status).toBe(200);
+  });
+});
+```
+
+`signJwt` exists partly for this: a test that mints its own token through the same library keeps the assertion honest.
+
+### Putting it together
+
+A complete application: JWT plus login, a tenant rule, method rules, docs behind a grant, and GraphQL on the same
+chain.
+
+```ts
+import {createServer} from "http";
+import {Controller, DELETE, GET, Inject, Injectable, PathParam, pipeServer, POST, RootModule} from "@typeix/resty";
+import {pipeSwagger} from "@typeix/resty-swagger";
+import {pipeGraphQL} from "@typeix/resty-graphql";
+import {
+  CurrentIdentity, DefaultAuthenticator, Guard, GuardResult, Identity, IdentityStore,
+  JwtTokenChecker, JwtVerifier, LoginChecker, ScryptPasswordHasher,
+  SecurityConfiguration, buildGuards, identityOf
+} from "@typeix/resty-security";
+
+const SECRET = process.env.JWT_SECRET as string;
+
+@Injectable()
+class UsersStore implements IdentityStore {
+  async find(name: string): Promise<Identity | null> {
+    return name === "ada" ? identityOf({name, grants: ["ROLE_EDITOR", "article:write"]}) : null;
+  }
+
+  async passwordOf(name: string): Promise<string | null> {
+    return name === "ada" ? process.env.ADA_HASH ?? null : null;
+  }
+}
+
+const AUTHENTICATOR = "AppAuthenticator";
+
+@Controller({path: "/articles"})
+class ArticlesController {
+
+  @GET("/<id>")
+  @Guard("inGrant('EDITOR') or #id == identity.name")
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  read(@PathParam("id") id: string): object {
+    return {id, owner: id};
+  }
+
+  @POST()
+  @Guard("may('article:write')")
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  create(body: object): object {
+    return {created: true};
+  }
+
+  @DELETE("/<id>")
+  @Guard("may('article:delete')")
+  @GuardResult("result.owner == identity.name")
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  remove(@PathParam("id") id: string): object {
+    return {owner: "ada"};
+  }
+
+  @GET("/me")
+  me(@CurrentIdentity() who: Identity): object {
+    return {name: who.name, grants: who.grants};
+  }
+}
+
+@SecurityConfiguration({
+  authenticator: (userStore: UsersStore, authenticator: DefaultAuthenticator) => authenticator
+    .add(new JwtTokenChecker(new JwtVerifier({
+      algorithms: ["HS256"],
+      secret: SECRET,
+      issuer: "https://auth.example.com",
+      audience: "api"
+    })))
+    .add(new LoginChecker(userStore, new ScryptPasswordHasher())),
+  guards: guards => guards
+    .match("/health", "allow()")
+    .match("/docs/**", "inGrant('DEVELOPER')")
+    .match("/articles", "may('article:write')", ["POST"])
+    .match("/articles/<id>", "method != 'DELETE' or may('article:delete')")
+    .anyRequest("identified()")
+})
+@RootModule({shared_providers: [UsersStore, DefaultAuthenticator], controllers: [ArticlesController]})
+class Application {
+}
+
+const server = createServer();
+await pipeServer(server, Application);
+await pipeSwagger(server, Application, {path: "/docs"});
+await pipeGraphQL(server, Application, {path: "/graphql"});
+server.listen(3000);
+```
 
 ### Method rules examples
 
@@ -439,7 +1090,10 @@ identity — there it would always read the guest.
 wire it yourself:
 
 ```ts
-import {GuardChain, buildGuards} from "@typeix/resty-security";
+import {DefaultAuthenticator, GuardChain, TokenChecker, buildGuards} from "@typeix/resty-security";
+
+/** the chain takes the instance directly, not a provider: DI is not involved on this path */
+const authenticator = new DefaultAuthenticator().add(new TokenChecker(verifyOpaqueToken));
 
 const chain = new GuardChain({
   guards: buildGuards(guards => guards.anyRequest("identified()")),
@@ -449,8 +1103,9 @@ const chain = new GuardChain({
 });
 
 /**
- * A value provider, not the instance itself: `interceptors` takes a class or an `IProvider`, and
- * the chain carries its parsed rules, so it is handed over as a value.
+ * The chain itself is registered as a value, not as a factory: it already carries its parsed rules,
+ * and resty invokes the interceptor instance it finds. `useValue` here is about the interceptor, not
+ * about the authenticator, which is built with `useFactory` in the examples above.
  */
 await pipeServer(server, Application, {interceptors: [{provide: GuardChain, useValue: chain}]});
 ```
@@ -517,7 +1172,7 @@ that default is the point: an endpoint added later without a rule is protected, 
 
 ```ts
 guards: guards => guards
-  .match("/admin/public", "open()")                            // specific first
+  .match("/admin/public", "allow()")                            // specific first
   .match("/admin/**", "inGrant('ADMIN')")
   .match("/articles", "may('article:write')", ["POST"])
   .anyRequest("identified()")                                  // must be last
@@ -597,11 +1252,11 @@ explicit inline pattern, which both sides handle identically.
 First match wins, so a broad pattern declared before a specific one also covers the specific path:
 
 ```ts
-.match("/files/<path:([\\s\\S]+)>", "open()")        // declared first, wins for /files/private too
+.match("/files/<path:([\\s\\S]+)>", "allow()")        // declared first, wins for /files/private too
 .match("/files/private/**", "inGrant('ADMIN')")
 
 .match("/files/private/**", "inGrant('ADMIN')")          // declared first, protects it
-.match("/files/<path:([\\s\\S]+)>", "open()")
+.match("/files/<path:([\\s\\S]+)>", "allow()")
 ```
 
 Put the most specific patterns first.
@@ -612,7 +1267,7 @@ A closed grammar, parsed once at boot. An unknown function is a startup error, n
 
 | Expression | True when |
 |---|---|
-| `open()` / `closed()` | always / never |
+| `allow()` / `deny()` | always / never |
 | `identified()` | the caller is authenticated |
 | `guest()` | the caller is anonymous |
 | `inGrant('EDITOR')` | the identity holds `ROLE_EDITOR` |
@@ -637,9 +1292,12 @@ written.
 `DefaultAuthenticator` holds the checkers. The first one that supports the credential kind and answers non-null wins.
 
 ```ts
-const authenticator = new DefaultAuthenticator()
-  .add(new LoginChecker(usersStore, hasher))               // kind "login", from Basic or a login form
-  .add(new TokenChecker(token => verifyJwt(token)));       // kind "token", from Bearer
+const authenticator = {
+  provide: DefaultAuthenticator,
+  useFactory: () => new DefaultAuthenticator()
+    .add(new LoginChecker(usersStore, hasher))             // kind "login", from Basic or a login form
+    .add(new TokenChecker(token => verifyJwt(token)))      // kind "token", from Bearer
+};
 ```
 
 | Option | Default | Description |
@@ -811,8 +1469,73 @@ why the AST is cached), and 16x the rules stays well under quadratic.
   the response. Without `@SecurityConfiguration` in front of it, a method denial reaches the router's error route and
   needs an `@OnError` handler to render a 403 instead of a 404.
 - **No refresh tokens or revocation list.** `expiresAt` is checked by `isIdentityValid`, the rest is yours.
+- **JWT: no key rotation by `kid`, no JWKS fetch.** `kid` is decoded but not used to select a key; dispatch by `kid`
+  yourself across several `JwtVerifier` instances. Only `HS*` and `RS*` are supported — `ES*`, `PS*` and `EdDSA` are
+  refused.
 - **Websocket handshakes are not covered.** `@typeix/resty-ws` has no middleware hook; `@typeix/resty-socket-io` can
   use its own `middlewares` option.
+
+## API index
+
+Everything the package exports, and where it is demonstrated.
+
+### Configuration and entry points
+
+| Export | Purpose | Example |
+|---|---|---|
+| `@SecurityConfiguration(config)` | declares the rules and the credential source on the root module | [shared across modules](#an-authenticator-shared-across-modules) |
+| `SecurityConfig` (type) | the accepted options: `guards`, `authenticator`, `providers`, headers and messages | [shared across modules](#an-authenticator-shared-across-modules) |
+| `SecurityProviderFactory` (type) | the injector-aware builder returned when the authenticator is resolved at boot | [shared across modules](#an-authenticator-shared-across-modules) |
+| `GuardChain` | the interceptor; usable directly without the decorator | [registering a chain](#registering-a-chain-without-the-decorator) |
+| `GuardBuilder` · `buildGuards` | the rule list, pure and testable | [testing a rule](#testing-a-rule-without-a-server) |
+| `RouteMatcher` · `routeMatcher` · `matchesRoute` · `normalizePattern` | pattern matching on its own | [patterns](#patterns) |
+
+### Identity
+
+| Export | Purpose | Example |
+|---|---|---|
+| `Identity` (type) · `identityOf` | the caller | [identity helpers](#identity-helpers) |
+| `guestIdentity` · `GUEST_IDENTITY` | the anonymous caller | [anonymous access](#anonymous-access-with-attributes) |
+| `IdentityContext` · `IDENTITY_CONTEXT` · `IDENTITY` | per-request holder and value token | [outside a handler](#reading-the-identity-outside-a-handler) |
+| `isIdentityValid` · `grantForRole` | expiry and role-prefix helpers | [identity helpers](#identity-helpers) |
+
+### Credentials
+
+| Export | Purpose | Example |
+|---|---|---|
+| `DefaultAuthenticator` | tries checkers in order | [several credential kinds](#several-credential-kinds-at-once) |
+| `CredentialChecker` (interface) | implement your own credential shape | [custom checker](#a-custom-credential-checker) |
+| `IdentityStore` (interface) | where login identities come from | [custom store](#a-custom-identity-store) |
+| `LoginChecker` | `Basic name:password` | [login](#login-with-a-password) |
+| `TokenChecker` | opaque bearer token | [bearer token](#bearer-token) |
+| `PasswordHasher` · `ScryptPasswordHasher` | hashing | [password hashing](#password-hashing) |
+
+### JWT
+
+| Export | Purpose | Example |
+|---|---|---|
+| `JwtVerifier` · `JwtError` | verify signature and claims | [JWT tokens](#jwt-tokens) |
+| `JwtTokenChecker` | plug a verifier into the authenticator | [JWT tokens](#jwt-tokens) |
+| `signJwt` | issue a token, and mint one in a test | [issuing a token](#issuing-a-token) |
+| `base64urlEncode` · `base64urlDecode` · `base64urlDecodeString` | JOSE encoding | [rotating keys](#rotating-keys) |
+
+### Decorators
+
+| Export | Purpose | Example |
+|---|---|---|
+| `@Guard(expression)` | pre-rule on a handler | [method rules](#method-rules-examples) |
+| `@GuardResult(expression)` | post-rule, sees `result` | [method rules](#method-rules-examples) |
+| `@Open()` | allow the handler | [method rules](#method-rules-examples) |
+| `@CurrentIdentity()` | inject the identity into a parameter | [reading the identity](#reading-the-identity-in-a-handler) |
+| `GuardMethodInterceptor` | the interceptor behind `@Guard`, for a custom one | [custom guard interceptor](#a-custom-guard-interceptor) |
+
+### Expressions
+
+| Export | Purpose |
+|---|---|
+| `parseExpression` · `ExpressionNode` · `Operand` | parse once at boot |
+| `evaluateExpression` · `ExpressionScope` | evaluate per request |
+| `RULE_FUNCTIONS` · `VALUE_FUNCTIONS` · `REQUEST_READERS` | the grammar registries, used by the completeness test |
 
 ## License
 

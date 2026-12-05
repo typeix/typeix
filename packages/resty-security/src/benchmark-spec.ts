@@ -109,13 +109,11 @@ describe("performance budgets", () => {
       expect(measured).toBeLessThan(budget(20, 500));
     });
 
-    it("should cost more to parse than to evaluate, which is why parsing is cached", () => {
-      const ast = parseExpression(FOUR_CLAUSES);
-      const parseCost = perOperation(() => parseExpression(FOUR_CLAUSES), 500);
-      const evalCost = perOperation(() => evaluateExpression(ast, scope), 500);
-      /** measured ~11x; asserting only that parsing is the expensive half */
-      expect(parseCost).toBeGreaterThan(evalCost);
-    });
+    /**
+     * There is deliberately no "parse costs more than eval" assertion: both are single digit
+     * microseconds, and on a loaded machine the two medians swap. `npm run bench` reports the ratio
+     * for a human; the suite only guards budgets and structure.
+     */
 
     it("should scale linearly, not quadratically, with clause count", () => {
       const ten = Array.from({length: 10}, () => "inGrant('EDITOR')").join(" and ");
@@ -184,7 +182,7 @@ describe("performance budgets", () => {
 
     it("should decide an open route within budget", () => {
       const guards = buildGuards(builder => builder
-        .match("/health", "open()")
+        .match("/health", "allow()")
         .anyRequest("identified()"));
       const measured = perOperation(() => guards.allows({path: "/health", method: "GET"}, identity), 5000);
       expect(measured).toBeLessThan(budget(1, 20));
@@ -198,7 +196,7 @@ describe("performance budgets", () => {
 
     const chain = new GuardChain({
       guards: buildGuards(builder => builder
-        .match("/health", "open()")
+        .match("/health", "allow()")
         .match("/articles/<id>", "inGrant('EDITOR')")
         .anyRequest("identified()")),
       authenticator

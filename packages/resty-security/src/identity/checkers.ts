@@ -1,3 +1,4 @@
+import {Injectable} from "@typeix/di";
 import {Identity, identityOf} from "./model";
 import {CredentialChecker, IdentityStore} from "./store";
 import {PasswordHasher} from "./password-hasher";
@@ -89,8 +90,14 @@ export class TokenChecker implements CredentialChecker {
  * @constructor
  *
  * @description
- * First checker that supports the credential kind and answers wins
+ * First checker that supports the credential kind and answers wins.
+ *
+ * Declared injectable so the injector can own the instance: list it in
+ * `@RootModule({shared_providers})` and it is built once per application, then handed to the
+ * `@SecurityConfiguration` factory, which registers checkers with `add()`. Checkers can still be
+ * passed to the constructor when the authenticator is created by hand.
  */
+@Injectable()
 export class DefaultAuthenticator {
   constructor(private readonly checkers: Array<CredentialChecker> = []) {
   }

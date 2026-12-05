@@ -196,15 +196,21 @@ Without this the documentation of a protected API would be readable by anyone. S
 
 ```ts
 @SecurityConfiguration({
-  authenticator,
+  /** the shared providers are handed to the factory in declaration order */
+  authenticator: (store: UsersStore, authenticator: DefaultAuthenticator) => authenticator
+    .add(new LoginChecker(store, new ScryptPasswordHasher())),
   guards: guards => guards
-    .match("/health", "open()")
+    .match("/health", "allow()")
     .match("/docs/**", "inGrant('DEVELOPER')")
     .anyRequest("identified()")
 })
-@RootModule({shared_providers: [], controllers: [ArticlesController]})
+@RootModule({shared_providers: [UsersStore, DefaultAuthenticator], controllers: [ArticlesController]})
 class Application {}
 ```
+
+`DefaultAuthenticator` is injectable, so declaring it as a shared provider is enough: the injector builds it, the
+factory only registers checkers, and every module sees the same instance. Name the dependencies explicitly with
+`providers` only when the order does not match.
 
 `pipeServer(server, Application)` stays exactly as it is: the decorator publishes the chain through metadata. Rules
 are first match wins, anything unmatched is denied, and an invalid rule fails at boot. See

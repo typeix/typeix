@@ -18,9 +18,9 @@ const authenticator = new DefaultAuthenticator()
     : null));
 
 @SecurityConfiguration({
-  authenticator,
+  authenticator: {provide: DefaultAuthenticator, useFactory: () => authenticator},
   guards: guards => guards
-    .match("/public/**", "open()")
+    .match("/public/**", "allow()")
     .match("/docs/**", "inGrant('DEVELOPER')")
     .anyRequest("identified()")
 })

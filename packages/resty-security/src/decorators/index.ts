@@ -139,7 +139,7 @@ export function GuardResult(expression: string): MethodDecorator {
  * @returns {MethodDecorator}
  */
 export function Open(): MethodDecorator {
-  return Guard("open()");
+  return Guard("allow()");
 }
 
 /**

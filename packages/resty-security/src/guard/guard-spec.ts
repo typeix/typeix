@@ -58,7 +58,7 @@ describe("GuardBuilder", () => {
   it("should be first match wins", () => {
     const guards = buildGuards(builder => builder
       .match("/admin/**", "inGrant('ADMIN')")
-      .match("/admin/public", "open()")
+      .match("/admin/public", "allow()")
       .anyRequest("identified()"));
     /** the specific rule comes first, so it wins */
     expect(guards.allows({path: "/admin/public", method: "GET"}, editor).allowed).toBe(false);
@@ -66,7 +66,7 @@ describe("GuardBuilder", () => {
 
   it("should take the first rule when order puts the specific one first", () => {
     const guards = buildGuards(builder => builder
-      .match("/admin/public", "open()")
+      .match("/admin/public", "allow()")
       .match("/admin/**", "inGrant('ADMIN')")
       .anyRequest("identified()"));
     expect(guards.allows({path: "/admin/public", method: "GET"}, editor).allowed).toBe(true);
@@ -74,7 +74,7 @@ describe("GuardBuilder", () => {
   });
 
   it("should deny anything unmatched when there is no fallback", () => {
-    const guards = buildGuards(builder => builder.match("/open", "open()"));
+    const guards = buildGuards(builder => builder.match("/open", "allow()"));
     expect(guards.allows({path: "/open", method: "GET"}, guestIdentity()).allowed).toBe(true);
     expect(guards.allows({path: "/other", method: "GET"}, editor).allowed).toBe(false);
     expect(guards.hasFallback()).toBe(false);
@@ -82,7 +82,7 @@ describe("GuardBuilder", () => {
 
   it("should apply the fallback", () => {
     const guards = buildGuards(builder => builder
-      .match("/open", "open()")
+      .match("/open", "allow()")
       .anyRequest("identified()"));
     expect(guards.allows({path: "/other", method: "GET"}, editor).allowed).toBe(true);
     expect(guards.allows({path: "/other", method: "GET"}, guestIdentity()).allowed).toBe(false);
@@ -92,20 +92,20 @@ describe("GuardBuilder", () => {
   it("should reject a rule declared after anyRequest", () => {
     expect(() => buildGuards(builder => builder
       .anyRequest("identified()")
-      .match("/later", "open()"))).toThrow(/after anyRequest/);
+      .match("/later", "allow()"))).toThrow(/after anyRequest/);
   });
 
   it("should reject anyRequest twice", () => {
     expect(() => buildGuards(builder => builder
       .anyRequest("identified()")
-      .anyRequest("open()"))).toThrow(/twice/);
+      .anyRequest("allow()"))).toThrow(/twice/);
   });
 
   it("should expose the declared rules in order", () => {
     const guards = buildGuards(builder => builder
-      .match("/a", "open()")
-      .match("/b", "open()")
-      .anyRequest("closed()"));
+      .match("/a", "allow()")
+      .match("/b", "allow()")
+      .anyRequest("deny()"));
     expect(guards.getRules().map(rule => rule.matcher.patterns[0])).toEqual(["/a", "/b", "/**"]);
   });
 
@@ -124,9 +124,9 @@ describe("GuardBuilder", () => {
 
   it("should be constructible directly", () => {
     const builder = new GuardBuilder();
-    expect(builder.match("/x", "open()")).toBe(builder);
-    expect(builder.anyRequest("closed()")).toBe(builder);
-    expect(builder.ruleFor("/x", "GET")?.source).toBe("open()");
-    expect(builder.ruleFor("/y", "GET")?.source).toBe("closed()");
+    expect(builder.match("/x", "allow()")).toBe(builder);
+    expect(builder.anyRequest("deny()")).toBe(builder);
+    expect(builder.ruleFor("/x", "GET")?.source).toBe("allow()");
+    expect(builder.ruleFor("/y", "GET")?.source).toBe("deny()");
   });
 });

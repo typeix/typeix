@@ -166,7 +166,7 @@ describe("method rule decorators", () => {
           return `got:${value}`;
         }
       }
-      (Guard("open()") as any)(Echo.prototype, "handler", undefined);
+      (Guard("allow()") as any)(Echo.prototype, "handler", undefined);
       const {SyncInjector, verifyProvider} = require("@typeix/di");
       const injector = new SyncInjector();
       injector.set(IDENTITY, editor);

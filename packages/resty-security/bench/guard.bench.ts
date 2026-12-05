@@ -68,7 +68,7 @@ console.log("  the rule list is scanned in order, so an unmatched path pays for 
 
 section("full decision: allows() including rule evaluation");
 const small = buildGuards(builder => builder
-  .match("/health", "open()")
+  .match("/health", "allow()")
   .match("/docs/**", "inGrant('DEVELOPER')")
   .match("/articles", "may('article:write')", ["POST"])
   .anyRequest("identified()"));
@@ -84,7 +84,7 @@ const authenticator = new DefaultAuthenticator()
 
 const chain = new GuardChain({
   guards: buildGuards(builder => builder
-    .match("/health", "open()")
+    .match("/health", "allow()")
     .match("/articles/<id>", "inGrant('EDITOR') or #id == '1'")
     .anyRequest("identified()")),
   authenticator

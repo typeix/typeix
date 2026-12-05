@@ -1,10 +1,31 @@
-import {createClassDecorator, defineMetadata} from "@typeix/metadata";
-import {APPLICATION_INTERCEPTORS} from "@typeix/resty";
+import {createClassDecorator, defineMetadata, getClassMetadata} from "@typeix/metadata";
+import {Module as TypeixModule} from "@typeix/modules";
+import {APPLICATION_INTERCEPTORS, APPLICATION_INTERCEPTOR_FACTORIES} from "@typeix/resty";
 import {IProvider} from "@typeix/di";
 import {GuardBuilder, buildGuards} from "../guard/builder";
 import {GuardChain, SecurityOptions} from "../guard/chain";
 import {DefaultAuthenticator} from "../identity/checkers";
 import {Identity} from "../identity/model";
+
+/**
+ * @since 9.1.0
+ * @type
+ * @name AuthenticatorSource
+ *
+ * @description
+ * How the authenticator is supplied.
+ *
+ * - a provider: `{provide, useFactory}`, `{provide, useValue}` or `{provide, useClass}`
+ * - a factory: `(deps...) => new DefaultAuthenticator(...)`, resolved by the injector
+ *
+ * Both forms are declared, never pre-resolved: the injector owns the instance, which is what lets
+ * the authenticator depend on application services and be shared with the rest of the application.
+ * The idiomatic provider is `{provide: DefaultAuthenticator, useFactory: () => new
+ * DefaultAuthenticator()}`.
+ */
+export type AuthenticatorSource =
+  | IProvider
+  | ((...dependencies: Array<any>) => DefaultAuthenticator);
 
 /**
  * @since 9.1.0
@@ -17,8 +38,19 @@ import {Identity} from "../identity/model";
 export interface SecurityConfig {
   /** rule list, first match wins, unmatched is denied */
   guards: (builder: GuardBuilder) => void;
-  /** credential resolution, optional: without it every request is a guest */
-  authenticator?: DefaultAuthenticator;
+  /**
+   * Credential resolution. Omit it and every caller is a guest.
+   *
+   * Accepts an instance, a factory or a provider, so the authenticator can be built by the
+   * injector with its own dependencies.
+   */
+  authenticator?: AuthenticatorSource;
+  /**
+   * Dependencies passed to the factory, in order. Optional: when the services are already
+   * declared in `@RootModule({shared_providers})` they are taken from the shared injector, in
+   * declaration order. Use this option to pick a different order or a token that is not shared.
+   */
+  providers?: Array<IProvider | Function>;
   /** header carrying the bearer token, defaults to `authorization` */
   tokenHeader?: string;
   /** prefix inside the token header, defaults to `Bearer ` */
@@ -32,20 +64,266 @@ export interface SecurityConfig {
 }
 
 /**
- * Build the interceptor instance described by a configuration
+ * Builds the chain once the injector exists, which is what lets the authenticator depend on
+ * application services.
+ */
+export type SecurityProviderFactory = (injector: any, sharedTokens?: Array<any>) => GuardChain;
+
+const SOURCE = "@typeix:security:authenticatorSource";
+
+function isProviderLike(value: any): value is IProvider {
+  return value !== null && typeof value === "object" && typeof value.provide !== "undefined";
+}
+
+/**
+ * Options that do not depend on the authenticator, so the chain can be built either eagerly or by
+ * a factory
  * @param config
  */
-export function createGuardChain(config: SecurityConfig): GuardChain {
-  const options: SecurityOptions = {
+function optionsOf(config: SecurityConfig): Omit<SecurityOptions, "authenticator"> {
+  return {
     guards: buildGuards(config.guards),
-    authenticator: config.authenticator,
     tokenHeader: config.tokenHeader,
     tokenPrefix: config.tokenPrefix,
     challengeMessage: config.challengeMessage,
     denialMessage: config.denialMessage,
     guestFactory: config.guestFactory
   };
-  return new GuardChain(options);
+}
+
+/**
+ * Build the interceptor instance directly, with an authenticator the caller already owns.
+ *
+ * The declarative forms - a provider or a factory - need the injector and go through
+ * {@link createSecurityProviders} / `@SecurityConfiguration` instead.
+ *
+ * @param config
+ * @param authenticator the instance to consult, or omit it and every caller is a guest
+ */
+export function createGuardChain(config: SecurityConfig, authenticator?: DefaultAuthenticator): GuardChain {
+  return new GuardChain({...optionsOf(config), authenticator});
+}
+
+/**
+ * `DefaultAuthenticator` takes a collection of checkers and the injector resolves every
+ * constructor parameter as a provider, so `useClass` fails with "No provider Array". A zero-arg
+ * factory builds the same instance without asking the injector for the collection; `add()` then
+ * registers checkers on it.
+ * @param provider
+ */
+function asProvider(provider: IProvider | Function): IProvider {
+  if (provider === DefaultAuthenticator) {
+    return {provide: DefaultAuthenticator, useFactory: () => new DefaultAuthenticator()};
+  }
+  return typeof provider === "function" ? {provide: provider, useClass: provider} : provider;
+}
+
+/**
+ * Normalize the declared providers, accepting bare classes
+ * @param providers
+ */
+function verifyProviderList(providers?: Array<IProvider | Function>): Array<IProvider> {
+  if (providers === undefined) {
+    return [];
+  }
+  return providers.map(asProvider);
+}
+
+/**
+ * Read the module metadata defensively: `@SecurityConfiguration` may be applied to a class that is
+ * not a root module - a test double, or a decorator order mistake - and `getClassMetadata` throws
+ * when the class carries no module metadata.
+ * @param target
+ */
+function sharedProvidersOf(target: Function): Array<IProvider | Function> | undefined {
+  try {
+    return getClassMetadata(TypeixModule, target)?.args?.shared_providers;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The root module's `shared_providers`, rewritten in place.
+ *
+ * `@SecurityConfiguration` is applied after `@RootModule` (an outermost decorator runs last), and
+ * the provider list it reads is the live array `pipeServer` later resolves. That is the hook which
+ * makes `shared_providers: [UsersStore, DefaultAuthenticator]` work: the authenticator entry is
+ * replaced by a zero-arg factory before the injector looks at the class.
+ *
+ * Only the authenticator entry is touched - every other provider keeps the form it was declared
+ * with.
+ *
+ * @param target root module
+ * @returns provider tokens in declaration order
+ */
+function rewriteSharedProviders(target: Function): Array<any> {
+  const shared = sharedProvidersOf(target);
+  if (!Array.isArray(shared)) {
+    return [];
+  }
+  for (let index = 0; index < shared.length; index++) {
+    const entry: any = shared[index];
+    const isAuthenticator = entry === DefaultAuthenticator ||
+      (isProviderLike(entry) && entry.provide === DefaultAuthenticator);
+    if (isAuthenticator) {
+      shared[index] = asProvider(DefaultAuthenticator);
+    }
+  }
+  return shared.map(provider => typeof provider === "function" ? provider : provider?.provide);
+}
+
+/**
+ * Resolve the factory arguments.
+ *
+ * When `providers` is not declared, the services come from the shared injector in the order they
+ * are declared in `@RootModule({shared_providers})`, which is what makes
+ * `(store: UsersStore, authenticator: DefaultAuthenticator) => ...` work without repeating the
+ * list. A factory that declares more parameters than the module shares is a configuration mistake
+ * and fails at boot rather than passing `undefined` into a checker.
+ *
+ * @param injector
+ * @param tokens shared provider tokens, in declaration order
+ * @param factory
+ */
+function resolveArguments(injector: any, tokens: Array<any>, factory: Function): Array<any> {
+  if (factory.length === 0) {
+    return [];
+  }
+  if (tokens.length < factory.length) {
+    throw new Error([
+      `@SecurityConfiguration: the authenticator factory declares ${factory.length} dependencies,`,
+      `but only ${tokens.length} provider(s) are available -`,
+      "declare them in @RootModule({shared_providers}) or in @SecurityConfiguration({providers})"
+    ].join(" "));
+  }
+  return tokens.slice(0, factory.length).map(token => injector.get(token));
+}
+
+/**
+ * `has` only looks at the current injector, while `get` walks up to the parent, so a provider
+ * registered on the root or shared injector has to be probed with `get`.
+ * @param injector
+ * @param token
+ * @returns the resolved value, or `undefined` when nothing is registered under the token
+ */
+function resolveIfRegistered(injector: any, token: any): any {
+  try {
+    return injector.get(token);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Materialize a provider without going through `createAndResolve`.
+ *
+ * That method is asynchronous on the default injector, and an interceptor factory cannot await -
+ * only the synchronous injector returns the instance eagerly. Building the value here keeps the
+ * boot path synchronous for all three provider forms.
+ *
+ * @param provider
+ * @param injector used to resolve `useFactory` dependencies when the provider declares `providers`
+ */
+function materialize(provider: IProvider, injector: any): any {
+  if (typeof provider.useValue !== "undefined") {
+    return provider.useValue;
+  }
+  if (typeof provider.useFactory === "function") {
+    const declared = verifyProviderList(provider.providers as Array<IProvider | Function>);
+    return provider.useFactory(...declared.map(item => injector.get(item.provide)));
+  }
+  /**
+   * `useClass` for a class with constructor dependencies has to be a `useFactory`: the injector
+   * would resolve it, but only asynchronously. A zero-arg constructor - which
+   * `DefaultAuthenticator` is normalized to earlier - is built directly.
+   */
+  return Reflect.construct(provider.useClass, []);
+}
+
+/**
+ * @since 9.1.0
+ * @function
+ * @name createSecurityProviders
+ *
+ * @description
+ * Build the chain for a configuration.
+ *
+ * Returns a function that the root module calls with its injector and the shared provider tokens,
+ * because both accepted forms are declarative: the injector builds the authenticator, either from
+ * the provider or by resolving the factory's arguments.
+ *
+ * A plain object is returned rather than a provider because resty applies an interceptor with
+ * `Reflect.get(instance, "invoke").apply(...)` - a `useFactory` provider that resolves to the chain
+ * would still work, but an *authenticator* provider placed in the interceptor list would not, and
+ * mixing the two lists is how that mistake happens.
+ *
+ * @param config
+ * @param sharedTokens provider tokens declared by the root module, used when `providers` is absent
+ * @returns the chain, or a builder that takes the injector
+ */
+export function createSecurityProviders(
+  config: SecurityConfig,
+  sharedTokens: Array<any> = []
+): GuardChain | SecurityProviderFactory {
+  const options = optionsOf(config);
+  const source = config.authenticator;
+  if (source === undefined) {
+    return new GuardChain({...options});
+  }
+  if (isProviderLike(source)) {
+    /**
+     * An authenticator the application already registered - in `@RootModule({shared_providers})`,
+     * for instance - is **reused**, so the chain and the rest of the application share one instance
+     * instead of two. Otherwise the provider is materialized here and stored under its own token,
+     * which is also what makes `@Inject(DefaultAuthenticator)` resolve.
+     */
+    const provider = asProvider(source);
+    return (injector: any): GuardChain => {
+      const registered = resolveIfRegistered(injector, provider.provide);
+      const authenticator = registered === undefined ? materialize(provider, injector) : registered;
+      if (registered === undefined) {
+        injector.set(provider.provide, authenticator);
+      }
+      return new GuardChain({...options, authenticator});
+    };
+  }
+  if (typeof source !== "function") {
+    throw new Error([
+      "@SecurityConfiguration: authenticator must be a provider or a factory -",
+      "use {provide: DefaultAuthenticator, useFactory: () => instance}"
+    ].join(" "));
+  }
+  const factory = source;
+  const declared = verifyProviderList(config.providers);
+  return (injector: any, tokens: Array<any> = sharedTokens): GuardChain => {
+    /**
+     * Dependencies first, in declaration order. A token the application already registered - in
+     * `@RootModule({shared_providers})`, for instance - is **reused**, not registered again:
+     * `createAndResolve` on an existing token throws "already defined in injector", and a second
+     * instance would mean the factory builds the authenticator from a different store than the rest
+     * of the application.
+     */
+    for (const provider of declared) {
+      if (!injector.has(provider.provide) && resolveIfRegistered(injector, provider.provide) === undefined) {
+        injector.createAndResolve(provider, []);
+      }
+    }
+    const dependencies = declared.length > 0 ?
+      declared.map(provider => injector.get(provider.provide)) :
+      resolveArguments(injector, tokens, factory);
+    const authenticator = factory(...dependencies);
+    /**
+     * Registered under its own token too, so application code can reach it with
+     * `@Inject(DefaultAuthenticator)`. When the injector already owns this very instance the write
+     * is skipped; when the factory returned another one the injector is pointed at the instance the
+     * chain actually uses.
+     */
+    if (!injector.has(DefaultAuthenticator) || injector.get(DefaultAuthenticator) !== authenticator) {
+      injector.set(DefaultAuthenticator, authenticator);
+    }
+    return new GuardChain({...options, authenticator});
+  };
 }
 
 /**
@@ -57,7 +335,8 @@ export function createGuardChain(config: SecurityConfig): GuardChain {
  * route, including `/docs` and `/graphql`.
  *
  * The rule list is built and parsed here, at class definition time, so an invalid rule fails at
- * boot instead of at request time.
+ * boot instead of at request time. The authenticator is built by the injector at boot, so it may
+ * depend on application services declared in `@RootModule({shared_providers})`.
  *
  * @decorator
  * @function
@@ -69,27 +348,41 @@ export function createGuardChain(config: SecurityConfig): GuardChain {
  * @example
  * \@SecurityConfiguration({
  *   guards: guards => guards
- *     .match("/health", "open()")
- *     .match("/docs/**", "inGrant('DEVELOPER')")
- *     .match("/articles", "may('article:write')", ["POST"])
+ *     .match("/health", "allow()")
  *     .anyRequest("identified()")
  * })
  * \@RootModule({shared_providers: [], controllers: [ArticlesController]})
+ * class Application {}
+ *
+ * @example
+ * // the injector builds the authenticator; the factory only registers checkers on it
+ * \@SecurityConfiguration({
+ *   authenticator: (store: UsersStore, authenticator: DefaultAuthenticator) => authenticator
+ *     .add(new JwtTokenChecker(new JwtVerifier({algorithms: ["HS256"], secret})))
+ *     .add(new LoginChecker(store, new ScryptPasswordHasher())),
+ *   guards: guards => guards.anyRequest("identified()")
+ * })
+ * \@RootModule({shared_providers: [UsersStore, DefaultAuthenticator], controllers: [ArticlesController]})
  * class Application {}
  */
 export function SecurityConfiguration(config: SecurityConfig): ClassDecorator {
   if (typeof config?.guards !== "function") {
     throw new Error("@SecurityConfiguration: guards is required");
   }
-  const chain = createGuardChain(config);
   const decorate = createClassDecorator(SecurityConfiguration, config);
-  /**
-   * The chain is an instance, not a class, because it carries the parsed rules. It is published
-   * as a value provider so the DI returns it as is instead of instantiating anything.
-   */
-  const providers: Array<IProvider> = [{provide: GuardChain, useValue: chain}];
+  const built = createSecurityProviders(config);
   return (target: Function): void => {
     decorate(target);
-    defineMetadata(APPLICATION_INTERCEPTORS, {interceptors: providers}, target);
+    defineMetadata(SOURCE, config.authenticator, target);
+    const sharedTokens = rewriteSharedProviders(target);
+    if (typeof built === "function") {
+      /**
+       * Published as a factory so `pipeServer` builds it with the module injector: the
+       * authenticator can then depend on application services.
+       */
+      defineMetadata(APPLICATION_INTERCEPTOR_FACTORIES, [(injector: any) => built(injector, sharedTokens)], target);
+      return;
+    }
+    defineMetadata(APPLICATION_INTERCEPTORS, {interceptors: [{provide: GuardChain, useValue: built}]}, target);
   };
 }

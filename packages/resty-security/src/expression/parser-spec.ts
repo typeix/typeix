@@ -8,8 +8,8 @@ const plain = identityOf({name: "bob", grants: ["ROLE_VIEWER"]});
 describe("rule expressions", () => {
 
   it("should evaluate the simple calls", () => {
-    expect(evaluateExpression(parseExpression("open()"), {identity: guestIdentity()})).toBe(true);
-    expect(evaluateExpression(parseExpression("closed()"), {identity: editor})).toBe(false);
+    expect(evaluateExpression(parseExpression("allow()"), {identity: guestIdentity()})).toBe(true);
+    expect(evaluateExpression(parseExpression("deny()"), {identity: editor})).toBe(false);
     expect(evaluateExpression(parseExpression("identified()"), {identity: editor})).toBe(true);
     expect(evaluateExpression(parseExpression("identified()"), {identity: guestIdentity()})).toBe(false);
     expect(evaluateExpression(parseExpression("guest()"), {identity: guestIdentity()})).toBe(true);
@@ -180,8 +180,8 @@ describe("rule expressions", () => {
     });
 
     it("unbalanced parentheses", () => {
-      expect(() => parseExpression("(open()")).toThrow(/expected "\)"/);
-      expect(() => parseExpression("open() and (inGrant('A')")).toThrow(/expected "\)"/);
+      expect(() => parseExpression("(allow()")).toThrow(/expected "\)"/);
+      expect(() => parseExpression("allow() and (inGrant('A')")).toThrow(/expected "\)"/);
     });
 
     it("an empty rule", () => {
@@ -191,11 +191,11 @@ describe("rule expressions", () => {
     });
 
     it("a bare function name", () => {
-      expect(() => parseExpression("open")).toThrow(/unexpected token/);
+      expect(() => parseExpression("allow")).toThrow(/unexpected token/);
     });
 
     it("a trailing token", () => {
-      expect(() => parseExpression("open() open()")).toThrow(/unexpected token/);
+      expect(() => parseExpression("allow() allow()")).toThrow(/unexpected token/);
     });
 
     it("a non string argument", () => {
@@ -227,12 +227,12 @@ describe("rule expressions", () => {
     });
 
     it("an unsupported character", () => {
-      expect(() => parseExpression("open() & open()")).toThrow(/unexpected character/);
+      expect(() => parseExpression("allow() & allow()")).toThrow(/unexpected character/);
       expect(() => parseExpression("#1 == 'x'")).toThrow(/unexpected character|invalid parameter/);
     });
 
     it("a dangling operator", () => {
-      expect(() => parseExpression("open() and")).toThrow(/unexpected end/);
+      expect(() => parseExpression("allow() and")).toThrow(/unexpected end/);
     });
 
     it("a call with no arguments where the grammar allows none", () => {

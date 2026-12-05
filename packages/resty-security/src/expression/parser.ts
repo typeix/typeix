@@ -44,8 +44,8 @@ export type Operand =
  * Functions that answer a boolean, used on their own
  */
 const CALLS = new Set([
-  "open",
-  "closed",
+  "allow",
+  "deny",
   "identified",
   "guest",
   "inGrant",

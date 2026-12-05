@@ -126,10 +126,10 @@ class InternalController {
 }
 
 @SecurityConfiguration({
-  authenticator,
+  authenticator: {provide: DefaultAuthenticator, useFactory: () => authenticator},
   guards: guards => guards
-    .match("/public/**", "open()")
-    .match("/articles/open-feed", "open()")
+    .match("/public/**", "allow()")
+    .match("/articles/open-feed", "allow()")
     .match("/internal/**", "identity.tenant == 'acme'")
     .match("/articles", "may('article:write')", ["POST"])
     .anyRequest("identified()")
