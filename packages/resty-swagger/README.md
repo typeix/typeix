@@ -161,6 +161,20 @@ Every unknown option (`minLength`, `format`, `additionalProperties`, ...) is cop
 
 `pipeSwagger` accepts document options and ui options in one object:
 
+## Interceptors and security
+
+The `/docs` routes are registered through `createRouteHandler`, the same path an application controller takes, so
+`ServerConfig.interceptors`, `@OnError` and per controller providers apply to them:
+
+```ts
+await pipeServer(server, Application, {interceptors: [AuthInterceptor]});
+await pipeSwagger(server, Application, {path: "/docs"});
+```
+
+An interceptor that returns a value denies the request, so the same one that protects the application routes decides
+whether the documentation is public. The swagger package carries no auth options of its own; without a chain in front
+of it, the documentation of a protected API is readable by anyone.
+
 | Option | Default | Description |
 |---|---|---|
 | `info` | `{title: "API", version: "1.0.0"}` | document info |
@@ -194,6 +208,9 @@ const document = SwaggerModule.createDocumentFromInjector(moduleInjector);
 // custom mounting
 SwaggerModule.setup("/api-docs", injector, document, {ui: "scalar"});
 ```
+
+`SwaggerModule.setup` registers through `createRouteHandler` as well, so a custom mount keeps the same interceptor and
+`@OnError` behaviour as `pipeSwagger`.
 
 A build time export can run in CI to keep a published spec under version control:
 

@@ -1,11 +1,24 @@
 import {printSchema} from "graphql";
 import {GraphQLSchema} from "graphql";
-import {getResponse, Logger, ModuleInjector, Router, SyncModuleInjector} from "@typeix/resty";
+import {
+  createRouteDefinition,
+  createRouteHandler,
+  GET,
+  Injector,
+  Logger,
+  ModuleInjector,
+  POST,
+  Router,
+  SERVER_CONFIG,
+  SyncModuleInjector
+} from "@typeix/resty";
+import {IProvider} from "@typeix/di";
 import {Server} from "net";
 import {buildSchema, resolveResolverInstance, SchemaOptions} from "../schema/schema-builder";
 import {REQUEST_SCOPE, RequestScope, ResolverInstance, scopeOf} from "../resolvers/request-scope";
 import {scanResolversFromInjector} from "../resolvers/resolver-scanner";
 import {createGraphQLHandler, GraphQLHandlerConfig} from "./handler";
+import {GraphQLEndpoints, GRAPHQL_HANDLER, GRAPHQL_SDL} from "./endpoints";
 import {normalizePath} from "./path";
 
 /**
@@ -101,14 +114,30 @@ export async function pipeGraphQL(
     includeExtensions: config?.includeExtensions,
     onError: config?.onError
   });
-  router.post(base, handler);
-  router.get(base, handler);
+  /**
+   * Register through `createRouteHandler`, the same path an application controller takes, so
+   * request interceptors run for the graphql endpoint. A plain handler registered with
+   * `router.post(path, handler)` bypasses the pipeline entirely.
+   */
+  const serverConfig = injector.has(SERVER_CONFIG) ? injector.get(SERVER_CONFIG) : undefined;
+  const sdl = config?.sdl === true ? printSchema(result.schema) : "";
+  const providers: Array<IProvider> = [
+    {provide: GRAPHQL_HANDLER, useValue: handler},
+    {provide: GRAPHQL_SDL, useValue: sdl}
+  ];
+  const add = (propertyKey: "execute" | "read" | "schema", method: Function, path: string): void => {
+    const definition = createRouteDefinition({name: propertyKey, decorator: method}, GraphQLEndpoints);
+    definition.controller.metadata = {...definition.controller.metadata, providers};
+    router[method === POST ? "post" : "get"](
+      path,
+      createRouteHandler(definition, serverConfig),
+      injector as Injector
+    );
+  };
+  add("execute", POST, base);
+  add("read", GET, base);
   if (config?.sdl === true) {
-    const sdl = printSchema(result.schema);
-    router.get(`${base}/schema.graphql`, (routeInjector) => {
-      getResponse(routeInjector).setHeader("Content-Type", "text/plain; charset=utf-8");
-      return sdl;
-    });
+    add("schema", GET, `${base}/schema.graphql`);
   }
   logger?.info(
     `GraphQL.add ${base} with ${result.queries} queries, ${result.mutations} mutations, ${result.fields} field resolvers`

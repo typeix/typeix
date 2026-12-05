@@ -65,6 +65,27 @@ Things worth knowing:
 - **Route registration is logged at `debug` level**, not `info`. Use `level: "debug"` on the `Logger` to see one line
   per route.
 
+### `ServerConfig`
+
+The third argument of `pipeServer`:
+
+```ts
+await pipeServer(server, Application, {
+  interceptors: [AuthInterceptor]
+});
+```
+
+| Option | Default | Description |
+|---|---|---|
+| `interceptors` | – | request interceptors applied to **every** route, before controller and method interceptors |
+| `useSyncInjector` | `false` | resolve the module graph with `SyncInjector` instead of the async `Injector` |
+| `isMockServer` | `false` | bind mock request/response providers, used by `fakeHttpServer` |
+| `mockProviders` | – | extra providers for the mock server |
+
+The resolved configuration is published on the root module injector under the `SERVER_CONFIG` token, so extension
+packages register their routes with the same settings. See
+[application wide interceptors](#application-wide-interceptors).
+
 ## Usage
 In example below you can find basic application server starter:
 ```ts
@@ -202,6 +223,35 @@ action(body: Buffer) {
 `BodyAsBufferInterceptor` is exported by resty. Method interceptors come from `@typeix/di` (`@AsyncInterceptor()` plus
 `createMethodInterceptor` / `createInterceptors` for programmatic use).
 
+## Application wide interceptors
+
+`ServerConfig.interceptors` applies an interceptor to **every** route, before any controller or method interceptor.
+This is the hook an authentication or authorization layer uses, because it cannot rely on each controller remembering
+to declare it.
+
+```ts
+await pipeServer(server, Application, {
+  interceptors: [AuthInterceptor]
+});
+```
+
+Order inside one request: application wide interceptors → `@Controller({interceptors})` → `@addRequestInterceptor`.
+The first interceptor that returns a value short-circuits the rest, which is how a filter denies a request; it must
+return a value or throw, never call `response.end()` on its own.
+
+The resolved configuration is also published on the root module injector under the `SERVER_CONFIG` token, so
+extension packages register their own routes with the same interceptors:
+
+```ts
+import {SERVER_CONFIG, createRouteHandler, createRouteDefinition, GET} from "@typeix/resty";
+
+const config = injector.get(SERVER_CONFIG);
+router.get(path, createRouteHandler(createRouteDefinition({name: "handler", decorator: GET}, MyEndpoints), config), injector);
+```
+
+`@typeix/resty-swagger` and `@typeix/resty-graphql` do exactly this for `/docs` and `/graphql`, so those endpoints are
+subject to the same chain as application routes.
+
 ## Ecosystem
 
 | Package | Adds |
@@ -210,6 +260,7 @@ action(body: Buffer) {
 | [`@typeix/resty-socket-io`](../resty-socket-io) | socket.io adapter |
 | [`@typeix/resty-swagger`](../resty-swagger) | OpenAPI document and docs UI |
 | [`@typeix/resty-graphql`](../resty-graphql) | GraphQL endpoint |
+| [`@typeix/resty-security`](../resty-security) | identity and access rules |
 | [`@typeix/resty-aws-lambda`](../resty-aws-lambda) | Lambda handler |
 
 

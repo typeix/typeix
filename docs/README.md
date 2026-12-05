@@ -126,6 +126,7 @@ constrained by what metadata can express. See [decorator metadata](#decorator-me
 | [`@typeix/resty-socket-io`](../packages/resty-socket-io/README.md) | Socket.IO controllers | `await pipeWebSocket(server, Application)` |
 | [`@typeix/resty-swagger`](../packages/resty-swagger/README.md) | OpenAPI 3.1 document and docs UI | `await pipeSwagger(server, Application, {path: "/docs"})` |
 | [`@typeix/resty-graphql`](../packages/resty-graphql/README.md) | code-first GraphQL endpoint | `await pipeGraphQL(server, Application, {path: "/graphql"})` |
+| [`@typeix/resty-security`](../packages/resty-security/README.md) | identity and access rules | `@SecurityConfiguration({guards})` |
 | [`@typeix/resty-aws-lambda`](../packages/resty-aws-lambda/README.md) | Lambda handler for a resty app | `export const handler = lambdaServer(Application)` |
 
 ### Tooling
@@ -176,6 +177,39 @@ await pipeServer(server, Application);
 await pipeWebSocket(server, Application);   // resty-ws or resty-socket-io
 ```
 
+**Protecting the docs and GraphQL endpoints**
+
+`/docs` and `/graphql` are registered through the same pipeline as application routes, so one interceptor list covers
+them:
+
+```ts
+await pipeServer(server, Application, {interceptors: [AuthInterceptor]});
+await pipeSwagger(server, Application, {path: "/docs"});
+await pipeGraphQL(server, Application, {path: "/graphql"});
+```
+
+Without this the documentation of a protected API would be readable by anyone. See
+[`resty-swagger` interceptors](../packages/resty-swagger/README.md#interceptors-and-security) and
+[`resty-graphql` interceptors](../packages/resty-graphql/README.md#interceptors-and-security).
+
+**Identity and access rules**
+
+```ts
+@SecurityConfiguration({
+  authenticator,
+  guards: guards => guards
+    .match("/health", "open()")
+    .match("/docs/**", "inGrant('DEVELOPER')")
+    .anyRequest("identified()")
+})
+@RootModule({shared_providers: [], controllers: [ArticlesController]})
+class Application {}
+```
+
+`pipeServer(server, Application)` stays exactly as it is: the decorator publishes the chain through metadata. Rules
+are first match wins, anything unmatched is denied, and an invalid rule fails at boot. See
+[`resty-security`](../packages/resty-security/README.md).
+
 **Lambda**
 
 ```ts
@@ -191,7 +225,7 @@ or validate inside the controller. See [`resty` interceptors](../packages/resty/
 
 ## Core concepts
 
-Four things explain most of the framework's behaviour. Each has a full section in a package README.
+Five things explain most of the framework's behaviour. Each has a full section in a package README.
 
 ### Decorator metadata
 
@@ -234,6 +268,24 @@ rule can resolve dynamically.
 
 → [`@typeix/router`](../packages/router/README.md#matching)
 
+### Request pipeline
+
+Every route runs through the same handler, whether it was declared by a controller or registered by an extension
+package. Interceptors wrap it in a fixed order — **application wide → controller → method** — and the first one that
+returns a value short-circuits the rest, which is how a filter denies a request.
+
+That is the hook a security layer uses, and it is why `/docs` and `/graphql` are registered through
+`createRouteHandler` rather than as raw handlers: a raw handler would skip interceptors and sit outside the chain.
+
+```ts
+await pipeServer(server, Application, {interceptors: [AuthInterceptor]});
+```
+
+`ServerConfig` is published on the root module injector under `SERVER_CONFIG`, so extension packages reuse it.
+
+→ [`resty` interceptors](../packages/resty/README.md#interceptors) ·
+[`resty` application wide interceptors](../packages/resty/README.md#application-wide-interceptors)
+
 ---
 
 ## Compatibility
@@ -244,7 +296,7 @@ rule can resolve dynamically.
 | TypeScript | 6.x |
 | Compiler options | `experimentalDecorators: true`, `emitDecoratorMetadata: true` |
 | Module output | CommonJS (`target: es2019`) |
-| Versioning | single version for the whole monorepo (`lerna` fixed mode, currently `9.0.0`) |
+| Versioning | single version for the whole monorepo (`lerna` fixed mode, currently `9.1.0`) |
 
 `emitDecoratorMetadata` is not optional: constructor parameter types reach the injector only through
 `design:paramtypes`.

@@ -78,7 +78,7 @@ export class SwaggerModule {
   ): void {
     const router: Router = injector.get(Router);
     const logger: Logger = injector.has(Logger) ? injector.get(Logger) : undefined;
-    registerSwaggerRoutes(router, document, {...options, path: normalizeBase(basePath)}, logger);
+    registerSwaggerRoutes(router, document, {...options, path: normalizeBase(basePath)}, logger, injector);
   }
 
   /**

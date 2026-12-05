@@ -239,6 +239,20 @@ Batching is **disabled by default**; enable it with `maxBatchSize`.
 
 ## Options
 
+## Interceptors and security
+
+The `/graphql` route is registered through `createRouteHandler`, the same path an application controller takes, so
+`ServerConfig.interceptors` and `@OnError` apply to it:
+
+```ts
+await pipeServer(server, Application, {interceptors: [AuthInterceptor]});
+await pipeGraphQL(server, Application, {path: "/graphql"});
+```
+
+Authentication belongs at that layer — it runs once per request, before the graphql handler, so an unauthenticated
+request never reaches query parsing or resolvers. Field level rules use `@typeix/di` method interceptors on resolver
+methods, and denials flow through `maskErrors` / `onError` like any other execution error.
+
 | Option | Default | Description |
 |---|---|---|
 | `path` | `"/graphql"` | mount path |

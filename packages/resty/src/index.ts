@@ -1,4 +1,5 @@
-export {RequestInterceptor, InterceptedRequest} from "./interfaces";
+export {RequestInterceptor, InterceptedRequest, RouteDefinition} from "./interfaces";
+export {IControllerMetadata} from "./decorators/controller";
 export * from "./interceptors/index";
 export * from "./decorators/index";
 export * from "./servers/index";

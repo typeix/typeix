@@ -108,6 +108,7 @@ on its own.
 | [`@typeix/resty-socket-io`](packages/resty-socket-io) | Socket.IO adapter for resty. |
 | [`@typeix/resty-swagger`](packages/resty-swagger) | OpenAPI 3.1 document generation and a docs UI, generated from the live routes. |
 | [`@typeix/resty-graphql`](packages/resty-graphql) | Code-first GraphQL schema, `pipeGraphQL`, resolver scoping, query limits. |
+| [`@typeix/resty-security`](packages/resty-security) | Identity, grants, a declarative rule chain, `@Guard`. |
 | [`@typeix/resty-aws-lambda`](packages/resty-aws-lambda) | Runs a resty application as a Lambda handler. |
 | [`@typeix/cli`](packages/cli) | Scaffolding and project maintenance. |
 | [`@typeix/schematics`](packages/schematics) | Angular-style generators used by the CLI. |
@@ -145,7 +146,7 @@ In 2016 when I was Head of Engineering at <a href="https://global-savings-group.
 backoffice Angular UI application, I wanted to utilize same resources to do fullstack node.js development by creating 
 more familiar development environment and therefore I've created Typeix.
 
-Typeix has unique features like request interceptors, method interceptors, extensive dependency injection with custom decorators, global and local error routing handlers,
+Typeix has unique features like request interceptors, method interceptors, application wide interceptors, extensive dependency injection with custom decorators, global and local error routing handlers,
 aws lambda adapter, (gcp & azure will be added).
 
 </p>
@@ -165,6 +166,7 @@ Every package ships its own README with the API reference, options and limitatio
 * [`@typeix/resty-socket-io`](packages/resty-socket-io) — socket.io support for resty
 * [`@typeix/resty-swagger`](packages/resty-swagger) — openapi / swagger support for resty
 * [`@typeix/resty-graphql`](packages/resty-graphql) — graphql support for resty
+* [`@typeix/resty-security`](packages/resty-security) — identity and access control for resty
 * [`@typeix/resty-aws-lambda`](packages/resty-aws-lambda) — aws lambda adapter
 * [`@typeix/cli`](packages/cli) — command line tools
 * [`@typeix/schematics`](packages/schematics) — generators used by the cli
@@ -182,6 +184,7 @@ right package, and covers the concepts shared by all of them.
 | Route definitions and matching | [`@typeix/router`](packages/router) |
 | OpenAPI documents and docs UI | [`@typeix/resty-swagger`](packages/resty-swagger) |
 | GraphQL schema, resolver scope, query limits | [`@typeix/resty-graphql`](packages/resty-graphql) |
+| Identity and access rules, `@Guard` | [`@typeix/resty-security`](packages/resty-security) |
 | Decorator metadata and caching | [`@typeix/metadata`](packages/metadata) |
 | Contributing and issue guidelines | [CONTRIBUTING.md](CONTRIBUTING.md) |
 

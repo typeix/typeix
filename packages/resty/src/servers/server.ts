@@ -1,18 +1,58 @@
 import {ModuleInjector, Module, SyncModuleInjector} from "@typeix/modules";
 import {isArray} from "@typeix/utils";
 import {Router} from "@typeix/router";
-import {getClassMetadata} from "@typeix/metadata";
+import {getClassMetadata, getMetadata} from "@typeix/metadata";
 import {Logger, verifyLoggerInProviders} from "@typeix/logger";
 import {RootModuleMetadata} from "../decorators";
 import {OnError} from "../decorators";
+import {RequestInterceptorConstructor} from "../interfaces";
 import {Server} from "net";
 import {IProvider, verifyProvider, verifyProviders} from "@typeix/di";
 import {getRouteDefinitions, getRoutePath, createRouteHandler} from "../helpers";
+
+/**
+ * Provider token holding the {@link ServerConfig} of a running application.
+ *
+ * Extension packages read it to reuse the very same configuration, so a global interceptor
+ * list covers the routes they register as well as application controllers.
+ *
+ * @since 9.0.0
+ */
+export const SERVER_CONFIG = "@typeix:serverConfig";
 
 export interface ServerConfig {
   mockProviders?: Array<IProvider>;
   isMockServer?: boolean;
   useSyncInjector?: boolean;
+  /**
+   * Interceptors applied to every route of the application, before any controller or method
+   * interceptor.
+   */
+  interceptors?: Array<RequestInterceptorConstructor | IProvider>;
+}
+
+/**
+ * Metadata key under which an extension package declares root level interceptors.
+ *
+ * `pipeServer(server, Application)` has no configuration argument, so a package that owns an
+ * application wide interceptor - a security chain for instance - publishes it by writing a
+ * `{interceptors: Array<RequestInterceptorConstructor>}` value here on the root module class.
+ *
+ * @since 9.1.0
+ */
+export const APPLICATION_INTERCEPTORS = "@typeix:applicationInterceptors";
+
+/**
+ * Read interceptors declared on a root module by decorators
+ * @param Class root module class
+ */
+export function getServerInterceptors(Class: Function): Array<RequestInterceptorConstructor | IProvider> {
+  /**
+   * A direct read, not a scan of `getAllMetadataForTarget`: for a `@typeix:` prefixed key that
+   * scan returns the stored payload itself, which carries no `metadataKey` to filter on.
+   */
+  const declared = getMetadata(APPLICATION_INTERCEPTORS, Class)?.interceptors;
+  return Array.isArray(declared) ? declared.slice() : [];
 }
 
 /**
@@ -42,6 +82,23 @@ export async function pipeServer(server: Server, Class: Function, config?: Serve
     ModuleInjector.Sync.createAndResolve(Class, sharedProviders) : await ModuleInjector.createAndResolve(Class, sharedProviders);
   const routeDefinitions = getRouteDefinitions(moduleInjector);
   const injector = moduleInjector.getInjector(Class);
+  /**
+   * Publish the configuration so extension packages can register their routes with the same
+   * global interceptors and mock settings, instead of each one guessing.
+   */
+  /**
+   * One effective configuration for the whole application: the explicit argument, plus the
+   * interceptors declared by decorators on the root module. Published so extension packages use
+   * the same one, and used below so application routes get it too.
+   */
+  const declaredInterceptors = getServerInterceptors(Class);
+  const effectiveConfig: ServerConfig = {
+    ...(config ?? {}),
+    interceptors: [...declaredInterceptors, ...(config?.interceptors ?? [])]
+  };
+  if (!injector.has(SERVER_CONFIG)) {
+    injector.set(SERVER_CONFIG, effectiveConfig);
+  }
   const router = injector.get(Router);
   const logger = injector.get(Logger);
   /**
@@ -59,7 +116,7 @@ export async function pipeServer(server: Server, Class: Function, config?: Serve
     Reflect.get(
       router,
       method === Router.ERROR ? "onError" : method.toLowerCase()
-    ).apply(router, [path, createRouteHandler(def, config), routeInjector]);
+    ).apply(router, [path, createRouteHandler(def, effectiveConfig), routeInjector]);
   }
   router.pipe(server);
   if (!Reflect.has(Class, MODULE_INJECTOR)) {

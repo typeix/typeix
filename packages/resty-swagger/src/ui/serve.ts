@@ -1,17 +1,29 @@
-import {readFileSync} from "fs";
 import * as path from "path";
-import {getResponse, Logger, Router} from "@typeix/resty";
+import {
+  createRouteDefinition,
+  createRouteHandler,
+  GET,
+  Injector,
+  Logger,
+  SyncInjector,
+  RouteDefinition,
+  Router,
+  ServerConfig,
+  SERVER_CONFIG
+} from "@typeix/resty";
 import {isString} from "@typeix/utils";
+import {IProvider} from "@typeix/di";
 import {OpenApiDocument} from "../schema/openapi-types";
 import {toYaml} from "../document/yaml";
 import {renderHtml, UiKind} from "./html";
+import {SwaggerEndpoints, SWAGGER_DOCUMENT, SWAGGER_MOUNT, SwaggerMount} from "./endpoints";
 
 export interface UiOptions {
   /** mount path, defaults to /docs */
   path?: string;
   /** ui to render, defaults to swagger */
   ui?: UiKind;
-  /** load ui from a public CDN, defaults to true; false serves swagger-ui-dist from `assets` */
+  /** load ui from a public cdn, defaults to true; false serves swagger-ui-dist from `assets` */
   cdn?: boolean;
   /** directory with swagger-ui-dist assets, defaults to the installed package */
   assets?: string;
@@ -20,19 +32,6 @@ export interface UiOptions {
   /** page title, defaults to the document title */
   title?: string;
 }
-
-const CONTENT_TYPES: Record<string, string> = {
-  ".css": "text/css; charset=utf-8",
-  ".js": "application/javascript; charset=utf-8",
-  ".map": "application/json; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".png": "image/png",
-  ".svg": "image/svg+xml",
-  ".ico": "image/x-icon",
-  ".html": "text/html; charset=utf-8"
-};
-
-const SAFE_ASSET = /^[A-Za-z0-9._-]+$/;
 
 /**
  * Normalize a mount path: leading slash, no trailing slash
@@ -60,81 +59,93 @@ export function resolveAssetsDir(assets?: string): string | undefined {
 }
 
 /**
+ * Build a route definition for one documentation endpoint.
+ *
+ * `createRouteDefinition` requires the endpoint class to carry `@Controller`, and the
+ * per mount values are injected as per controller providers, so two mounts of the same
+ * server each serve their own document.
+ *
+ * @param propertyKey which endpoint method to register
+ * @param document
+ * @param mount
+ */
+export function createSwaggerRouteDefinition(
+  propertyKey: "spec" | "yaml" | "page" | "asset",
+  document: OpenApiDocument,
+  mount: SwaggerMount
+): RouteDefinition {
+  const providers: Array<IProvider> = [
+    {provide: SWAGGER_DOCUMENT, useValue: document},
+    {provide: SWAGGER_MOUNT, useValue: mount}
+  ];
+  const definition = createRouteDefinition({name: propertyKey, decorator: GET}, SwaggerEndpoints);
+  definition.controller.metadata = {...definition.controller.metadata, providers};
+  return definition;
+}
+
+/**
  * Register documentation routes on a live Router.
  *
- * Routes are appended after application routes, so an application path always
- * wins over the documentation mount point.
+ * Routes go through `createRouteHandler`, the same path an application controller takes, so
+ * request interceptors and `@OnError` run for them. Plain handlers registered through
+ * `router.get(path, handler)` bypass that pipeline entirely.
+ *
+ * Routes are appended after application routes, so an application path always wins over the
+ * documentation mount point.
  *
  * @param router
  * @param document
  * @param options
  * @param logger
+ * @param injector route level injector, normally the root module injector
  */
 export function registerSwaggerRoutes(
   router: Router,
   document: OpenApiDocument,
   options: UiOptions = {},
-  logger?: Logger
+  logger?: Logger,
+  injector?: Injector | SyncInjector
 ): void {
+  /** reuse the application configuration so global interceptors cover the docs routes */
+  const serverConfig: ServerConfig | undefined = injector?.has(SERVER_CONFIG) ?
+    injector.get(SERVER_CONFIG) :
+    undefined;
   const base = normalizeBase(options.path);
   const title = isString(options.title) ? options.title : document.info.title;
-
-  router.get(`${base}/openapi.json`, injector => {
-    getResponse(injector).setHeader("Content-Type", "application/json; charset=utf-8");
-    return document;
-  });
-
-  if (options.yaml === true) {
-    const yaml = toYaml(document);
-    router.get(`${base}/openapi.yaml`, injector => {
-      getResponse(injector).setHeader("Content-Type", "application/yaml; charset=utf-8");
-      return yaml;
-    });
-  }
-
   const kind: UiKind = options.ui ?? "swagger";
-  if (kind === "none") {
-    return;
-  }
   const cdn = options.cdn !== false;
-  const html = renderHtml(kind, {
-    title,
-    specUrl: `${base}/openapi.json`,
+  const mount: SwaggerMount = {
     base,
-    cdn
-  });
-  router.get(base, injector => {
-    getResponse(injector).setHeader("Content-Type", "text/html; charset=utf-8");
-    return html;
-  });
+    title,
+    html: renderHtml(kind, {
+      title,
+      specUrl: `${base}/openapi.json`,
+      base,
+      cdn
+    }),
+    yaml: options.yaml === true ? toYaml(document) : undefined,
+    assetsDir: !cdn && kind === "swagger" ? resolveAssetsDir(options.assets) : undefined
+  };
 
-  if (!cdn && kind === "swagger") {
-    const assetsDir = resolveAssetsDir(options.assets);
-    if (!assetsDir) {
+  const add = (endpoint: "spec" | "yaml" | "page" | "asset", routePath: string): void => {
+    const definition = createSwaggerRouteDefinition(endpoint, document, mount);
+    router.get(routePath, createRouteHandler(definition, serverConfig), injector as Injector);
+  };
+
+  add("spec", `${base}/openapi.json`);
+  if (options.yaml === true) {
+    add("yaml", `${base}/openapi.yaml`);
+  }
+  if (kind !== "none") {
+    add("page", base);
+    if (mount.assetsDir !== undefined) {
+      add("asset", `${base}/<asset>`);
+    } else if (!cdn && kind === "swagger") {
       throw new Error(
         "@typeix/resty-swagger: ui assets are self hosted but swagger-ui-dist is not installed, " +
         "run `npm i swagger-ui-dist` or enable cdn mode"
       );
     }
-    router.get(`${base}/<asset>`, (injector, route) => {
-      const asset = route.params.asset;
-      if (!SAFE_ASSET.test(asset)) {
-        getResponse(injector).statusCode = 404;
-        return {message: `Not found: ${asset}`};
-      }
-      const file = path.join(assetsDir, asset);
-      try {
-        const content = readFileSync(file);
-        getResponse(injector).setHeader(
-          "Content-Type",
-          CONTENT_TYPES[path.extname(asset).toLowerCase()] ?? "application/octet-stream"
-        );
-        return content;
-      } catch {
-        getResponse(injector).statusCode = 404;
-        return {message: `Not found: ${asset}`};
-      }
-    });
   }
 
   for (const routePath of Object.keys(document.paths)) {

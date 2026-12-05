@@ -76,7 +76,7 @@ export async function pipeSwagger(
   documents.set(base, document);
   DOCUMENTS.set(Class, documents);
 
-  registerSwaggerRoutes(router, document, {...config, path: base}, logger);
+  registerSwaggerRoutes(router, document, {...config, path: base}, logger, injector);
 
   const logUrl = () => {
     const address = server.address();

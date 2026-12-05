@@ -300,6 +300,14 @@ async function applyServerInjectables(
   let providers: Array<IProvider> = [];
   const request = getRequest(handlerInjector);
   const response = getResponse(handlerInjector);
+  /**
+   * Expose the request injector itself so a controller can reach request scoped values
+   * through the helpers (getRequest / getResponse) instead of hardcoding http1 types.
+   * Needed by controllers that must work on http, http2 and the mock server alike.
+   */
+  if (!handlerInjector.has(Injector)) {
+    handlerInjector.set(Injector, handlerInjector);
+  }
   if (!handlerInjector.hasName()) {
     const requestName = "Request: " + route.url + ":" + route.method;
     handlerInjector.setName({provide: requestName, useValue: requestName});
@@ -365,9 +373,15 @@ async function applyHandler(
 export function createRouteHandler(routeDefinition: RouteDefinition, config?: ServerConfig): IRouteHandler {
   const actionParams = getMethodParams(routeDefinition.allControllerMetadata, routeDefinition.method.propertyKey);
   const controllerProviders = verifyProviders(routeDefinition.controller.metadata.providers);
-  let interceptors: Array<ResolvedInterceptor> = verifyProviders(
-    routeDefinition.controller.metadata.interceptors ?? []
-  ).map(item => ({provider: item, args: {}}));
+  /**
+   * Global interceptors run first, so they wrap everything a controller or method adds.
+   * This is the hook a security filter chain uses to cover every route, including the ones
+   * registered by extension packages.
+   */
+  let interceptors: Array<ResolvedInterceptor> = verifyProviders(config?.interceptors ?? [])
+    .map(item => ({provider: item, args: {}}));
+  verifyProviders(routeDefinition.controller.metadata.interceptors ?? [])
+    .forEach(item => interceptors.push({provider: item, args: {}}));
   routeDefinition.allControllerMetadata.filter(item =>
     REQUEST_INTERCEPTORS.has(item.decorator) && item.propertyKey === routeDefinition.method.propertyKey
   ).forEach(item => interceptors.push({

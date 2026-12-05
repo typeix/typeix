@@ -1,11 +1,20 @@
+import {createServer, get as httpGet, IncomingMessage} from "http";
+import {AddressInfo} from "net";
 import {mkdtempSync, writeFileSync} from "fs";
 import {tmpdir} from "os";
 import * as path from "path";
-import {ServerResponse} from "http";
-import {Injector} from "@typeix/di";
-import {Router} from "@typeix/router";
+import {
+  Controller,
+  GET,
+  InterceptedRequest,
+  pipeServer,
+  RequestInterceptor,
+  RootModule
+} from "@typeix/resty";
 import {escapeHtml, renderHtml} from "./html";
-import {normalizeBase, registerSwaggerRoutes, resolveAssetsDir} from "./serve";
+import {normalizeBase, resolveAssetsDir} from "./serve";
+import {pipeSwagger} from "../servers/server";
+import {getSwaggerDocument} from "../servers/server";
 import {OpenApiDocument} from "../schema/openapi-types";
 
 const DOCUMENT: OpenApiDocument = {
@@ -14,36 +23,53 @@ const DOCUMENT: OpenApiDocument = {
   paths: {"/users": {get: {responses: {"200": {description: "OK"}}}}}
 };
 
-interface RegisteredRoute {
-  path: string;
-  handler: (injector: Injector, route: any) => any;
+@Controller({path: "/users"})
+class UsersController {
+  @GET()
+  list(): object {
+    return {users: []};
+  }
 }
 
-function fakeRouter(): {router: Router; routes: Array<RegisteredRoute>} {
-  const routes: Array<RegisteredRoute> = [];
-  const router = {
-    get: (routePath: string, handler: (injector: Injector, route: any) => any) => {
-      routes.push({path: routePath, handler});
-      return router;
-    }
-  } as any;
-  return {router, routes};
+@RootModule({shared_providers: [], controllers: [UsersController]})
+class App {
 }
 
-function fakeInjector(): {injector: Injector; response: any} {
-  const response: any = {
-    statusCode: 200,
-    headers: {} as Record<string, string>,
-    setHeader(name: string, value: string) {
-      this.headers[name] = value;
-    }
-  };
-  const injector = new Injector();
-  injector.set(ServerResponse, response);
-  return {injector, response};
+@RootModule({shared_providers: [], controllers: []})
+class DocsOnlyApp {
 }
 
-describe("ui", () => {
+interface HttpResult {
+  status: number;
+  body: string;
+  headers: Record<string, any>;
+}
+
+function get(port: number, requestPath: string): Promise<HttpResult> {
+  return new Promise((resolve, reject) => {
+    const request = httpGet({port, path: requestPath}, (response: IncomingMessage) => {
+      const chunks: Array<Buffer> = [];
+      response.on("data", chunk => chunks.push(chunk));
+      response.on("end", () => resolve({
+        status: response.statusCode,
+        body: Buffer.concat(chunks).toString("utf8"),
+        headers: response.headers
+      }));
+    });
+    request.on("error", reject);
+    request.end();
+  });
+}
+
+function listen(server: ReturnType<typeof createServer>): Promise<number> {
+  return new Promise(resolve => server.listen(0, () => resolve((server.address() as AddressInfo).port)));
+}
+
+function close(server: ReturnType<typeof createServer>): Promise<void> {
+  return new Promise(resolve => server.close(() => resolve()));
+}
+
+describe("ui helpers", () => {
 
   it("should escape html", () => {
     expect(escapeHtml("<a href=\"x\">'&'</a>")).toBe("&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;");
@@ -75,62 +101,146 @@ describe("ui", () => {
   it("should resolve assets directory", () => {
     expect(resolveAssetsDir("/tmp/assets")).toBe("/tmp/assets");
   });
+});
 
-  it("should register json, yaml, html and no ui routes", () => {
-    const all = fakeRouter();
-    registerSwaggerRoutes(all.router, DOCUMENT, {path: "/docs", yaml: true});
-    expect(all.routes.map(route => route.path)).toEqual([
-      "/docs/openapi.json",
-      "/docs/openapi.yaml",
-      "/docs"
-    ]);
-    const none = fakeRouter();
-    registerSwaggerRoutes(none.router, DOCUMENT, {path: "/docs", ui: "none"});
-    expect(none.routes.map(route => route.path)).toEqual(["/docs/openapi.json"]);
+describe("documentation routes", () => {
+
+  let server: ReturnType<typeof createServer>;
+  let port: number;
+  let assetsDir: string;
+
+  beforeAll(async () => {
+    assetsDir = mkdtempSync(path.join(tmpdir(), "resty-swagger-"));
+    writeFileSync(path.join(assetsDir, "swagger-ui.css"), "body{}", "utf8");
+    server = createServer();
+    await pipeServer(server, App);
+    await pipeSwagger(server, App, {path: "/docs", yaml: true, cdn: false, assets: assetsDir});
+    await pipeSwagger(server, App, {path: "/api", ui: "none", info: {title: "Second mount"}});
+    port = await listen(server);
   });
 
-  it("should serve the document and the page", () => {
-    const {router, routes} = fakeRouter();
-    registerSwaggerRoutes(router, DOCUMENT, {path: "/docs", yaml: true, ui: "swagger", cdn: true});
-    const json = fakeInjector();
-    expect(routes[0].handler(json.injector, {params: {}})).toBe(DOCUMENT);
-    expect(json.response.headers["Content-Type"]).toContain("application/json");
-    const yaml = fakeInjector();
-    expect(routes[1].handler(yaml.injector, {params: {}})).toContain("openapi:");
-    const html = fakeInjector();
-    expect(routes[2].handler(html.injector, {params: {}})).toContain("swagger-ui");
-    expect(html.response.headers["Content-Type"]).toContain("text/html");
+  afterAll(async () => {
+    await close(server);
   });
 
-  it("should serve self hosted assets and reject traversal", () => {
-    const assets = mkdtempSync(path.join(tmpdir(), "resty-swagger-"));
-    writeFileSync(path.join(assets, "swagger-ui.css"), "body{}", "utf8");
-    const {router, routes} = fakeRouter();
-    registerSwaggerRoutes(router, DOCUMENT, {path: "/docs", ui: "swagger", cdn: false, assets});
-    const assetRoute = routes.find(route => route.path === "/docs/<asset>");
-    expect(assetRoute).toBeDefined();
-    const hit = fakeInjector();
-    const content = assetRoute.handler(hit.injector, {params: {asset: "swagger-ui.css"}});
-    expect(Buffer.isBuffer(content)).toBe(true);
-    expect(hit.response.headers["Content-Type"]).toContain("text/css");
-    const missing = fakeInjector();
-    expect(assetRoute.handler(missing.injector, {params: {asset: "missing.css"}}))
-      .toEqual({message: "Not found: missing.css"});
-    expect(missing.response.statusCode).toBe(404);
-    const traversal = fakeInjector();
-    assetRoute.handler(traversal.injector, {params: {asset: "../secret"}});
-    expect(traversal.response.statusCode).toBe(404);
+  it("should serve the document with the right content type", async () => {
+    const response = await get(port, "/docs/openapi.json");
+    expect(response.status).toBe(200);
+    expect(response.headers["content-type"]).toContain("application/json");
+    expect(JSON.parse(response.body).info.title).toBe("API");
   });
 
-  it("should warn when an application route is shadowed", () => {
-    const warnings: Array<string> = [];
-    const {router} = fakeRouter();
-    registerSwaggerRoutes(
-      router,
-      {openapi: "3.1.0", info: {title: "x", version: "1"}, paths: {"/docs/custom": {}}},
-      {path: "/docs"},
-      {warn: (message: string) => warnings.push(message)} as any
-    );
-    expect(warnings[0]).toContain("shadowed");
+  it("should serve the yaml document", async () => {
+    const response = await get(port, "/docs/openapi.yaml");
+    expect(response.status).toBe(200);
+    expect(response.headers["content-type"]).toContain("application/yaml");
+    expect(response.body).toContain("openapi:");
+  });
+
+  it("should serve the ui page", async () => {
+    const response = await get(port, "/docs");
+    expect(response.status).toBe(200);
+    expect(response.headers["content-type"]).toContain("text/html");
+    expect(response.body).toContain("swagger-ui-bundle.js");
+  });
+
+  it("should serve self hosted assets", async () => {
+    const response = await get(port, "/docs/swagger-ui.css");
+    expect(response.status).toBe(200);
+    expect(response.headers["content-type"]).toContain("text/css");
+    expect(response.body).toBe("body{}");
+  });
+
+  it("should answer 404 for a missing or traversing asset", async () => {
+    const missing = await get(port, "/docs/missing.css");
+    expect(missing.status).toBe(404);
+    expect(JSON.parse(missing.body)).toEqual({message: "Not found: missing.css"});
+
+    const traversal = await get(port, "/docs/..%2Fsecret");
+    expect(traversal.status).toBe(404);
+  });
+
+  it("should serve only the document when the ui is disabled", async () => {
+    expect((await get(port, "/api/openapi.json")).status).toBe(200);
+    expect((await get(port, "/api")).status).toBe(404);
+  });
+
+  it("should mount two documents on one server", async () => {
+    expect(getSwaggerDocument(App, "/docs")).toBeDefined();
+    expect(getSwaggerDocument(App, "/api")).toBeDefined();
+    expect((await get(port, "/api/openapi.json")).body).toContain("Second mount");
+  });
+
+  it("should keep serving application routes", async () => {
+    const response = await get(port, "/users");
+    expect(response.status).toBe(200);
+    expect(JSON.parse(response.body)).toEqual({users: []});
+  });
+});
+
+/**
+ * The point of registering the endpoints through `createRouteHandler`: an interceptor -
+ * the layer a security package uses - now runs for the documentation routes too.
+ */
+describe("documentation routes pipeline", () => {
+
+  const seen: Array<string> = [];
+
+  class SpyInterceptor implements RequestInterceptor {
+    async invoke(method: InterceptedRequest): Promise<any> {
+      seen.push(method.route.path);
+      return await method.handler();
+    }
+  }
+
+  let server: ReturnType<typeof createServer>;
+  let port: number;
+
+  beforeAll(async () => {
+    seen.length = 0;
+    server = createServer();
+    await pipeServer(server, DocsOnlyApp, {interceptors: [SpyInterceptor]});
+    await pipeSwagger(server, DocsOnlyApp, {path: "/docs", yaml: true});
+    port = await listen(server);
+  });
+
+  afterAll(async () => {
+    await close(server);
+  });
+
+  it("should run a global interceptor for the document route", async () => {
+    seen.length = 0;
+    const response = await get(port, "/docs/openapi.json");
+    expect(response.status).toBe(200);
+    expect(seen).toEqual(["/docs/openapi.json"]);
+  });
+
+  it("should run a global interceptor for the page and yaml routes", async () => {
+    seen.length = 0;
+    await get(port, "/docs");
+    await get(port, "/docs/openapi.yaml");
+    expect(seen).toEqual(["/docs", "/docs/openapi.yaml"]);
+  });
+
+  it("should let an interceptor deny a documentation route", async () => {
+    /** its own root module: one module graph per server, a class cannot be piped twice */
+    @RootModule({shared_providers: [], controllers: []})
+    class GuardedApp {
+    }
+    const guardedServer = createServer();
+    class DenyInterceptor implements RequestInterceptor {
+      async invoke(): Promise<any> {
+        return {message: "denied"};
+      }
+    }
+    await pipeServer(guardedServer, GuardedApp, {interceptors: [DenyInterceptor]});
+    await pipeSwagger(guardedServer, GuardedApp, {path: "/docs"});
+    const guardedPort = await listen(guardedServer);
+
+    const response = await get(guardedPort, "/docs/openapi.json");
+    expect(JSON.parse(response.body)).toEqual({message: "denied"});
+    /** the handler was never reached: no document was served */
+    expect(response.body).not.toContain("openapi");
+    await close(guardedServer);
   });
 });

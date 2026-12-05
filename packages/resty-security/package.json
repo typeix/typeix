@@ -1,0 +1,50 @@
+{
+  "name": "@typeix/resty-security",
+  "version": "9.1.0",
+  "description": "Identity and access control for the resty framework",
+  "main": "dist/index.js",
+  "scripts": {
+    "prebuild": "rimraf dist",
+    "build": "tsc --project tsconfig.json",
+    "pretest": "tsc",
+    "test": "jest -c jest-runner.json --coverage --detectOpenHandles --forceExit",
+    "lint": "eslint src/**/*.ts bench/*.ts",
+    "format": "eslint src/**/*.ts bench/*.ts --fix",
+    "bench": "npm run build && tsc -p bench/tsconfig.json && node bench/dist/expression.bench.js && node bench/dist/guard.bench.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/typeix/typeix.git"
+  },
+  "keywords": [
+    "typeix",
+    "resty",
+    "security",
+    "authentication",
+    "authorization",
+    "typescript"
+  ],
+  "author": "developer@typeix.com",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/typeix/typeix/issues"
+  },
+  "homepage": "https://typeix.com",
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": "^26.0.0"
+  },
+  "dependencies": {
+    "@typeix/di": "^9.1.0",
+    "@typeix/metadata": "^9.1.0",
+    "@typeix/modules": "^9.1.0",
+    "@typeix/resty": "^9.1.0",
+    "@typeix/router": "^9.1.0",
+    "@typeix/utils": "^9.1.0"
+  },
+  "devDependencies": {
+    "@typeix/resty-swagger": "^9.1.0"
+  }
+}
