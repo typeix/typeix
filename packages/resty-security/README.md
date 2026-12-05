@@ -1388,7 +1388,7 @@ authenticator: new DefaultAuthenticator([new TokenChecker(verify)])
 // use {provide: DefaultAuthenticator, useFactory: () => instance}
 
 // accepted
-authenticator: {provide: DefaultAuthenticator, useValue: new DefaultAuthenticator([new TokenChecker(verify)])}
+authenticator: {provide: DefaultAuthenticator, useFactory: () => new DefaultAuthenticator([new TokenChecker(verify)])}
 ```
 
 ### Where the arguments come from
@@ -1447,7 +1447,7 @@ An authenticator the application already registered is **reused**:
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `… must be a provider or a factory` at class definition | a bare instance was passed | wrap it in `{provide: DefaultAuthenticator, useValue: …}` |
+| `… must be a provider or a factory` at class definition | a bare instance was passed | wrap it in `{provide: DefaultAuthenticator, useFactory: () => instance}` |
 | `No provider Array on class Array` at boot | `useClass` on a class with a collection constructor parameter | use a zero-arg `useFactory` |
 | `the authenticator factory declares 2 dependencies, but only 1 provider(s) are available` | shared list shorter than the arity | add the service to `shared_providers`, or declare `providers` |
 | `DefaultAuthenticator is already defined in injector` | the same token in `providers` **and** registered elsewhere | remove it from `providers`; an existing registration is reused automatically |
@@ -1624,7 +1624,7 @@ Renamed in 9.1.0, before the package was published — the old spellings are **n
 |---|---|---|
 | `open()` | `allow()` | reads as a verb next to `identified()` / `guest()` |
 | `closed()` | `deny()` | same |
-| `authenticator: instance` | `authenticator: {provide: DefaultAuthenticator, useValue: instance}` | only providers and factories are declarative |
+| `authenticator: instance` | `authenticator: {provide: DefaultAuthenticator, useFactory: () => instance}` | only providers and factories are declarative |
 | `authenticatorToken` | – | the provider's own `provide` is the token |
 | `providers` (required for the factory form) | optional | taken from `shared_providers` in order |
 

@@ -41,8 +41,9 @@ export interface SecurityConfig {
   /**
    * Credential resolution. Omit it and every caller is a guest.
    *
-   * Accepts an instance, a factory or a provider, so the authenticator can be built by the
-   * injector with its own dependencies.
+   * A provider or a factory, never a pre-resolved instance: the injector owns the authenticator,
+   * which is what lets it depend on application services and be shared with the rest of the
+   * application. A ready-made authenticator is `{provide: DefaultAuthenticator, useFactory: () => instance}`.
    */
   authenticator?: AuthenticatorSource;
   /**
