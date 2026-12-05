@@ -1,0 +1,13 @@
+/src/
+/dist/*-spec.*
+/jest-runner.json
+/tsconfig.json
+/package-lock.json
+/node_modules
+/coverage
+.nyc_output
+.gitignore
+.idea
+.editorconfig
+*.iml
+/dist/broker/fake-broker.*

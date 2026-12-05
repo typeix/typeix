@@ -1,0 +1,46 @@
+{
+  "name": "@typeix/resty-stomp",
+  "version": "9.2.0",
+  "description": "typeix STOMP 1.2 support for resty framework",
+  "main": "dist/index.js",
+  "scripts": {
+    "prebuild": "rimraf dist",
+    "build": "tsc --project tsconfig.json",
+    "pretest": "tsc",
+    "test": "jest -c jest-runner.json --coverage --detectOpenHandles --forceExit",
+    "lint": "eslint src/**/*.ts",
+    "format": "eslint src/**/*.ts --fix"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/typeix/typeix.git"
+  },
+  "keywords": [
+    "typeix",
+    "resty",
+    "stomp",
+    "websocket",
+    "typescript"
+  ],
+  "author": "developer@typeix.com",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/typeix/typeix/issues"
+  },
+  "homepage": "https://typeix.com",
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": "^26.0.0"
+  },
+  "dependencies": {
+    "@typeix/modules": "^9.2.0",
+    "@typeix/resty": "^9.2.0",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "@stomp/stompjs": "^7.0.0",
+    "@types/ws": "^8.18.2"
+  }
+}
