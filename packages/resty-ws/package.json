@@ -1,6 +1,6 @@
 {
   "name": "@typeix/resty-ws",
-  "version": "9.2.0-rc.0",
+  "version": "9.2.0-rc.1",
   "description": "typeix websockets support for resty framework",
   "main": "dist/index.js",
   "scripts": {
@@ -34,12 +34,12 @@
     "node": "^26.0.0"
   },
   "dependencies": {
-    "@typeix/modules": "^9.2.0-rc.0",
-    "@typeix/resty": "^9.2.0-rc.0",
+    "@typeix/modules": "^9.2.0-rc.1",
+    "@typeix/resty": "^9.2.0-rc.1",
     "ws": "^8.23.1"
   },
   "devDependencies": {
     "@types/ws": "^8.18.2"
   },
-  "gitHead": "ca1b51ffe9ab64333f8cc6c0af8373f4ba4c3a34"
+  "gitHead": "52aea8f6b89d462c513ea380a01ed404f3b3af07"
 }

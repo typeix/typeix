@@ -1,6 +1,6 @@
 {
   "name": "@typeix/resty-aws-lambda",
-  "version": "9.2.0-rc.0",
+  "version": "9.2.0-rc.1",
   "description": "REST nodejs framework for typescript",
   "main": "dist/index.js",
   "scripts": {
@@ -30,7 +30,7 @@
     "@types/aws-lambda": "^8.10.164"
   },
   "dependencies": {
-    "@typeix/resty": "^9.2.0-rc.0"
+    "@typeix/resty": "^9.2.0-rc.1"
   },
   "publishConfig": {
     "access": "public"
@@ -38,5 +38,5 @@
   "engines": {
     "node": "^26.0.0"
   },
-  "gitHead": "ca1b51ffe9ab64333f8cc6c0af8373f4ba4c3a34"
+  "gitHead": "52aea8f6b89d462c513ea380a01ed404f3b3af07"
 }
