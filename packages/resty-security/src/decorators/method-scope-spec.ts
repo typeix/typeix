@@ -48,6 +48,21 @@ class ScopeController {
   byOwner(@PathParam("name") name: string): object {
     return {owner: name};
   }
+
+  /** stacked rules: every one of them has to hold */
+  @GET("/stacked-pass")
+  @Guard("inGrant('EDITOR')")
+  @Guard("identified()")
+  stackedPass(): object {
+    return {stacked: "pass"};
+  }
+
+  @GET("/stacked-fail")
+  @Guard("inGrant('EDITOR')")
+  @Guard("inGrant('ADMIN')")
+  stackedFail(): object {
+    return {stacked: "fail"};
+  }
 }
 
 @SecurityConfiguration({
@@ -126,6 +141,12 @@ describe("what a method rule can read", () => {
 
   it("should deny when the result rule does not hold", async () => {
     expect((await send(port, "/scope/owner/bob", auth)).status).toBe(403);
+  });
+
+  it("should require every stacked @Guard to hold", async () => {
+    expect((await send(port, "/scope/stacked-pass", auth)).status).toBe(200);
+    /** ada is an editor, not an admin, so the second rule denies even though the first passes */
+    expect((await send(port, "/scope/stacked-fail", auth)).status).toBe(403);
   });
 
   it("should reject a route parameter at declaration time", () => {
