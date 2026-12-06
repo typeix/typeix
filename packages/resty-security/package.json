@@ -47,5 +47,5 @@
   "devDependencies": {
     "@typeix/resty-swagger": "^9.3.0"
   },
-  "gitHead": "52aea8f6b89d462c513ea380a01ed404f3b3af07"
+  "gitHead": "a61fa9f5edcdfb3eff3b413a867bb79cf0c5cd87"
 }

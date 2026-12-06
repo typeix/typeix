@@ -42,5 +42,6 @@
   "devDependencies": {
     "@stomp/stompjs": "^7.0.0",
     "@types/ws": "^8.18.2"
-  }
+  },
+  "gitHead": "a61fa9f5edcdfb3eff3b413a867bb79cf0c5cd87"
 }
