@@ -94,6 +94,9 @@ export class StompHub implements MessageRouter {
   private readonly options: Required<StompHubOptions>;
   private counter = 0;
 
+  /**
+   * @param options prefixes and limits; every default is documented on `StompHubOptions`
+   */
   constructor(options: StompHubOptions = {}) {
     this.options = {
       queuePrefix: options.queuePrefix ?? "/queue",

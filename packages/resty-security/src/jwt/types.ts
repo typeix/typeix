@@ -11,8 +11,11 @@ import {Identity} from "../identity/model";
 export interface JwtHeader {
   [key: string]: any;
 
+  /** signature algorithm; verified against the policy allowlist, never used to pick a path */
   alg?: string;
+  /** token type, conventionally `JWT` */
   typ?: string;
+  /** key id, for a policy that rotates keys */
   kid?: string;
 }
 
@@ -96,8 +99,12 @@ export interface JwtVerifierOptions {
  * A token that passed signature and claim validation
  */
 export interface VerifiedJwt {
+  /** decoded header */
   header: JwtHeader;
+  /** decoded payload */
   claims: JwtClaims;
+  /** base64url signature part, as it appeared */
   signature: string;
+  /** `header.payload`, the bytes the signature covers */
   signingInput: string;
 }

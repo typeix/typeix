@@ -1,13 +1,20 @@
 import {createClassDecorator, IProvider, isArray, verifyProviders} from "@typeix/resty";
 /**
+ * @since 9.2.0
  * Options forwarded to the underlying `ws` server, mirroring the subset resty-ws exposes.
  */
 export interface SocketOptions {
+  /** length of the pending connection queue; only used when `ws` owns the http server */
   backlog?: number;
+  /** track connections, which is what the mount reports as `connections` */
   clientTracking?: boolean;
+  /** largest incoming WebSocket message, bytes; a `ws` default of 100 MiB applies otherwise */
   maxPayload?: number;
+  /** ignored: routing comes from the controller `path`, because this package owns the upgrade */
   path?: string;
+  /** enable or configure permessage-deflate */
   perMessageDeflate?: boolean | object;
+  /** skip UTF-8 validation, only for fully trusted clients */
   skipUTF8Validation?: boolean;
 }
 

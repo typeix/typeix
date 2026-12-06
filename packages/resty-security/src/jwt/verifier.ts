@@ -27,6 +27,10 @@ const DIGESTS: Record<string, "sha256" | "sha384" | "sha512"> = {
  * A verification failure, with a code the caller can branch on without parsing the message
  */
 export class JwtError extends Error {
+  /**
+   * @param message human readable reason
+   * @param code stable code, see the JwtError code table in the README
+   */
   constructor(message: string, readonly code: string) {
     super(message);
     this.name = "JwtError";
@@ -72,6 +76,15 @@ export class JwtVerifier {
   private readonly grantsClaim: string;
   private readonly attributesClaim: string;
 
+  /**
+   * Validate the policy once, at construction
+   *
+   * A missing allowlist, a missing key for a configured algorithm or an unsupported algorithm
+   * throws `JwtError("…", "config")` here, so a misconfiguration fails at boot and never at the
+   * first request.
+   *
+   * @param options the verification policy
+   */
   constructor(private readonly options: JwtVerifierOptions) {
     if (!isArray(options.algorithms) || options.algorithms.length === 0) {
       fail("jwt: algorithms allowlist is required", "config");

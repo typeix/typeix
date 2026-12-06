@@ -1534,6 +1534,142 @@ The identity is resolved once per request and stored on the request injector, to
 (`IDENTITY_CONTEXT`) that an authenticator can write into. Nothing is stored in a module level variable, so two
 concurrent requests can never see each other's identity.
 
+## CORS
+
+Cross-origin resource sharing is declared on `@SecurityConfiguration`, and the headers are written by the guard chain,
+so they reach every route the chain covers.
+
+```ts
+@SecurityConfiguration({
+  cors: {
+    origins: ["https://app.example.com"],     // or "*", or a RegExp per entry
+    methods: ["GET", "POST", "DELETE"],
+    headers: ["content-type", "authorization"],
+    credentials: true,
+    maxAge: 600
+  },
+  guards: guards => guards.anyRequest("identified()")
+})
+```
+
+| Option | Type | Default | Notes |
+|---|---|---|---|
+| `origins` | `"*"` or `Array<string \| RegExp>` | **required** | `"*"` with `credentials: true` throws at declaration |
+| `methods` | `Array<string>` | `GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS` | advertised on a preflight |
+| `headers` | `Array<string>` | `content-type, authorization` | used when a preflight does not ask for any |
+| `exposeHeaders` | `Array<string>` | – | response headers a browser may hand to script |
+| `credentials` | `boolean` | `false` | forces the origin to be echoed instead of `*` |
+| `maxAge` | `number` | – | seconds a browser may cache the preflight |
+
+### What it writes
+
+| Request | Result |
+|---|---|
+| no `Origin` header | nothing |
+| allowed origin | `access-control-allow-origin`, `vary: origin` |
+| rejected origin | `vary: origin` **only** |
+| real preflight | the above plus `allow-methods`, `allow-headers`, `max-age` |
+
+Three details where the obvious implementation is wrong:
+
+- **`credentials: true` echoes the origin.** A browser refuses `Access-Control-Allow-Origin: *` on a credentialed
+  request, so `*` would silently break cookies and `authorization`.
+- **`Vary: Origin` is always written**, including for a rejected origin. Without it a shared cache can serve one
+  origin's response to another.
+- **Headers go on denials too.** A `401` or `403` without them is indistinguishable from a network failure to the
+  browser. They do **not** reach a `404`: the router answers that before the chain runs, so an unknown path carries no
+  CORS header. A browser then reports a network error for a missing route, which is acceptable — but if you need the
+  status visible to script, register an `@OnError` handler and set the headers there.
+- **`Vary` is appended, not replaced.** `Vary` is a list; overwriting it would drop what a compression or proxy layer
+  put there, and a cache keys on the whole list.
+- **`origins: "*"` with `credentials: true` is refused at declaration**, because it means "any site may send cookies"
+  and a browser will not accept `Access-Control-Allow-Origin: *` on a credentialed request anyway.
+
+### Preflight
+
+A preflight is an `OPTIONS` request that no route claims — `OPTIONS /articles` against a `GET /articles` route. The
+router matches methods strictly, so it answers `404` before any interceptor runs, which means a CORS layer in the chain
+alone would never see the preflight and the browser would never send the real request.
+
+`@SecurityConfiguration({cors})` therefore also registers a `CorsPreflightRule` on the router, in the `OPTIONS` bucket:
+
+| Request | Result |
+|---|---|
+| real preflight, allowed origin | `204` with the headers |
+| real preflight, rejected origin | `403` without `access-control-allow-origin` |
+| `OPTIONS` without `Origin` and `Access-Control-Request-Method` | not claimed, the request continues |
+
+The last row matters: a plain `OPTIONS` is **not** a preflight, so an application's own `@OPTIONS` handler still serves
+it.
+
+!!! warning "CORS is not authorization"
+
+    It tells a browser whether to hand a response to script. `curl`, a server-side client and a native app ignore
+    every header above. `@Guard` still decides who gets data.
+
+## CSRF
+
+Cross-site request forgery protection, two independent checks:
+
+```ts
+@SecurityConfiguration({
+  csrf: {
+    cookie: {name: "csrf", sameSite: "lax", secure: true},
+    header: "x-csrf-token",
+    methods: ["POST", "PUT", "PATCH", "DELETE"],
+    checkOrigin: true
+  },
+  guards: guards => guards.anyRequest("identified()")
+})
+```
+
+| Option | Type | Default | Notes |
+|---|---|---|---|
+| `cookie` | `CsrfCookieConfig` | `{name: "csrf", sameSite: "lax", httpOnly: false}` | `httpOnly` **must** stay `false`, the page has to echo the token |
+| `header` | `string` | `x-csrf-token` | where the client puts the token |
+| `methods` | `Array<string>` | `POST, PUT, PATCH, DELETE` | safe methods are never checked |
+| `checkOrigin` | `boolean` | `true` | also verify `Origin`/`Referer` |
+| `allowedOrigins` | `Array<string \| RegExp>` | – | defaults to comparing against the `host` header |
+| `tokenLength` | `number` | `32` | bytes of randomness, hex encoded |
+
+### How it behaves
+
+| Request | Result |
+|---|---|
+| `GET` | issues the cookie when absent, never checked |
+| state-changing, cross-site `Origin` | `403` `Forbidden: cross-origin request from "…"` |
+| state-changing, no `Origin` and no `Referer` | `403` `Forbidden: missing origin` |
+| state-changing, no token header | `403` `Forbidden: missing csrf token` |
+| state-changing, token ≠ cookie | `403` `Forbidden: invalid csrf token` |
+| state-changing, token = cookie | the handler runs |
+
+The token is compared with `timingSafeEqual` after a length check, so a mismatch cannot be found byte by byte.
+
+### Client side
+
+The cookie is readable by script on purpose: that is what a double-submit token needs. Read it and echo it:
+
+```ts
+const token = document.cookie
+  .split("; ")
+  .find(row => row.startsWith("csrf="))
+  ?.split("=")[1];
+
+await fetch("/articles", {
+  method: "POST",
+  headers: {"content-type": "application/json", "x-csrf-token": token ?? ""},
+  body: JSON.stringify({title: "hello"})
+});
+```
+
+!!! warning "What CSRF protection does not do"
+
+    - **`SameSite=Lax` already blocks the classic cross-site form POST** in every current browser. Set it, and this
+      layer is the second line rather than the first.
+    - **A synchronizer token needs server-side session state**, which typeix has no store for. This is a double-submit
+      and origin check, not a session-bound token.
+    - **No CSRF scheme survives same-site XSS** — that is a CSP and output-encoding problem.
+
 ## How it attaches to the application
 
 `pipeServer(server, Application)` takes no configuration. `@SecurityConfiguration` publishes the chain through

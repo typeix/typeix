@@ -7,10 +7,10 @@ import {Inject} from "@typeix/resty";
  */
 export const FRAME_BODY = "@typeix:stomp:frameBody:";
 
-/** Token holding every frame header as a record. */
 /** Token holding the frame itself, for `link.reply()` and `link.receipt()`. */
 export const FRAME = "@typeix:stomp:frame";
 
+/** Token holding every frame header as a record. */
 export const FRAME_HEADERS = "@typeix:stomp:frameHeaders";
 
 /** Token prefix for one frame header. */

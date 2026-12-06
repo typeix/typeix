@@ -68,6 +68,11 @@ export class BrokerRelay implements MessageRouter {
   private counter = 0;
   private ready = false;
 
+  /**
+   * @param client the outbound session, already configured but not yet connected
+   * @param config the same configuration, for `forwardPrefixes`
+   * @param onError reports a broker error or a delivery nobody subscribed to; default is silence
+   */
   constructor(
     private readonly client: StompClient,
     private readonly config: BrokerConfig,

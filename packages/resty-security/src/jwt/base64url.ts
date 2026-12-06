@@ -6,6 +6,7 @@
  */
 
 /**
+ * @since 9.1.0
  * Encode a buffer or string as unpadded base64url
  * @param value
  */
@@ -18,6 +19,7 @@ export function base64urlEncode(value: Buffer | string): string {
 }
 
 /**
+ * @since 9.1.0
  * Decode base64url into a buffer, tolerant of padding and of the standard alphabet
  * @param value
  */
@@ -29,6 +31,7 @@ export function base64urlDecode(value: string): Buffer {
 }
 
 /**
+ * @since 9.1.0
  * Decode base64url into a utf8 string
  * @param value
  */

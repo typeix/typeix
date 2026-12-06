@@ -13,7 +13,9 @@ import {ExpressionNode} from "../expression/parser";
  * route params are not known at rule time.
  */
 export interface RouteMatcher {
+  /** restrict the rule to these methods; omit it to match all of them */
   methods?: Array<string>;
+  /** destination patterns this matcher understands */
   patterns: Array<string>;
 }
 
@@ -26,6 +28,7 @@ export interface RouteMatcher {
  * One entry of the chain: a matcher and the parsed rule that decides it
  */
 export interface RouteRuleConfig {
+  /** the compiled pattern list of this rule */
   matcher: RouteMatcher;
   /** parsed once at declaration time, walked per request */
   expression: ExpressionNode;
@@ -38,6 +41,7 @@ export interface RouteRuleConfig {
  * @param path
  */
 /**
+ * @since 9.1.0
  * Split a route template into a regex source that matches the same paths the router does.
  *
  * `<id>`            -> one segment
@@ -166,6 +170,7 @@ function findPatternEnd(value: string, start: number): number {
 }
 
 /**
+ * @since 9.1.0
  * Does a path and method satisfy a matcher
  * @param matcher
  * @param path
@@ -181,6 +186,7 @@ export function matchesRoute(matcher: RouteMatcher, path: string, method: string
 }
 
 /**
+ * @since 9.1.0
  * Build a matcher from a chain builder call
  * @param patterns
  * @param methods

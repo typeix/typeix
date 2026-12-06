@@ -85,6 +85,9 @@ export class FrameBuffer {
   private readonly maxFrameSize: number;
   private readonly version: StompVersion;
 
+  /**
+   * @param options limits and protocol version
+   */
   constructor(options?: FrameBufferOptions) {
     this.maxFrameSize = options?.maxFrameSize ?? DEFAULT_MAX_FRAME_SIZE;
     this.version = options?.version ?? "1.2";

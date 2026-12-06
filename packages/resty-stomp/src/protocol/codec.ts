@@ -42,6 +42,10 @@ export interface StompFrame {
  * controller.
  */
 export class StompProtocolError extends Error {
+  /**
+   * @param message what was wrong with the frame
+   * @param command the frame command, when it could be read
+   */
   constructor(message: string, readonly command?: string) {
     super(message);
     this.name = "StompProtocolError";
@@ -49,6 +53,7 @@ export class StompProtocolError extends Error {
 }
 
 /**
+ * @since 9.2.0
  * Escape a header name or value, per the STOMP 1.1/1.2 rules.
  *
  * Done character by character: a chained `replace` would turn an escaped backslash into a new
@@ -79,6 +84,7 @@ export function escapeHeader(value: string): string {
 }
 
 /**
+ * @since 9.2.0
  * Reverse of {@link escapeHeader}.
  * @param value escaped header text
  * @throws StompProtocolError on an unknown escape sequence

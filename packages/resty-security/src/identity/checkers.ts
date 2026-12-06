@@ -16,6 +16,11 @@ import {PasswordHasher} from "./password-hasher";
  * hash so the response time does not reveal which account exists.
  */
 export class LoginChecker implements CredentialChecker {
+  /**
+   * @param store where the identity and its password hash are read from
+   * @param hasher used to verify the candidate
+   * @param dummyHash hash run for an unknown name, so timing does not reveal which accounts exist
+   */
   constructor(
     private readonly store: IdentityStore,
     private readonly hasher: PasswordHasher,
@@ -24,10 +29,23 @@ export class LoginChecker implements CredentialChecker {
   ) {
   }
 
+  /**
+   * Whether this checker answers a login credential
+   * @param kind credential kind
+   */
   supports(kind: string): boolean {
     return kind === "login";
   }
 
+  /**
+   * Verify a `name:password` pair
+   *
+   * A malformed pair, an unknown name and a wrong password all answer `null`, so nothing
+   * distinguishes "no such account" from "wrong password" in the response.
+   *
+   * @param value credential value, `name:password`
+   * @returns the identity, or null when the credential is not valid
+   */
   async check(value: string): Promise<Identity | null> {
     const separator = String(value ?? "").indexOf(":");
     if (separator <= 0) {
@@ -65,15 +83,31 @@ export class LoginChecker implements CredentialChecker {
  * or null out", which keeps it dependency free.
  */
 export class TokenChecker implements CredentialChecker {
+  /**
+   * @param verify turns a token into an identity, or answers null to reject it
+   */
   constructor(
     private readonly verify: (token: string) => Promise<Identity | null> | Identity | null
   ) {
   }
 
+  /**
+   * Whether this checker answers a bearer token
+   * @param kind credential kind
+   */
   supports(kind: string): boolean {
     return kind === "token";
   }
 
+  /**
+   * Pass the token to the verifier
+   *
+   * An empty token is rejected without calling the verifier, because an empty string is what a
+   * missing header turns into once it has been split.
+   *
+   * @param value the token
+   * @returns the identity, or null when the verifier rejected it
+   */
   async check(value: string): Promise<Identity | null> {
     if (typeof value !== "string" || value.length === 0) {
       return null;
@@ -99,6 +133,9 @@ export class TokenChecker implements CredentialChecker {
  */
 @Injectable()
 export class DefaultAuthenticator {
+  /**
+   * @param checkers checkers to start with; `add()` appends more
+   */
   constructor(private readonly checkers: Array<CredentialChecker> = []) {
   }
 

@@ -366,6 +366,7 @@ export async function createStompHandler(
   mountUpgrade(httpServer, path, server);
   const mounted = {
     server,
+    /** open connections right now, from the `ws` client set */
     get connections(): number {
       return server.clients.size;
     }

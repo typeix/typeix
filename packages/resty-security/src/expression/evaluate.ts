@@ -2,6 +2,7 @@ import {Identity, grantForRole, holdsGrant} from "../identity/model";
 import {ExpressionNode, Operand} from "./parser";
 
 /**
+ * @since 9.1.0
  * Read a header case insensitively, accepting the `string[]` shape node can produce
  * @param headers
  * @param name
@@ -22,6 +23,7 @@ export function readHeaderValue(headers: any, name: string): any {
 }
 
 /**
+ * @since 9.1.0
  * Read a query value, `URLSearchParams` and a plain record both work
  * @param query
  * @param name
@@ -45,6 +47,7 @@ export function readQueryValue(query: any, name: string): any {
  * Everything a rule can read while being evaluated
  */
 export interface ExpressionScope {
+  /** resolved once per request, the same object the handler sees */
   identity: Identity;
   /** route params, `#id` in a rule */
   params?: Record<string, any>;
@@ -109,6 +112,7 @@ function compare(left: any, right: any, operator: "==" | "!="): boolean {
 }
 
 /**
+ * @since 9.1.0
  * Evaluate a parsed rule against a scope.
  *
  * The AST was built once at declaration time, so this is the only work a request does. Unknown

@@ -1,4 +1,5 @@
 /**
+ * @since 9.1.0
  * Rule expression parser.
  *
  * The grammar is deliberately small and closed, and it is parsed **once**, at declaration time.
@@ -22,6 +23,14 @@
  * ```
  */
 
+/**
+ * @since 9.1.0
+ * @type
+ * @name ExpressionNode
+ *
+ * @description
+ * One parsed rule, as a tree the evaluator walks.
+ */
 export type ExpressionNode =
   | {kind: "and"; left: ExpressionNode; right: ExpressionNode}
   | {kind: "or"; left: ExpressionNode; right: ExpressionNode}
@@ -29,6 +38,17 @@ export type ExpressionNode =
   | {kind: "call"; name: string; args: Array<string>}
   | {kind: "compare"; operator: "==" | "!="; left: Operand; right: Operand};
 
+/**
+ * @since 9.1.0
+ * @type
+ * @name Operand
+ *
+ * @description
+ * A value comparison reads: the left or right side of `==` / `!=`.
+ *
+ * Everything here answers a value at evaluation time; only `param` is restricted to a route rule,
+ * because a method interceptor has no resolved route.
+ */
 export type Operand =
   | {kind: "path"; root: "identity" | "result"; path: string}
   | {kind: "param"; name: string}
@@ -161,12 +181,27 @@ function tokenize(source: string): Array<Token> {
   return tokens;
 }
 
+/**
+ * Recursive descent parser for one rule expression.
+ *
+ * Precedence, lowest first: `or`, `and`, `not`/`!`, comparison. A public entry point is
+ * `parseExpression`; this class is the implementation.
+ */
 class Parser {
   private position = 0;
 
+  /**
+   * @param tokens output of the tokenizer
+   */
   constructor(private readonly tokens: Array<Token>) {
   }
 
+  /**
+   * Parse the whole token list
+   *
+   * @returns the expression tree
+   * @throws Error when a token is left over, which means the expression was incomplete
+   */
   parse(): ExpressionNode {
     const node = this.parseOr();
     if (this.position < this.tokens.length) {
@@ -175,6 +210,9 @@ class Parser {
     return node;
   }
 
+  /**
+   * `a or b or c`, left associative
+   */
   private parseOr(): ExpressionNode {
     let left = this.parseAnd();
     while (this.peekName("or")) {
@@ -184,6 +222,9 @@ class Parser {
     return left;
   }
 
+  /**
+   * `a and b and c`, left associative and binding tighter than `or`
+   */
   private parseAnd(): ExpressionNode {
     let left = this.parseUnary();
     while (this.peekName("and")) {
@@ -193,6 +234,11 @@ class Parser {
     return left;
   }
 
+  /**
+   * `not x` or `!x`
+   *
+   * The symbolic form is accepted because `!` is what people type; both produce the same node.
+   */
   private parseUnary(): ExpressionNode {
     if (this.peekName("not")) {
       this.position++;
@@ -205,6 +251,9 @@ class Parser {
     return this.parsePrimary();
   }
 
+  /**
+   * A parenthesized expression, a function call, or a comparison
+   */
   private parsePrimary(): ExpressionNode {
     const token = this.tokens[this.position];
     if (!token) {
@@ -230,6 +279,14 @@ class Parser {
     return this.parseCompare();
   }
 
+  /**
+   * Finish a call whose name has been consumed
+   *
+   * A boolean function takes optional string arguments; a value function (`header`, `query`) is
+   * routed to the comparison parser instead, because a bare `header('x')` has nothing to answer.
+   *
+   * @param name function name already read
+   */
   private parseCall(name: string): ExpressionNode {
     if (!CALLS.has(name)) {
       throw new Error(
@@ -271,6 +328,9 @@ class Parser {
     return name === "header" ? {kind: "header", name: token.value} : {kind: "query", name: token.value};
   }
 
+  /**
+   * `left == right` or `left != right`, with a value function as the left operand
+   */
   private parseCompare(): ExpressionNode {
     const left = this.parseOperand();
     const token = this.tokens[this.position];
@@ -282,6 +342,10 @@ class Parser {
     return {kind: "compare", operator: token.value, left, right};
   }
 
+  /**
+   * One side of a comparison: a literal, an identity field, a route param, a request field or a
+   * value function
+   */
   private parseOperand(): Operand {
     const token = this.tokens[this.position];
     if (!token) {
@@ -324,21 +388,38 @@ class Parser {
     throw new Error(`unexpected token "${this.describe(token)}" in comparison`);
   }
 
+  /**
+   * Whether the next token is this word, without consuming it
+   * @param value the word
+   */
   private peekName(value: string): boolean {
     const token = this.tokens[this.position];
     return !!token && token.type === "name" && token.value === value;
   }
 
+  /**
+   * Whether the next token is this operator, without consuming it
+   * @param value the operator
+   */
   private peekOp(value: string): boolean {
     const token = this.tokens[this.position];
     return !!token && token.type === "op" && token.value === value;
   }
 
+  /**
+   * Whether the next token is this punctuation, without consuming it
+   * @param value the punctuation
+   */
   private peekPunct(value: string): boolean {
     const token = this.tokens[this.position];
     return !!token && token.type === "punct" && token.value === value;
   }
 
+  /**
+   * Consume this punctuation when it is next
+   * @param value the punctuation
+   * @returns whether it was consumed
+   */
   private consumePunct(value: string): boolean {
     if (this.peekPunct(value)) {
       this.position++;
@@ -347,18 +428,28 @@ class Parser {
     return false;
   }
 
+  /**
+   * Require this punctuation
+   * @param value the punctuation
+   * @throws Error naming what was expected when it is missing
+   */
   private expectPunct(value: string): void {
     if (!this.consumePunct(value)) {
       throw new Error(`expected "${value}"`);
     }
   }
 
+  /**
+   * Render a token for an error message
+   * @param token the token
+   */
   private describe(token: Token): string {
     return token.type === "punct" || token.type === "op" ? token.value : String((token as any).value);
   }
 }
 
 /**
+ * @since 9.1.0
  * Parse a rule expression.
  *
  * Called once per rule at declaration time; the AST it returns is what a request evaluates, so no

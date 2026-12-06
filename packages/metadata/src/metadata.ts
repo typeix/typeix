@@ -405,6 +405,11 @@ export function getMetadataKeysForTarget(target: Function, targetKey?: string | 
 
 /**
  * Get decorator metadata
+ *
+ * An undefined record is dropped: `defineMetadata(key, undefined, target)` is a legal way to say
+ * "nothing here", but a metadata list containing `undefined` makes every consumer that walks it
+ * dereference a missing item - the injector reads `item.metadataKey` and throws.
+ *
  * @param target
  * @param targetKey
  */
@@ -413,7 +418,7 @@ export function getMetadataForTarget(target: Function, targetKey?: string | symb
   if (!isNull(proto) && !isFrameworkPrototype(proto)) {
     keys = mergeKeys(keys, getMetadataKeysForTarget(proto, targetKey));
   }
-  return flatten(keys.map(item => mapKeyToMetadata(item)));
+  return flatten(keys.map(item => mapKeyToMetadata(item))).filter(item => isDefined(item));
 }
 
 /**
@@ -514,7 +519,8 @@ export function getAllMetadataForTarget(target: Function): Array<IMetadata> {
   if (isDefined(cached) && cached.epoch === epoch) {
     return cached.records.slice();
   }
-  const records = flatten(getAllMetadataKeysForTarget(target).map(item => mapKeyToMetadata(item)));
+  const records = flatten(getAllMetadataKeysForTarget(target).map(item => mapKeyToMetadata(item)))
+    .filter(item => isDefined(item));
   allMetadataCache.set(target, {epoch, records});
   return records.slice();
 }

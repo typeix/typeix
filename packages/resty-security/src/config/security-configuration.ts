@@ -1,11 +1,14 @@
 import {createClassDecorator, defineMetadata, getClassMetadata} from "@typeix/metadata";
 import {Module as TypeixModule} from "@typeix/modules";
-import {APPLICATION_INTERCEPTORS, APPLICATION_INTERCEPTOR_FACTORIES} from "@typeix/resty";
-import {IProvider} from "@typeix/di";
+import {APPLICATION_INTERCEPTORS, APPLICATION_INTERCEPTOR_FACTORIES, Router} from "@typeix/resty";
+import {Injector, IProvider} from "@typeix/di";
 import {GuardBuilder, buildGuards} from "../guard/builder";
 import {GuardChain, SecurityOptions} from "../guard/chain";
 import {DefaultAuthenticator} from "../identity/checkers";
 import {Identity} from "../identity/model";
+import {CorsConfig} from "../http/cors";
+import {CsrfConfig} from "../http/csrf";
+import {CorsPreflightRule, answerPreflight} from "../http/preflight";
 
 /**
  * @since 9.1.0
@@ -52,6 +55,15 @@ export interface SecurityConfig {
    * declaration order. Use this option to pick a different order or a token that is not shared.
    */
   providers?: Array<IProvider | Function>;
+  /**
+   * Cross-origin policy, applied to every route including `/docs` and `/graphql`.
+   *
+   * Also answers the preflight: a `CorsPreflightRule` is registered on the router, because an
+   * `OPTIONS` request would otherwise 404 before any interceptor runs.
+   */
+  cors?: CorsConfig;
+  /** CSRF policy; opt in, since a token needs a cookie to live in */
+  csrf?: CsrfConfig;
   /** header carrying the bearer token, defaults to `authorization` */
   tokenHeader?: string;
   /** prefix inside the token header, defaults to `Bearer ` */
@@ -65,12 +77,11 @@ export interface SecurityConfig {
 }
 
 /**
+ * @since 9.1.0
  * Builds the chain once the injector exists, which is what lets the authenticator depend on
  * application services.
  */
 export type SecurityProviderFactory = (injector: any, sharedTokens?: Array<any>) => GuardChain;
-
-const SOURCE = "@typeix:security:authenticatorSource";
 
 function isProviderLike(value: any): value is IProvider {
   return value !== null && typeof value === "object" && typeof value.provide !== "undefined";
@@ -88,11 +99,62 @@ function optionsOf(config: SecurityConfig): Omit<SecurityOptions, "authenticator
     tokenPrefix: config.tokenPrefix,
     challengeMessage: config.challengeMessage,
     denialMessage: config.denialMessage,
+    cors: config.cors,
+    csrf: config.csrf,
     guestFactory: config.guestFactory
   };
 }
 
 /**
+ * Register the preflight rule when a CORS policy is declared.
+ *
+ * The guard chain covers every route but never sees an `OPTIONS` request: the router matches the
+ * method strictly, so a preflight against a `GET` route finds no rule and throws a 404 before any
+ * interceptor runs. The rule goes into the router's `OPTIONS` bucket, which runs before that.
+ *
+ * `@SecurityConfiguration` runs its interceptor factory before `pipeServer` registers controller
+ * routes, so this rule is matched **before** an application's own `@OPTIONS` handler. That is why
+ * the rule claims a request only when it is a real preflight: a plain `OPTIONS` still reaches the
+ * application's handler.
+ *
+ * @param injector module injector, which holds the `Router`
+ * @param cors the policy
+ */
+function registerPreflight(injector: any, cors: CorsConfig | undefined): void {
+  if (cors === undefined) {
+    return;
+  }
+  /**
+   * Probed with `get`, not `has`: `Router` is registered on the shared injector, and `has` only
+   * looks at the current one while `get` walks up to the parent.
+   */
+  const router = resolveRouter(injector);
+  if (router === undefined) {
+    return;
+  }
+  router.addRule(CorsPreflightRule, {
+    /** no route claims an `OPTIONS` path; the rule decides whether it is a preflight */
+    path: "*",
+    method: "OPTIONS",
+    handler: (handlerInjector: any) => answerPreflight(handlerInjector, cors),
+    injector: new Injector()
+  });
+}
+
+/**
+ * The `Router` of this application, when the injector can reach it.
+ * @param injector module injector
+ */
+function resolveRouter(injector: any): Router | undefined {
+  try {
+    return injector.get(Router) as Router;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * @since 9.1.0
  * Build the interceptor instance directly, with an authenticator the caller already owns.
  *
  * The declarative forms - a provider or a factory - need the injector and go through
@@ -275,7 +337,18 @@ export function createSecurityProviders(
   const options = optionsOf(config);
   const source = config.authenticator;
   if (source === undefined) {
-    return new GuardChain({...options});
+    /**
+     * A guest-only configuration still needs an injector when CORS is declared, because the
+     * preflight rule has to be registered on the router at boot. Without CORS the chain is built
+     * eagerly, as before.
+     */
+    if (options.cors === undefined) {
+      return new GuardChain({...options});
+    }
+    return (injector: any): GuardChain => {
+      registerPreflight(injector, options.cors);
+      return new GuardChain({...options});
+    };
   }
   if (isProviderLike(source)) {
     /**
@@ -328,11 +401,13 @@ export function createSecurityProviders(
     if (!injector.has(DefaultAuthenticator) || injector.get(DefaultAuthenticator) !== authenticator) {
       injector.set(DefaultAuthenticator, authenticator);
     }
+    registerPreflight(injector, options.cors);
     return new GuardChain({...options, authenticator});
   };
 }
 
 /**
+ * @since 9.1.0
  * Declare identity and access rules for the application.
  *
  * Applied to the root module next to `@RootModule`. `pipeServer(server, Application)` takes no
@@ -375,11 +450,25 @@ export function SecurityConfiguration(config: SecurityConfig): ClassDecorator {
   if (typeof config?.guards !== "function") {
     throw new Error("@SecurityConfiguration: guards is required");
   }
+  /**
+   * A wildcard plus credentials means "any site may send cookies with its request", which is
+   * almost never intended and cannot be answered literally: a browser refuses
+   * `Access-Control-Allow-Origin: *` on a credentialed request.
+   */
+  if (config.cors?.origins === "*" && config.cors.credentials === true) {
+    throw new Error(
+      "@SecurityConfiguration: cors origins must be an explicit list when credentials is true"
+    );
+  }
   const decorate = createClassDecorator(SecurityConfiguration, config);
   const built = createSecurityProviders(config);
   return (target: Function): void => {
     decorate(target);
-    defineMetadata(SOURCE, config.authenticator, target);
+    /**
+     * No separate metadata write for the authenticator: `decorate` already stores the whole config,
+     * and writing an optional value directly produced an `undefined` record for a guest-only
+     * configuration, which broke metadata discovery for the class.
+     */
     const sharedTokens = rewriteSharedProviders(target);
     if (typeof built === "function") {
       /**

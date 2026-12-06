@@ -46,5 +46,10 @@ export interface CredentialChecker {
  * Resolves a credential into an identity using the registered checkers
  */
 export interface Authenticator {
+  /**
+   * Resolve a credential, consulting each checker that supports its kind in order
+   * @param credential kind and the raw value from the request
+   * @returns the first identity a checker produced, or null
+   */
   authenticate(credential: {kind: string; value: string}): Promise<Identity | null>;
 }

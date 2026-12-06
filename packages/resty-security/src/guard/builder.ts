@@ -15,9 +15,13 @@ import {matchesRoute, RouteMatcher, RouteRuleConfig, routeMatcher} from "./match
  * `query` are all available to a rule.
  */
 export interface GuardRequest {
+  /** request pathname, never including the query string */
   path: string;
+  /** http method, upper case */
   method: string;
+  /** route parameters captured by the router */
   params?: Record<string, any>;
+  /** request headers, matched case insensitively */
   headers?: Record<string, any>;
   /** `URLSearchParams` from the request url, or a plain record */
   query?: any;
@@ -130,6 +134,7 @@ export class GuardBuilder {
 }
 
 /**
+ * @since 9.1.0
  * Convenience factory
  * @param configure
  */

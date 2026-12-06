@@ -13,7 +13,9 @@ import {IStompControllerOptions} from "./decorators/stomp";
  * the websocket packages scan for their own controller decorator.
  */
 export interface IModuleMetadata extends AIModuleMetadata {
+  /** controllers declared by the module, scanned for `@StompController` */
   controllers?: Array<Function | IProvider>;
+  /** module level path prefix, read for completeness */
   path?: string;
 }
 
@@ -26,7 +28,9 @@ export interface IModuleMetadata extends AIModuleMetadata {
  * A provider together with the metadata that was declared on it.
  */
 export interface StompProvider<P, M> {
+  /** the provider itself */
   provider: P;
+  /** metadata declared on it */
   metadata: M;
 }
 
@@ -42,8 +46,11 @@ export interface StompProvider<P, M> {
  * two handlers claiming the same destination would otherwise be decided by metadata order.
  */
 export interface StompDefinition {
+  /** the module that declared the controller */
   module?: StompProvider<IProvider, IModuleMetadata>;
+  /** the controller and its `@StompController` options */
   controller: StompProvider<IProvider, IStompControllerOptions>;
+  /** every metadata record of the class, used to resolve handler parameters */
   allControllerMetadata: Array<IMetadata>;
   /** `@Destination` handlers, with their compiled destination */
   destinations: Array<IMetadata>;

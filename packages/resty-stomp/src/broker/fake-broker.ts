@@ -5,6 +5,7 @@ import {WebSocketServer} from "ws";
 import {FrameBuffer, StompFrame, parseFrame, writeFrame} from "../protocol";
 
 /**
+ * @since 9.2.0
  * A deliberately small STOMP broker, enough to test the relay without Docker.
  *
  * It answers `CONNECT`, records subscriptions, delivers a `SEND` to every subscription whose
@@ -24,6 +25,9 @@ export class FakeBroker {
 
   private wsServer?: WebSocketServer;
 
+  /**
+   * @param options `refuseConnect` answers `ERROR` to `CONNECT`, `transport` picks TCP or WebSocket
+   */
   constructor(private readonly options: {refuseConnect?: boolean; transport?: "net" | "ws"} = {}) {
     /** `ws` needs an http server for the upgrade, plain STOMP is happy with tcp */
     this.server = this.options.transport === "ws" ?
@@ -116,6 +120,10 @@ export class FakeBroker {
     }
   }
 
+  /**
+   * Attach the frame reader to one accepted connection
+   * @param socket the connection
+   */
   private onConnection(socket: Socket): void {
     this.sockets.add(socket);
     const buffer = new FrameBuffer();
@@ -130,6 +138,11 @@ export class FakeBroker {
     socket.on("error", () => this.forget(socket));
   }
 
+  /**
+   * Answer one client frame
+   * @param socket connection it arrived on
+   * @param frame the frame
+   */
   private onFrame(socket: Socket, frame: StompFrame): void {
     this.received.push(frame);
     switch (frame.command) {
@@ -205,6 +218,11 @@ export class FakeBroker {
     socket.send(wire);
   }
 
+  /**
+   * Answer a `receipt` when the frame carried one
+   * @param socket connection to answer on
+   * @param frame the frame that may have asked
+   */
   private receiptIfAsked(socket: Socket, frame: StompFrame): void {
     const receipt = frame.headers.receipt;
     if (receipt === undefined) {

@@ -12,7 +12,19 @@ import {randomBytes, scrypt, timingSafeEqual} from "node:crypto";
  * adding a dependency to this package.
  */
 export interface PasswordHasher {
+  /**
+   * Derive a storable hash from a password
+   * @param password the password as the user typed it
+   * @returns the encoded hash, parameters included so it can be verified later
+   */
   hash(password: string): Promise<string>;
+
+  /**
+   * Check a password against a stored hash
+   * @param password the candidate
+   * @param stored the value `hash()` produced
+   * @returns whether they match
+   */
   verify(password: string, stored: string): Promise<boolean>;
 }
 
@@ -75,6 +87,10 @@ function derive(password: string, salt: Buffer, options: Required<ScryptOptions>
 export class ScryptPasswordHasher implements PasswordHasher {
   private readonly options: Required<ScryptOptions>;
 
+  /**
+   * @param options scrypt parameters; omitted ones fall back to the defaults documented on
+   * `ScryptOptions`, and an invalid `cost` throws here rather than at the first hash
+   */
   constructor(options: ScryptOptions = {}) {
     this.options = {...DEFAULTS, ...options};
     /**
@@ -87,6 +103,15 @@ export class ScryptPasswordHasher implements PasswordHasher {
     }
   }
 
+  /**
+   * Derive a hash with a fresh random salt
+   *
+   * The parameters travel inside the result, so raising `cost` later does not invalidate existing
+   * hashes: verification reads them from the stored value rather than from this instance.
+   *
+   * @param password the password
+   * @returns `scrypt$cost$blockSize$parallelisation$salt$key`
+   */
   async hash(password: string): Promise<string> {
     const salt = randomBytes(this.options.saltLength);
     const key = await derive(password, salt, this.options, this.options.keyLength);
@@ -100,6 +125,16 @@ export class ScryptPasswordHasher implements PasswordHasher {
     ].join("$");
   }
 
+  /**
+   * Check a password against a stored hash
+   *
+   * A malformed or foreign hash answers `false` rather than throwing, so a corrupted row rejects
+   * the login instead of failing the request.
+   *
+   * @param password the candidate
+   * @param stored the value `hash()` produced
+   * @returns whether they match
+   */
   async verify(password: string, stored: string): Promise<boolean> {
     const parts = String(stored ?? "").split("$");
     if (parts.length !== 6 || parts[0] !== "scrypt") {

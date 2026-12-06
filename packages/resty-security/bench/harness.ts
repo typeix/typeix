@@ -1,4 +1,5 @@
 /**
+ * @since 9.1.0
  * Small benchmark harness.
  *
  * No dependency, no timer noise: every case is warmed up first, then measured over several
@@ -14,7 +15,10 @@ export interface BenchResult {
   fastest: number;
   /** microseconds per operation, slowest sample */
   slowest: number;
-  /** median operations per second */
+  /**
+   * @since 9.1.0
+   * median operations per second
+   */
   opsPerSecond: number;
   samples: number;
 }
@@ -42,6 +46,7 @@ function median(values: Array<number>): number {
 }
 
 /**
+ * @since 9.1.0
  * Run a benchmark case
  * @param name
  * @param fn
@@ -132,6 +137,7 @@ function padLeft(value: string, width: number): string {
 }
 
 /**
+ * @since 9.1.0
  * Print results as a table
  * @param results
  */
@@ -152,6 +158,7 @@ export function report(results: Array<BenchResult>): void {
 }
 
 /**
+ * @since 9.1.0
  * Print a section header
  * @param title
  */
@@ -160,6 +167,7 @@ export function section(title: string): void {
 }
 
 /**
+ * @since 9.1.0
  * Compare two results, printing the ratio
  * @param baseline
  * @param candidate
@@ -175,6 +183,7 @@ export function compare(baseline: BenchResult, candidate: BenchResult): void {
 }
 
 /**
+ * @since 9.1.0
  * Assert a result stays inside a budget, so a benchmark can also act as a regression guard
  * @param result
  * @param budgetMicroseconds

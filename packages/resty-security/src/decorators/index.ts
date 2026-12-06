@@ -19,6 +19,7 @@ export {IDENTITY};
 export interface RuleConfig {
   /** parsed once at decoration time, evaluated per call */
   expression: ExpressionNode;
+  /** true for `@GuardResult`, which runs the rule on the handler's return value */
   isResult?: boolean;
   /** original source, kept for diagnostics */
   source: string;
@@ -37,6 +38,16 @@ export interface RuleConfig {
  * controller or of a graphql resolver, and the injector constructs this class.
  */
 export class GuardMethodInterceptor implements Interceptor {
+  /**
+   * Evaluate the rule, then call the handler
+   *
+   * `@GuardResult` runs the handler first, because the rule reads its return value; `@Guard` runs
+   * the rule first, so a forbidden call never executes. A denial throws `RouterError(403)`, which
+   * `GuardChain` translates into a status.
+   *
+   * @param method the intercepted method, with `decoratorArgs` carrying the parsed rule
+   * @returns the handler result, unchanged when the rule holds
+   */
   async invoke(method: Method): Promise<any> {
     const config = (method.decoratorArgs ?? {}) as RuleConfig;
     if (config.expression === undefined) {
@@ -156,6 +167,7 @@ function assertNoRouteParams(node: ExpressionNode, decorator: string): void {
 }
 
 /**
+ * @since 9.1.0
  * Require a rule to hold before a handler runs.
  *
  * The expression is parsed here, at class definition time, so a typo fails at boot and a request
@@ -183,6 +195,7 @@ export function Guard(expression: string): MethodDecorator {
 }
 
 /**
+ * @since 9.1.0
  * Require a rule to hold after the handler produced a result, e.g.
  * `"result.owner == identity.name"`.
  *
@@ -204,6 +217,7 @@ export function GuardResult(expression: string): MethodDecorator {
 }
 
 /**
+ * @since 9.1.0
  * Allow the handler without an identity
  * @decorator
  * @function
@@ -216,6 +230,7 @@ export function Open(): MethodDecorator {
 }
 
 /**
+ * @since 9.1.0
  * Inject the identity of the current request into a handler parameter.
  *
  * Parameter only, on purpose: the identity is resolved by the guard chain, which runs *after* the
@@ -248,6 +263,7 @@ function ruleOf(
 }
 
 /**
+ * @since 9.1.0
  * Read the guard rule of a method from class metadata
  * @param allMetadata
  * @param propertyKey
@@ -257,6 +273,7 @@ export function readGuardRule(allMetadata: Array<IMetadata>, propertyKey: string
 }
 
 /**
+ * @since 9.1.0
  * Read the result guard rule of a method
  * @param allMetadata
  * @param propertyKey

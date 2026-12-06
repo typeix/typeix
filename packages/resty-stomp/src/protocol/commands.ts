@@ -14,6 +14,7 @@
 export type StompVersion = "1.0" | "1.1" | "1.2";
 
 /**
+ * @since 9.2.0
  * Commands a client may send.
  */
 export type StompClientCommand =
@@ -30,12 +31,20 @@ export type StompClientCommand =
   | "DISCONNECT";
 
 /**
+ * @since 9.2.0
  * Commands the server may send.
  */
 export type StompServerCommand = "CONNECTED" | "MESSAGE" | "RECEIPT" | "ERROR";
 
+/**
+ * @since 9.2.0
+ * Any command, in either direction.
+ */
 export type StompCommand = StompClientCommand | StompServerCommand;
 
+/**
+ * Every command a client may send, used by the codec to reject a frame before parsing its headers.
+ */
 export const CLIENT_COMMANDS: ReadonlySet<string> = new Set<StompClientCommand>([
   "CONNECT",
   "STOMP",
@@ -50,6 +59,9 @@ export const CLIENT_COMMANDS: ReadonlySet<string> = new Set<StompClientCommand>(
   "DISCONNECT"
 ]);
 
+/**
+ * Every command this package may send.
+ */
 export const SERVER_COMMANDS: ReadonlySet<string> = new Set<StompServerCommand>([
   "CONNECTED",
   "MESSAGE",

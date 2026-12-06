@@ -74,6 +74,7 @@ export const GUEST_IDENTITY: Identity = Object.freeze({
 });
 
 /**
+ * @since 9.1.0
  * Build a guest identity, optionally carrying attributes resolved from the request
  * @param attributes
  */
@@ -82,6 +83,7 @@ export function guestIdentity(attributes?: Record<string, any>): Identity {
 }
 
 /**
+ * @since 9.1.0
  * Build an identity from a partial description
  * @param identity
  */
@@ -97,6 +99,7 @@ export function identityOf(identity: Partial<Identity> & {name: string}): Identi
 }
 
 /**
+ * @since 9.1.0
  * Is the identity still valid at a point in time
  * @param identity
  * @param now
@@ -112,6 +115,7 @@ export function isIdentityValid(identity: Identity, now: number = Date.now()): b
 }
 
 /**
+ * @since 9.1.0
  * Convert a role name into the grant it is stored as
  * @param role
  * @param rolePrefix
@@ -121,6 +125,7 @@ export function grantForRole(role: string, rolePrefix = "ROLE_"): string {
 }
 
 /**
+ * @since 9.1.0
  * Does the identity hold a grant
  * @param identity
  * @param grant

@@ -4,6 +4,19 @@ import {IDENTITY, IDENTITY_CONTEXT, IdentityContext} from "../identity/context";
 import {Identity, guestIdentity} from "../identity/model";
 import {DefaultAuthenticator} from "../identity/checkers";
 import {GuardBuilder} from "../guard/builder";
+import {parseCookies} from "../http/cookies";
+import {CorsConfig, corsHeaders} from "../http/cors";
+import {appendVary} from "../http/headers";
+import {CsrfConfig, DEFAULT_CSRF_METHODS, csrfCookieHeader, csrfTokenOf, verifyCsrf} from "../http/csrf";
+
+/**
+ * The request and response types `getRequest` / `getResponse` return.
+ *
+ * They are declared in resty's `interfaces.ts`, which the package does not re-export, so they are
+ * derived here instead of adding an export just for a type annotation.
+ */
+type RestyRequest = ReturnType<typeof getRequest>;
+type RestyResponse = ReturnType<typeof getResponse>;
 
 /**
  * @since 9.1.0
@@ -14,7 +27,9 @@ import {GuardBuilder} from "../guard/builder";
  * Everything the interceptor needs, resolved once at boot
  */
 export interface SecurityOptions {
+  /** the parsed rule list, first match wins */
   guards: GuardBuilder;
+  /** credential source; omit it and every caller is a guest */
   authenticator?: DefaultAuthenticator;
   /** header carrying the bearer token, defaults to `authorization` */
   tokenHeader?: string;
@@ -28,6 +43,21 @@ export interface SecurityOptions {
   denialMessage?: string;
   /** build the guest identity, e.g. to attach attributes for open routes */
   guestFactory?: (request: any) => Identity;
+  /**
+   * Cross-origin policy.
+   *
+   * Omit it and no CORS header is written. Headers are applied before the rule decision, so a
+   * `401` or a `403` carries them too — otherwise a browser sees a network error instead of the
+   * status and the client cannot tell "denied" from "unreachable".
+   */
+  cors?: CorsConfig;
+  /**
+   * CSRF policy.
+   *
+   * Omit it and nothing is checked. A token cookie is issued on a safe method and verified on a
+   * state-changing one; see `verifyCsrf` for the two checks it performs.
+   */
+  csrf?: CsrfConfig;
 }
 
 function readHeader(headers: any, name: string): string | undefined {
@@ -100,12 +130,28 @@ function parseBearer(value: string, prefix: string): {kind: string; value: strin
  * an `@OnError` handler that lookup throws a 404 of its own and overwrites the status.
  */
 export class GuardChain implements RequestInterceptor {
+  /**
+   * @param options the rules, credential source and response messages, resolved once at boot
+   */
   constructor(private readonly options: SecurityOptions) {
   }
 
+  /**
+   * Handle one request: cross-origin and forgery checks, resolve the identity, apply the rule list
+   *
+   * Order matters. CORS goes first so later denials still carry readable headers; CSRF is checked
+   * before the identity is resolved, because a forged request should not be authenticated at all.
+   *
+   * @param method the intercepted request
+   * @returns the handler result, or a `{message, statusCode}` body when the request is refused
+   */
   async invoke(method: InterceptedRequest): Promise<any> {
     const request = getRequest(method.injector);
     const response = getResponse(method.injector);
+    const rejected = this.applyCorsAndCsrf(request, response);
+    if (rejected !== undefined) {
+      return rejected;
+    }
     const context = method.injector.has(IDENTITY_CONTEXT) ?
       method.injector.get(IDENTITY_CONTEXT) as IdentityContext :
       this.attachContext(method.injector);
@@ -169,6 +215,79 @@ export class GuardChain implements RequestInterceptor {
     const context = new IdentityContext();
     injector.set(IDENTITY_CONTEXT, context);
     return context;
+  }
+
+  /**
+   * Apply the cross-origin and forgery policies.
+   *
+   * CORS first, so every later response — including a `401`, a `403` or a CSRF denial — carries the
+   * headers a browser needs to read it. Writing them only on success would turn every denial into an
+   * opaque network error for the client.
+   *
+   * @param request the request
+   * @param response the response
+   * @returns a denial body when CSRF refuses the request, otherwise undefined
+   * @private
+   */
+  private applyCorsAndCsrf(
+    request: RestyRequest,
+    response: RestyResponse
+  ): {message: string; statusCode: number} | undefined {
+    if (this.options.cors !== undefined) {
+      const headers = corsHeaders(
+        this.options.cors,
+        readHeader(request.headers, "origin"),
+        request.method as string,
+        request.headers
+      );
+      if (headers !== null) {
+        for (const [name, value] of Object.entries(headers)) {
+          /**
+           * `Vary` is a list, not a value: overwriting it would drop whatever a compression or
+           * proxy layer put there, and a cache keys on the whole list.
+           */
+          if (name.toLowerCase() === "vary") {
+            appendVary(response, value);
+            continue;
+          }
+          response.setHeader(name, value);
+        }
+      }
+    }
+    return this.options.csrf === undefined ? undefined : this.checkCsrf(request, response);
+  }
+
+  /**
+   * Issue the token on a safe method, verify it on a state-changing one.
+   *
+   * The cookie is written even when the response is later denied, which is harmless: the token is
+   * only usable together with the cookie, and a client that cannot read the response cannot use it
+   * either.
+   *
+   * @param request the request
+   * @param response the response
+   * @returns the denial body, or undefined when the request may continue
+   * @private
+   */
+  private checkCsrf(request: RestyRequest, response: RestyResponse): {message: string; statusCode: number} | undefined {
+    const csrf = this.options.csrf as CsrfConfig;
+    const cookies = parseCookies(readHeader(request.headers, "cookie"));
+    const protectedMethods = csrf.methods ?? DEFAULT_CSRF_METHODS;
+    /* istanbul ignore next: node always sets `method`; the fallback keeps a hand-built request safe */
+    if (!protectedMethods.includes((request.method ?? "GET").toUpperCase())) {
+      const {token, issued} = csrfTokenOf(csrf, cookies);
+      if (issued) {
+        response.setHeader("set-cookie", csrfCookieHeader(csrf, token));
+      }
+      return undefined;
+    }
+    const verdict = verifyCsrf(csrf, {headers: request.headers, method: request.method}, cookies);
+    if (verdict.ok) {
+      return undefined;
+    }
+    const status = 403;
+    response.statusCode = status;
+    return {message: `Forbidden: ${verdict.reason}`, statusCode: status};
   }
 
   /**

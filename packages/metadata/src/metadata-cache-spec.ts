@@ -6,6 +6,7 @@ import {
   defineMetadata,
   deleteMetadata,
   getAllMetadataForTarget,
+  getMetadataForTarget,
   getMetadataVersion,
   hasMetadata
 } from "./metadata";
@@ -206,5 +207,55 @@ describe("metadata cache", () => {
     const records = getAllMetadataForTarget(ChildProbe);
     expect(records[0].propertyKey).toBe("constructor");
     expect(hasMetadata("@typeix:test:never", ChildProbe)).toBe(false);
+  });
+});
+
+describe("undefined metadata records", () => {
+
+  it("should not put an undefined record into the list", () => {
+    /**
+     * `defineMetadata(key, undefined, target)` is how a decorator says "nothing here". Returning an
+     * `undefined` entry makes every consumer dereference a missing item - the injector reads
+     * `item.metadataKey` and throws - so it is filtered out.
+     */
+    class Target {
+    }
+    defineMetadata("@typeix:probe:optional", undefined, Target);
+    const records: Array<any> = getAllMetadataForTarget(Target);
+    expect(records.every(item => item !== undefined)).toBe(true);
+    expect(records).toHaveLength(0);
+  });
+
+  it("should keep a real record next to an undefined one", () => {
+    /**
+     * A raw key with an `undefined` value is the shape that broke boot: plain keys are returned
+     * as-is rather than wrapped, so the list contained a bare `undefined`. A decorator record on the
+     * same class has to stay discoverable.
+     */
+    @Model()
+    class Target {
+    }
+    defineMetadata("@typeix:probe:optional", undefined, Target);
+    const records: Array<any> = getAllMetadataForTarget(Target);
+    expect(records.every(item => item !== undefined)).toBe(true);
+    expect(records.map(item => item.decorator)).toEqual([Model]);
+  });
+
+  it("should filter the per target lookup the same way", () => {
+    class Target {
+    }
+    defineMetadata("@typeix:probe:optional", undefined, Target);
+    expect(getMetadataForTarget(Target).every(item => item !== undefined)).toBe(true);
+  });
+
+  it("should still resolve a decorated class after an undefined entry", () => {
+    /** the injector walks this list, so an undefined entry broke boot entirely */
+    @Model()
+    class Decorated {
+    }
+    defineMetadata("@typeix:probe:optional", undefined, Decorated);
+    const records: Array<any> = getAllMetadataForTarget(Decorated);
+    expect(records.every(item => item !== undefined)).toBe(true);
+    expect(records.some(item => item.decorator === Model)).toBe(true);
   });
 });

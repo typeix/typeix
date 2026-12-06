@@ -105,6 +105,9 @@ export class StompLink {
   private counter = 0;
   private closed = false;
 
+  /**
+   * @param options connection id, version, writer and the router used by `send` and `reply`
+   */
   constructor(options: LinkOptions) {
     this.id = options.id;
     this.version = options.version;

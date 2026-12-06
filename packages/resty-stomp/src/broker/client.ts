@@ -26,13 +26,16 @@ export interface BrokerEndpoint {
   transport: "net" | "ws";
   /** TLS on top of the transport */
   secure: boolean;
+  /** host name or address */
   host: string;
+  /** port the broker listens on */
   port: number;
   /** path, for a WebSocket endpoint */
   path: string;
 }
 
 /**
+ * @since 9.2.0
  * Turn a broker url into something connectable.
  *
  * `stomp://host:61613` and `stomps://host:61613` are STOMP over TCP, with and without TLS.
@@ -88,6 +91,10 @@ export class StompClient {
   private readonly config: BrokerConfig;
   private readonly endpoint: BrokerEndpoint;
 
+  /**
+   * @param config broker endpoint and session options
+   * @throws StompProtocolError when the url is not one this package can speak
+   */
   constructor(config: BrokerConfig) {
     this.config = config;
     this.endpoint = parseBrokerUrl(config.url);
