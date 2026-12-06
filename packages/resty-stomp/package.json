@@ -1,6 +1,6 @@
 {
   "name": "@typeix/resty-stomp",
-  "version": "9.3.0",
+  "version": "9.3.1",
   "description": "typeix STOMP 1.2 support for resty framework",
   "main": "dist/index.js",
   "scripts": {
@@ -35,8 +35,8 @@
     "node": "^26.0.0"
   },
   "dependencies": {
-    "@typeix/modules": "^9.3.0",
-    "@typeix/resty": "^9.3.0",
+    "@typeix/modules": "^9.3.1",
+    "@typeix/resty": "^9.3.1",
     "ws": "^8.23.1"
   },
   "devDependencies": {
