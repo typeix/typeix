@@ -1,6 +1,6 @@
 {
   "name": "@typeix/resty-kafka",
-  "version": "9.5.0",
+  "version": "9.5.1",
   "description": "typeix Kafka support for resty framework",
   "main": "dist/index.js",
   "scripts": {
@@ -35,12 +35,12 @@
     "node": "^26.0.0"
   },
   "dependencies": {
-    "@typeix/di": "^9.5.0",
-    "@typeix/metadata": "^9.5.0",
-    "@typeix/modules": "^9.5.0",
-    "@typeix/resty": "^9.5.0",
-    "@typeix/resty-security": "^9.5.0",
-    "@typeix/utils": "^9.5.0",
+    "@typeix/di": "^9.5.1",
+    "@typeix/metadata": "^9.5.1",
+    "@typeix/modules": "^9.5.1",
+    "@typeix/resty": "^9.5.1",
+    "@typeix/resty-security": "^9.5.1",
+    "@typeix/utils": "^9.5.1",
     "kafkajs": "^2.2.4"
   }
 }
