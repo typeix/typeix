@@ -129,6 +129,10 @@ create(@Body() user: CreateUserDto): UserDto {
 
 `@ApiBody` still wins when present, so an existing annotation is unaffected.
 
+The same rule covers every body verb — `POST`, `PUT`, `PATCH` and `DELETE`, declared or inferred. A `@Body()` on a
+`GET`/`HEAD` is not documented, because OpenAPI has no request body there, and the generator reports why instead of
+emitting a document a validator rejects.
+
 A `CreateUserDto` describes itself through `@ApiProperty`, exactly like a response model — a class with
 no decorated property cannot be reflected at runtime, and the generator reports
 `<Controller>.<method>: @Body() type X produced no schema` instead of emitting an empty object.

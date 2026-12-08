@@ -270,9 +270,12 @@ export class FakeServerApi {
    * @name FakeServerApi#DELETE
    * @description
    * Fire DELETE Method
+   *
+   * `data` is optional because a payload on DELETE is legal but unusual: it has no defined
+   * semantics, and a proxy is allowed to strip it. `@Body()` honours it when it arrives.
    */
-  DELETE(url: string, headers?: Object): Promise<FakeServerResponse> {
-    return this.request("DELETE", url, headers);
+  DELETE(url: string, headers?: Object, data?: string | Buffer): Promise<FakeServerResponse> {
+    return this.request("DELETE", url, headers, data);
   }
 
   /**

@@ -1,6 +1,6 @@
 import {RootModule} from "../decorators/module";
 import {Controller} from "../decorators/controller";
-import {GET, POST, PUT} from "../decorators/rest";
+import {DELETE, GET, PATCH, POST, PUT} from "../decorators/rest";
 import {PathParam} from "../decorators/path-param";
 import {Body} from "../decorators/body-param";
 import {addRequestInterceptor, BodyAsBufferInterceptor} from "../interceptors/request";
@@ -153,6 +153,29 @@ class BodyController {
   }
 }
 
+@Controller({path: "/verbs"})
+class VerbController {
+  @POST("/post")
+  async post(@Body() item: OrderDto): Promise<any> {
+    return {verb: "POST", currency: item.currency, total: item.total};
+  }
+
+  @PUT("/put")
+  async put(@Body() item: OrderDto): Promise<any> {
+    return {verb: "PUT", currency: item.currency, total: item.total};
+  }
+
+  @PATCH("/patch")
+  async patch(@Body() item: OrderDto): Promise<any> {
+    return {verb: "PATCH", currency: item.currency, total: item.total};
+  }
+
+  @DELETE("/delete")
+  async remove(@Body() item: OrderDto): Promise<any> {
+    return {verb: "DELETE", currency: item.currency, total: item.total};
+  }
+}
+
 @Controller({path: "/legacy"})
 class LegacyController {
   @POST("/buffer")
@@ -164,7 +187,7 @@ class LegacyController {
 
 @RootModule({
   shared_providers: [Pricing],
-  controllers: [BodyController, LegacyController]
+  controllers: [BodyController, VerbController, LegacyController]
 })
 class BodyModule {
 }
@@ -333,6 +356,38 @@ describe("@Body()", () => {
     const response = await app.POST("/body/legacy", JSON_HEADERS, json({id: "z"}));
     expect(response.getStatusCode()).toBe(200);
     expect(JSON.parse(response.getBody().toString())).toEqual({legacy: {id: "z"}});
+  });
+});
+
+describe("@Body() per http method", () => {
+
+  let app: FakeServerApi;
+
+  beforeAll(async () => {
+    app = await fakeHttpServer(BodyModule);
+  });
+
+  /** every verb that may carry a body; the decorator itself is verb agnostic */
+  const cases: Array<[string, (path: string, headers: Object, data: Buffer) => Promise<any>]> = [
+    ["POST", (path, headers, data) => app.POST(path, headers, data)],
+    ["PUT", (path, headers, data) => app.PUT(path, headers, data)],
+    ["PATCH", (path, headers, data) => app.PATCH(path, headers, data)],
+    ["DELETE", (path, headers, data) => app.DELETE(path, headers, data)]
+  ];
+
+  for (const [verb, send] of cases) {
+    it(`should decode the body of a ${verb}`, async () => {
+      const response = await send(`/verbs/${verb.toLowerCase()}`, JSON_HEADERS, json({id: "a", total: 4}));
+      expect(response.getStatusCode()).toBe(200);
+      expect(JSON.parse(response.getBody().toString())).toEqual({verb, currency: "EUR", total: 4});
+    });
+  }
+
+  it("should answer 400 for a malformed DELETE payload", async () => {
+    /** a status, not a 404: the same rejection path whatever the verb */
+    const response = await app.DELETE("/verbs/delete", JSON_HEADERS, Buffer.from("{oops"));
+    expect(response.getStatusCode()).toBe(400);
+    expect(JSON.parse(response.getBody().toString()).message).toContain("payload is not valid JSON");
   });
 });
 

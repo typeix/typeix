@@ -107,7 +107,15 @@ const IGNORED_PARAM_TYPE_NAMES = new Set([
   "Date"
 ]);
 
-const BODY_METHODS = ["post", "put", "patch"];
+/**
+ * Verbs that may carry a request body.
+ *
+ * A `DELETE` payload has no defined semantics and a proxy may strip it, but it is not forbidden and
+ * resty delivers it to `@Body()`, so the document must not pretend otherwise. `GET`, `HEAD`,
+ * `OPTIONS`, `TRACE` and `CONNECT` are deliberately absent: a body there is meaningless, and OpenAPI
+ * tooling disables the field.
+ */
+const BODY_METHODS = ["post", "put", "patch", "delete"];
 
 const DEFAULT_DESCRIPTIONS: Record<string, string> = {
   "200": "OK",
@@ -411,6 +419,20 @@ function buildRequestBody(
   }
   const declared = declaredBodyOf(definition);
   if (declared !== undefined) {
+    const httpMethod = (definition.method.decorator?.name ?? "").toLowerCase();
+    if (BODY_METHODS.indexOf(httpMethod) === -1) {
+      /**
+       * `@Body()` on a GET/HEAD/OPTIONS reads the stream at runtime — the decorator is verb
+       * agnostic — but OpenAPI has no request body for those verbs and tooling ignores the field.
+       * Reporting it is better than emitting a document a validator rejects without a reason.
+       */
+      context.diagnostics.warn(
+        "body",
+        `${controllerName}.${methodKey}: @Body() on a ${httpMethod.toUpperCase()} route is not documented, ` +
+        `use ${BODY_METHODS.map(item => item.toUpperCase()).join(", ")} for a request body`
+      );
+      return undefined;
+    }
     const schema = declaredBodySchema(declared, definition, context);
     if (!hasContent(schema)) {
       return undefined;

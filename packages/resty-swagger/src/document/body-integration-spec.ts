@@ -1,4 +1,4 @@
-import {Body, Controller, POST, RootModule, fakeHttpServer, FakeServerApi} from "@typeix/resty";
+import {Body, Controller, DELETE, PATCH, POST, PUT, RootModule, fakeHttpServer, FakeServerApi} from "@typeix/resty";
 import {Injectable} from "@typeix/di";
 import {ApiProperty} from "../decorators";
 import {SwaggerModule} from "../swagger-module";
@@ -22,6 +22,21 @@ class CreateOrderDto {
 class OrdersController {
   @POST()
   create(@Body() order: CreateOrderDto): CreateOrderDto {
+    return order;
+  }
+
+  @PUT("/<id>")
+  replace(@Body() order: CreateOrderDto): CreateOrderDto {
+    return order;
+  }
+
+  @PATCH("/<id>")
+  amend(@Body() order: CreateOrderDto): CreateOrderDto {
+    return order;
+  }
+
+  @DELETE("/<id>")
+  remove(@Body() order: CreateOrderDto): CreateOrderDto {
     return order;
   }
 }
@@ -64,11 +79,29 @@ describe("served document with @Body()", () => {
     });
   });
 
+  it("should serve a request body for every body verb", () => {
+    const ref = {$ref: "#/components/schemas/CreateOrderDto"};
+    for (const method of ["put", "patch", "delete"]) {
+      expect(served.paths["/orders/{id}"][method].requestBody).toEqual({
+        required: true,
+        content: {["application/json"]: {schema: ref}}
+      });
+    }
+  });
+
   it("should keep the route callable with the documented shape", async () => {
     /** the document promises a JSON object; the handler must accept exactly that */
     const response = await app.POST("/orders", {"content-type": "application/json"},
       Buffer.from(JSON.stringify({id: "o-2", total: 5})));
     expect(response.getStatusCode()).toBe(200);
     expect(JSON.parse(response.getBody().toString())).toEqual({id: "o-2", total: 5});
+  });
+
+  it("should accept a DELETE payload, documented and delivered", async () => {
+    /** what the document promises for DELETE is what the handler receives */
+    const response = await app.DELETE("/orders/o-3", {"content-type": "application/json"},
+      Buffer.from(JSON.stringify({id: "o-3", total: 1})));
+    expect(response.getStatusCode()).toBe(200);
+    expect(JSON.parse(response.getBody().toString())).toEqual({id: "o-3", total: 1});
   });
 });

@@ -1,15 +1,16 @@
 import {
+  Body,
   Controller,
   DELETE,
   GET,
+  PATCH,
   Inject,
   Module,
   OnError,
   PathParam,
   POST,
   PUT,
-  RootModule,
-  Body
+  RootModule
 } from "@typeix/resty";
 import {
   ApiBearerAuth,
@@ -122,6 +123,31 @@ class UsersController {
 
   @POST("/declared-body-number")
   createNumber(@Body() quantity: number): void {
+    return undefined;
+  }
+
+  @PUT("/declared-put")
+  replaceDeclared(@Body() payload: CreateUserDto): UserDto {
+    return null;
+  }
+
+  @PATCH("/declared-patch")
+  patchDeclared(@Body() payload: CreateUserDto): UserDto {
+    return null;
+  }
+
+  @DELETE("/declared-delete")
+  removeDeclared(@Body() payload: CreateUserDto): void {
+    return undefined;
+  }
+
+  @GET("/declared-get")
+  getDeclared(@Body() payload: CreateUserDto): UserDto {
+    return null;
+  }
+
+  @DELETE("/inferred-delete")
+  removeInferred(payload: CreateUserDto): void {
     return undefined;
   }
 
@@ -274,8 +300,13 @@ describe("document-builder", () => {
       "/users/declared-body-raw",
       "/users/declared-body-typed",
       "/users/declared-body-untyped",
+      "/users/declared-delete",
+      "/users/declared-get",
+      "/users/declared-patch",
+      "/users/declared-put",
       "/users/empty-body",
       "/users/inferred",
+      "/users/inferred-delete",
       "/users/multi",
       "/users/ping",
       "/users/search",
@@ -352,6 +383,42 @@ describe("document-builder", () => {
       properties: {sku: {type: "string"}, quantity: {type: "number"}},
       required: ["sku"]
     });
+  });
+
+  it("should document a @Body() on every body verb", () => {
+    /** POST, PUT, PATCH and DELETE all reach the handler with a payload, so all four document */
+    const ref = {$ref: "#/components/schemas/CreateUserDto"};
+    for (const [path, method] of [
+      ["/users/declared-body", "post"],
+      ["/users/declared-put", "put"],
+      ["/users/declared-patch", "patch"],
+      ["/users/declared-delete", "delete"]
+    ]) {
+      const operation = document.paths[path][method];
+      expect({path, method, body: operation.requestBody}).toEqual({
+        path,
+        method,
+        body: {required: true, content: {["application/json"]: {schema: ref}}}
+      });
+    }
+  });
+
+  it("should infer a DELETE body from the declared parameter", () => {
+    /** inference used to stop at post/put/patch, so a DELETE payload went undocumented */
+    const inferred = document.paths["/users/inferred-delete"].delete.requestBody;
+    expect(inferred.content["application/json"].schema)
+      .toEqual({$ref: "#/components/schemas/CreateUserDto"});
+  });
+
+  it("should not document a @Body() on GET and say why", () => {
+    /** OpenAPI has no request body for GET, so emitting one would produce an invalid document */
+    expect(document.paths["/users/declared-get"].get.requestBody).toBeUndefined();
+    const messages = getDiagnostics(document).map(item => item.message);
+    expect(messages).toEqual(expect.arrayContaining([
+      expect.stringContaining(
+        "UsersController.getDeclared: @Body() on a GET route is not documented, use POST, PUT, PATCH, DELETE for a request body"
+      )
+    ]));
   });
 
   it("should document a primitive @Body()", () => {

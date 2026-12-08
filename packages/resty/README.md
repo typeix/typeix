@@ -245,6 +245,11 @@ A parameter without `@Body()` is looked up as an injector token, so an undecorat
 The body is read immediately before the handler, so an interceptor that refuses a request never buffers or parses it.
 `@Body()` maps the top level only; use `transform` for a nested or non-JSON format.
 
+`@Body()` is not tied to a verb: `POST`, `PUT`, `PATCH` and `DELETE` all reach the handler with the decoded payload,
+and a `DELETE` payload works even though it is unusual — it has no defined semantics and a proxy may strip it, so use
+it only for payloads you control end to end. A `GET`/`HEAD` body is read but meaningless, and OpenAPI documents no
+request body for those verbs.
+
 `@typeix/resty-swagger` reads the same declaration, so one `@Body()` produces the decoded value **and** the request
 body in the generated OpenAPI document: a `$ref` to the DTO for a class, an array for `[Dto]`, binary for `raw`, and
 the primitive type for `number`. See its *Body from `@Body()`* section.
