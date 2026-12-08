@@ -1,0 +1,59 @@
+{
+  "name": "@typeix/resty-grpc",
+  "version": "9.5.0",
+  "description": "typeix gRPC support for resty framework",
+  "main": "dist/index.js",
+  "scripts": {
+    "prebuild": "rimraf dist",
+    "build": "tsc --project tsconfig.json",
+    "pretest": "tsc",
+    "test": "jest -c jest-runner.json --coverage --detectOpenHandles --forceExit",
+    "lint": "eslint src/**/*.ts",
+    "format": "eslint src/**/*.ts --fix"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/typeix/typeix.git"
+  },
+  "keywords": [
+    "typeix",
+    "resty",
+    "grpc",
+    "protobuf",
+    "typescript"
+  ],
+  "author": "developer@typeix.com",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/typeix/typeix/issues"
+  },
+  "homepage": "https://typeix.com",
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": "^26.0.0"
+  },
+  "dependencies": {
+    "@grpc/grpc-js": "^1.14.7",
+    "@grpc/proto-loader": "^0.8.1",
+    "@typeix/di": "^9.4.0",
+    "@typeix/metadata": "^9.4.0",
+    "@typeix/modules": "^9.4.0",
+    "@typeix/resty": "^9.4.0",
+    "@typeix/utils": "^9.4.0"
+  },
+  "optionalDependencies": {
+    "@grpc/reflection": "^1.0.4",
+    "grpc-health-check": "^2.1.0"
+  },
+  "peerDependencies": {
+    "@typeix/resty-security": "^9.4.0",
+    "@grpc/grpc-js": "^1.14.7"
+  },
+  "peerDependenciesMeta": {
+    "@typeix/resty-security": {
+      "optional": true
+    }
+  }
+}

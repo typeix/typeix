@@ -76,19 +76,38 @@ export function getServerInterceptors(Class: Function): Array<RequestInterceptor
 }
 
 /**
- * @since 1.0.0
+ * @since 9.5.0
  * @function
- * @name pipeServer
- * @param {Server} server Server
- * @param {Function} Class module
- * @param {ServerConfig} config
- * @returns {ModuleInjector}
+ * @name createModuleInjector
  *
  * @description
- * Use httpServer function to httpServer an Module.
+ * Build the module injector of a root module and publish everything a transport needs.
+ *
+ * Doing this in one place is what lets a transport run **without** an http server: `pipeServer`
+ * calls it before attaching routes, and a package that serves another protocol - gRPC over its own
+ * listener, for instance - calls it directly instead of standing up a dummy http server just to get
+ * an injector.
+ *
+ * Publishes, in this order:
+ *
+ * - `Router` and `Logger` in `shared_providers`, which every transport relies on
+ * - the effective `ServerConfig` under {@link SERVER_CONFIG}, including interceptors declared by
+ *   decorators and the ones their factories built
+ * - the module injector on the class under `@typeix:moduleInjector`
+ *
+ * When the class already carries an injector it is reused, so a second transport never builds a
+ * second application graph.
+ *
+ * @param Class root module class
+ * @param config server configuration
+ * @returns the module injector and the effective configuration
+ * @throws Error when the class is not a `@RootModule`
  */
-export async function pipeServer(server: Server, Class: Function, config?: ServerConfig): Promise<SyncModuleInjector | ModuleInjector> {
-  let metadata: RootModuleMetadata = getClassMetadata(Module, Class)?.args;
+export async function createModuleInjector(
+  Class: Function,
+  config?: ServerConfig
+): Promise<{moduleInjector: SyncModuleInjector | ModuleInjector; config: ServerConfig}> {
+  const metadata: RootModuleMetadata = getClassMetadata(Module, Class)?.args;
   if (!isArray(metadata.shared_providers)) {
     throw new Error("Server must be initialized on @RootModule");
   }
@@ -100,18 +119,7 @@ export async function pipeServer(server: Server, Class: Function, config?: Serve
   const sharedProviders = verifyProviders(metadata.shared_providers);
   const moduleInjector = Reflect.has(Class, MODULE_INJECTOR) ? Reflect.get(Class, MODULE_INJECTOR) : config?.useSyncInjector ?
     ModuleInjector.Sync.createAndResolve(Class, sharedProviders) : await ModuleInjector.createAndResolve(Class, sharedProviders);
-  const routeDefinitions = getRouteDefinitions(moduleInjector);
   const injector = moduleInjector.getInjector(Class);
-  /**
-   * Publish the configuration so extension packages can register their routes with the same
-   * global interceptors and mock settings, instead of each one guessing.
-   */
-  /**
-   * One effective configuration for the whole application: the explicit argument, plus the
-   * interceptors declared by decorators on the root module. Published so extension packages use
-   * the same one, and used below so application routes get it too.
-   */
-  const declaredInterceptors = getServerInterceptors(Class);
   /**
    * Factories run here, once, with the module injector available, so an extension can resolve its
    * own providers when building an interceptor.
@@ -127,11 +135,35 @@ export async function pipeServer(server: Server, Class: Function, config?: Serve
     });
   const effectiveConfig: ServerConfig = {
     ...(config ?? {}),
-    interceptors: [...builtInterceptors, ...declaredInterceptors, ...(config?.interceptors ?? [])]
+    interceptors: [...builtInterceptors, ...getServerInterceptors(Class), ...(config?.interceptors ?? [])]
   };
   if (!injector.has(SERVER_CONFIG)) {
     injector.set(SERVER_CONFIG, effectiveConfig);
   }
+  if (!Reflect.has(Class, MODULE_INJECTOR)) {
+    Reflect.set(Class, MODULE_INJECTOR, moduleInjector);
+    Object.seal(Class);
+  }
+  return {moduleInjector, config: effectiveConfig};
+}
+
+/**
+ * @since 1.0.0
+ * @function
+ * @name pipeServer
+ * @param {Server} server Server
+ * @param {Function} Class module
+ * @param {ServerConfig} config
+ * @returns {ModuleInjector}
+ *
+ * @description
+ * Use httpServer function to httpServer an Module.
+ */
+export async function pipeServer(server: Server, Class: Function, config?: ServerConfig): Promise<SyncModuleInjector | ModuleInjector> {
+  const MODULE_INJECTOR = "@typeix:moduleInjector";
+  const {moduleInjector, config: effectiveConfig} = await createModuleInjector(Class, config);
+  const routeDefinitions = getRouteDefinitions(moduleInjector);
+  const injector = moduleInjector.getInjector(Class);
   const router = injector.get(Router);
   const logger = injector.get(Logger);
   /**
@@ -152,10 +184,6 @@ export async function pipeServer(server: Server, Class: Function, config?: Serve
     ).apply(router, [path, createRouteHandler(def, effectiveConfig), routeInjector]);
   }
   router.pipe(server);
-  if (!Reflect.has(Class, MODULE_INJECTOR)) {
-    Reflect.set(Class, MODULE_INJECTOR, moduleInjector);
-    Object.seal(Class);
-  }
   return moduleInjector;
 }
 

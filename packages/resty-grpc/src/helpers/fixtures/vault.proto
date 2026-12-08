@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+package vault;
+
+service VaultService {
+  rpc Stats    (StatsRequest)    returns (StatsReply);
+  rpc Upload   (stream Chunk)    returns (UploadReply);
+  rpc Download (DownloadRequest) returns (stream Chunk);
+  rpc Sync     (stream Change)   returns (stream Change);
+  rpc Failing  (DownloadRequest) returns (stream Chunk);
+}
+
+message StatsRequest {}
+message StatsReply      { int64 files = 1; int64 bytes = 2; }
+message Chunk           { bytes data = 1; }
+message UploadReply     { string id = 1; int64 size = 2; }
+message DownloadRequest { string id = 1; }
+message Change          { string path = 1; bytes data = 2; }
