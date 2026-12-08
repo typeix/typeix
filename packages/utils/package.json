@@ -1,6 +1,6 @@
 {
   "name": "@typeix/utils",
-  "version": "9.4.0",
+  "version": "9.5.0-rc.3",
   "description": "typeix helper functions",
   "main": "dist/index.js",
   "scripts": {
