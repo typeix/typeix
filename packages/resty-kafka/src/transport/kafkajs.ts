@@ -325,6 +325,7 @@ function toBatch(payload: any): KafkaBatch {
       headers: message.headers ?? {},
       timestamp: message.timestamp
     })),
-    commitOffsetsIfNecessary: () => payload.commitOffsetsIfNecessary()
+    commitOffsetsIfNecessary: () => payload.commitOffsetsIfNecessary(),
+    resolveOffset: (offset: string) => payload.resolveOffset(offset)
   };
 }

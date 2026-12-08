@@ -51,6 +51,18 @@ export interface KafkaBatch {
    * Present so `commit: "manual"` has something to call; a transport that cannot commit omits it.
    */
   commitOffsetsIfNecessary?: () => Promise<void>;
+  /**
+   * Tell the client how far this batch was handled.
+   *
+   * This is **not** a commit: it moves the client's fetch cursor so the next fetch starts after
+   * `offset`. The group always runs with `eachBatchAutoResolve: false`, which means nothing advances
+   * that cursor unless the handler calls this — the client then re-fetches the same records forever
+   * while the committed offset moves on, which looks healthy from the outside (lag 0, no errors) and
+   * silently reprocesses every record.
+   *
+   * The offset is the last record that was **handled**, and the client resumes after it.
+   */
+  resolveOffset: (offset: string) => void;
 }
 
 /**

@@ -1,0 +1,12 @@
+{
+  "name": "<%= packageName %>",
+  "version": "0.0.1",
+  "private": true,
+  "main": "src/index.js",
+  "peerDependencies": {
+    "@typeix/resty": "*"
+  },
+  "engines": {
+    "node": "^26.0.0"
+  }
+}

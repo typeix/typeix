@@ -1,0 +1,40 @@
+{
+  "$schema": "http://json-schema.org/schema",
+  "$id": "SchematicsTypeixLibrary",
+  "title": "Typeix Library Options Schema",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "The name of the library.",
+      "$default": {
+        "$source": "argv",
+        "index": 0
+      },
+      "x-prompt": "What name would you like to use for the library?"
+    },
+    "path": {
+      "type": "string",
+      "format": "path",
+      "description": "The path used to place the library, defaults to libs/<name>."
+    },
+    "root": {
+      "type": "string",
+      "description": "Directory the library is written to, defaults to libs/<name>."
+    },
+    "packageName": {
+      "type": "string",
+      "description": "The package name written into the library package.json."
+    },
+    "language": {
+      "type": "string",
+      "description": "Typeix library language (ts/js)."
+    },
+    "spec": {
+      "type": "boolean",
+      "default": true,
+      "description": "Specifies if a spec file is generated."
+    }
+  },
+  "required": ["name"]
+}

@@ -27,9 +27,15 @@ function transform(options: InterceptorOptions): InterceptorOptions {
   if (!target.name) {
     throw new SchematicsException("Option (name) is required.");
   }
-  if (!target.type) {
-    throw new SchematicsException("Option (type) is required.");
-  } else if (!["request", "method"].includes(target.type)) {
+  /**
+   * `type` defaults to `request`.
+   *
+   * It used to be mandatory and read from `argv[0]`, which no caller can satisfy: the CLI maps the
+   * first positional to `name`, so `typeix generate interceptor auth` always failed validation.
+   * `--type=method` still selects the other shape, because the CLI forwards unknown flags.
+   */
+  target.type = target.type ?? "request";
+  if (!["request", "method"].includes(target.type)) {
     throw new SchematicsException("Option (type) must be one of [\"request\", \"method\"].");
   }
   const location: Location = new NameParser().parse(target);

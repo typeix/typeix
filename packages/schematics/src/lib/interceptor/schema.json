@@ -15,7 +15,8 @@
         "request",
         "method"
       ],
-      "x-prompt": "Which type of interceptor would you like to create options: (request, method)?"
+      "x-prompt": "Which type of interceptor would you like to create options: (request, method)?",
+      "default": "request"
     },
     "name": {
       "type": "string",
@@ -51,7 +52,6 @@
     }
   },
   "required": [
-    "type",
     "name"
   ]
 }

@@ -1,0 +1,47 @@
+{
+  "$schema": "http://json-schema.org/schema",
+  "$id": "SchematicsTypeixSubApp",
+  "title": "Typeix Sub Application Options Schema",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "The name of the application.",
+      "$default": {
+        "$source": "argv",
+        "index": 0
+      },
+      "x-prompt": "What name would you like to use for the sub application?"
+    },
+    "path": {
+      "type": "string",
+      "format": "path",
+      "description": "The path used to place the application."
+    },
+    "root": {
+      "type": "string",
+      "description": "Directory the application is written to, defaults to apps/<name>."
+    },
+    "language": {
+      "type": "string",
+      "description": "Typeix application language (ts/js)."
+    },
+    "author": {
+      "type": "string",
+      "description": "Typeix application author."
+    },
+    "description": {
+      "type": "string",
+      "description": "Typeix application description."
+    },
+    "version": {
+      "type": "string",
+      "description": "Typeix version."
+    },
+    "packageManager": {
+      "type": "string",
+      "description": "Package manager the application scripts use."
+    }
+  },
+  "required": ["name"]
+}

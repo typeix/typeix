@@ -1,0 +1,16 @@
+{
+  "name": "<%= packageName %>",
+  "version": "0.0.1",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.lib.json"
+  },
+  "peerDependencies": {
+    "@typeix/resty": "*"
+  },
+  "engines": {
+    "node": "^26.0.0"
+  }
+}

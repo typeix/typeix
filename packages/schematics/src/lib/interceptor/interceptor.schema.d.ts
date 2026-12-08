@@ -6,9 +6,9 @@ export interface InterceptorOptions {
    */
   name: string;
   /**
-   * The type of the interceptor.
+   * The type of the interceptor, defaults to `request`.
    */
-  type: string;
+  type?: string;
   /**
    * The path to create the interceptor.
    */

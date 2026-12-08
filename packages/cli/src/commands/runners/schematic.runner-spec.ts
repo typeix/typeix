@@ -32,6 +32,19 @@ describe("Schematic Runner", () => {
     expect(runSpy).toHaveBeenCalledWith("@typeix/schematics:application --key --extraFlag");
   });
 
+  test("execute application options kebab-cases a string flag", async () => {
+    /** devkit rejects any flag with an uppercase letter, so `sourceRoot` must reach it as `source-root` */
+    const runSpy = spyOn<any>(runner, "run");
+    await runner.execute("@typeix/schematics", "controller", [{name: "sourceRoot", value: "src"}]);
+    expect(runSpy).toHaveBeenCalledWith("@typeix/schematics:controller --source-root=\"src\"");
+  });
+
+  test("getOption keeps single-word string flags unchanged", async () => {
+    expect(SchematicRunner.getOption("path", "src/app")).toBe("--path=src/app");
+    expect(SchematicRunner.getOption("version", "9.5.0")).toBe("--version=9.5.0");
+    expect(SchematicRunner.getOption("key", "value")).toBe("--key=\"value\"");
+  });
+
   test("execute application options name", async () => {
     const runSpy = spyOn<any>(runner, "run");
     await runner.execute("@typeix/schematics", "application", [{name: "name", value: "igor[name]"}], "--extraFlag");

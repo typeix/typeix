@@ -1,5 +1,5 @@
 <% if (type == "method") { %>
-import {createMethodInterceptor, Inject, Injectable, Interceptor, Method} from "@typeix/resty";
+import {createMethodInterceptor, Inject, Injectable, Injector, Interceptor, Method} from "@typeix/resty";
 
 @Injectable()
 export class <%= classify(name) %>Interceptor implements Interceptor {
@@ -22,7 +22,7 @@ export function <%= classify(name) %>(value: string) {
   return createMethodInterceptor(<%= classify(name) %>, <%= classify(name) %>Interceptor, {value});
 }
 <% } else { %>
-import {Injectable, Inject, RequestInterceptor, InterceptedRequest} from "@typeix/resty";
+import {Injectable, Inject, Injector, RequestInterceptor, InterceptedRequest} from "@typeix/resty";
 /**
  * @constructor
  * @function

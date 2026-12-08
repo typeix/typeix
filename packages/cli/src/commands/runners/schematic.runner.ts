@@ -53,7 +53,12 @@ export class SchematicRunner extends AbstractRunner {
     } else if (isString(value) && (name === "version" || name === "path")) {
       return `--${name}=${value}`;
     } else if (isString(value)) {
-      return `--${name}="${value}"`;
+      /**
+       * Every flag must be kebab-case. `@angular-devkit/schematics-cli` rejects an option whose name
+       * contains an uppercase letter before it consults the schema, so forwarding a camelCase key such
+       * as `sourceRoot` failed every generator with "Unknown argument sourceRoot".
+       */
+      return `--${strings.dasherize(name)}="${value}"`;
     } else if (isBoolean(value)) {
       const str = strings.dasherize(name);
       return value ? `--${str}` : `--no-${str}`;

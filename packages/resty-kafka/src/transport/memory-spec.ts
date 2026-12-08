@@ -199,6 +199,8 @@ describe("MemoryBroker delivery", () => {
       autoCommit: false,
       eachBatch: async batch => {
         received.push(...batch.messages.map(item => item.value?.toString() ?? ""));
+        /** `autoResolve: false` means the handler must say how far it got */
+        batch.resolveOffset(batch.messages[batch.messages.length - 1].offset);
       },
       eachBatchAutoResolve: false
     });
@@ -211,7 +213,12 @@ describe("MemoryBroker delivery", () => {
     await consumer.disconnect();
   });
 
-  it("should not redeliver a committed record", async () => {
+  it("should not redeliver a record that was both committed and resolved", async () => {
+    /**
+     * Both are needed. The commit tells the broker where the group is; the resolve moves this
+     * consumer's fetch cursor. Committing alone leaves the cursor behind, which is why the next case
+     * expects a redelivery.
+     */
     const broker = new MemoryBroker({partitions: 1});
     broker.createTopic("orders");
     const transport = broker.transport();
@@ -223,6 +230,7 @@ describe("MemoryBroker delivery", () => {
       eachBatch: async batch => {
         received.push(...batch.messages.map(item => item.value?.toString() ?? ""));
         await batch.commitOffsetsIfNecessary?.();
+        batch.resolveOffset(batch.messages[batch.messages.length - 1].offset);
       },
       eachBatchAutoResolve: false
     });
@@ -232,6 +240,123 @@ describe("MemoryBroker delivery", () => {
     await producer.send("orders", Buffer.from("two"), {key: Buffer.from("k")});
     await settle();
     expect(received).toEqual(["one", "two"]);
+    await consumer.disconnect();
+  });
+
+  it("should re-fetch a batch that was not resolved", async () => {
+    /**
+     * The contract that makes a missing `resolveOffset` a silent infinite reprocess instead of a
+     * crash: with `eachBatchAutoResolve: false` the fetch cursor only moves to what the handler
+     * resolved. Modelling it here is what lets the suite catch a group that never resolves.
+     */
+    const broker = new MemoryBroker({partitions: 1});
+    broker.createTopic("orders");
+    const transport = broker.transport();
+    const consumer = await transport.consumer({groupId: "workers", fromBeginning: true});
+    const received: Array<string> = [];
+    await consumer.subscribe(["orders"]);
+    await consumer.run({
+      autoCommit: false,
+      eachBatch: async batch => {
+        received.push(...batch.messages.map(item => item.value?.toString() ?? ""));
+        /** deliberately never resolves */
+      },
+      eachBatchAutoResolve: false
+    });
+    const producer = await transport.producer();
+    await producer.send("orders", Buffer.from("one"), {key: Buffer.from("k")});
+    await settle();
+    await producer.send("orders", Buffer.from("two"), {key: Buffer.from("k")});
+    await settle();
+    /** "one" comes back with "two": the cursor did not move past it */
+    expect(received).toEqual(["one", "one", "two"]);
+    await consumer.disconnect();
+  });
+
+  it("should advance on its own when the client is asked to auto resolve", async () => {
+    /** the mirror case, so the flag is proven to matter in both directions */
+    const broker = new MemoryBroker({partitions: 1});
+    broker.createTopic("orders");
+    const transport = broker.transport();
+    const consumer = await transport.consumer({groupId: "workers", fromBeginning: true});
+    const received: Array<string> = [];
+    await consumer.subscribe(["orders"]);
+    await consumer.run({
+      autoCommit: false,
+      eachBatch: async batch => {
+        received.push(...batch.messages.map(item => item.value?.toString() ?? ""));
+      },
+      eachBatchAutoResolve: true
+    });
+    const producer = await transport.producer();
+    await producer.send("orders", Buffer.from("one"), {key: Buffer.from("k")});
+    await settle();
+    await producer.send("orders", Buffer.from("two"), {key: Buffer.from("k")});
+    await settle();
+    expect(received).toEqual(["one", "two"]);
+    await consumer.disconnect();
+  });
+
+  it("should resume after a partial resolve, not from the start of the batch", async () => {
+    /**
+     * A handler may process only part of a batch — the cursor must land where it said, not at the
+     * start and not at the end. `resolveOffset` takes the last handled offset and the client resumes
+     * after it.
+     */
+    const broker = new MemoryBroker({partitions: 1});
+    broker.append("orders", Buffer.from("one"));
+    broker.append("orders", Buffer.from("two"));
+    broker.append("orders", Buffer.from("three"));
+    const transport = broker.transport();
+    const consumer = await transport.consumer({groupId: "workers", fromBeginning: true});
+    const received: Array<string> = [];
+    await consumer.subscribe(["orders"]);
+    await consumer.run({
+      autoCommit: false,
+      eachBatch: async batch => {
+        /** handle only the first record of each fetch, then say so */
+        const first = batch.messages[0];
+        received.push(first.value?.toString() ?? "");
+        batch.resolveOffset(first.offset);
+      },
+      eachBatchAutoResolve: false
+    });
+    await settle();
+    await settle();
+    await settle();
+
+    /** one record per fetch, in order, and no record twice */
+    expect(received).toEqual(["one", "two", "three"]);
+    await consumer.disconnect();
+  });
+
+  it("should resolve to the offset the handler names, not the last in the batch", async () => {
+    /** resolving a middle offset must leave the rest unread, which is what a pause mid-batch relies on */
+    const broker = new MemoryBroker({partitions: 1});
+    broker.append("orders", Buffer.from("one"));
+    broker.append("orders", Buffer.from("two"));
+    broker.append("orders", Buffer.from("three"));
+    const transport = broker.transport();
+    const consumer = await transport.consumer({groupId: "workers", fromBeginning: true});
+    const fetched: Array<Array<string>> = [];
+    await consumer.subscribe(["orders"]);
+    await consumer.run({
+      autoCommit: false,
+      eachBatch: async batch => {
+        fetched.push(batch.messages.map(item => item.value?.toString() ?? ""));
+        /** only the first of the three, and only once */
+        if (fetched.length === 1) {
+          batch.resolveOffset(batch.messages[0].offset);
+        } else {
+          batch.resolveOffset(batch.messages[batch.messages.length - 1].offset);
+        }
+      },
+      eachBatchAutoResolve: false
+    });
+    await settle();
+
+    /** the second fetch starts at "two", proving the cursor followed the named offset */
+    expect(fetched[1]).toEqual(["two", "three"]);
     await consumer.disconnect();
   });
 

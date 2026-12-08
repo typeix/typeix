@@ -24,7 +24,7 @@ describe("Interceptor Factory", () => {
     expect(tree.readContent("/foo.interceptor.ts")).toEqual(
       [
         "\n" +
-        "import {createMethodInterceptor, Inject, Injectable, Interceptor, Method} from \"@typeix/resty\";\n" +
+        "import {createMethodInterceptor, Inject, Injectable, Injector, Interceptor, Method} from \"@typeix/resty\";\n" +
         "\n" +
         "@Injectable()\n" +
         "export class FooInterceptor implements Interceptor {\n" +
@@ -64,7 +64,7 @@ describe("Interceptor Factory", () => {
     expect(tree.readContent("/bar/foo.interceptor.ts")).toEqual(
       [
         "\n" +
-        "import {createMethodInterceptor, Inject, Injectable, Interceptor, Method} from \"@typeix/resty\";\n" +
+        "import {createMethodInterceptor, Inject, Injectable, Injector, Interceptor, Method} from \"@typeix/resty\";\n" +
         "\n" +
         "@Injectable()\n" +
         "export class FooInterceptor implements Interceptor {\n" +
@@ -105,7 +105,7 @@ describe("Interceptor Factory", () => {
     expect(tree.readContent("/baz/foo.interceptor.ts")).toEqual(
        [
          "\n" +
-         "import {createMethodInterceptor, Inject, Injectable, Interceptor, Method} from \"@typeix/resty\";\n" +
+         "import {createMethodInterceptor, Inject, Injectable, Injector, Interceptor, Method} from \"@typeix/resty\";\n" +
          "\n" +
          "@Injectable()\n" +
          "export class FooInterceptor implements Interceptor {\n" +
@@ -145,7 +145,7 @@ describe("Interceptor Factory", () => {
     expect(tree.readContent("/foo-bar.interceptor.ts")).toEqual(
       [
         "\n" +
-        "import {createMethodInterceptor, Inject, Injectable, Interceptor, Method} from \"@typeix/resty\";\n" +
+        "import {createMethodInterceptor, Inject, Injectable, Injector, Interceptor, Method} from \"@typeix/resty\";\n" +
         "\n" +
         "@Injectable()\n" +
         "export class FooBarInterceptor implements Interceptor {\n" +
@@ -185,7 +185,7 @@ describe("Interceptor Factory", () => {
     expect(tree.readContent("/bar-baz/foo.interceptor.ts")).toEqual(
       [
         "\n" +
-        "import {createMethodInterceptor, Inject, Injectable, Interceptor, Method} from \"@typeix/resty\";\n" +
+        "import {createMethodInterceptor, Inject, Injectable, Injector, Interceptor, Method} from \"@typeix/resty\";\n" +
         "\n" +
         "@Injectable()\n" +
         "export class FooInterceptor implements Interceptor {\n" +
@@ -226,7 +226,7 @@ describe("Interceptor Factory", () => {
     expect(tree.readContent("/foo.interceptor.js")).toEqual(
       [
         "\n" +
-        "import {createMethodInterceptor, Inject, Injectable, Interceptor, Method} from \"@typeix/resty\";\n" +
+        "import {createMethodInterceptor, Inject, Injectable, Injector, Interceptor, Method} from \"@typeix/resty\";\n" +
         "\n" +
         "@Injectable()\n" +
         "export class FooInterceptor implements Interceptor {\n" +

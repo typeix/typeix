@@ -28,6 +28,11 @@ export class GenerateCommand implements IAfterConstruct {
       )
       .option("-p, --project [project]", "Project in which to generate files.")
       .option("--flat", "Enforce flat structure of generated element.")
+      /**
+       * Forwarded to a schematic that takes a shape, such as `interceptor` (`request` or `method`).
+       * Without this declaration commander rejects `--type=method` before the schematic sees it.
+       */
+      .option("--type [type]", "Shape the generated element where the schematic offers one.")
       .option(
         "--spec",
         "Enforce spec files generation.",
@@ -62,6 +67,9 @@ export class GenerateCommand implements IAfterConstruct {
           name: "project",
           value: command.project
         });
+        if (command.type !== undefined) {
+          options.push({name: "type", value: command.type});
+        }
 
         const inputs: Array<Option> = [];
         inputs.push({name: "schematic", value: schematic});

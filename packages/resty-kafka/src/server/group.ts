@@ -288,6 +288,12 @@ export class KafkaGroup implements KafkaHealthSource {
         if (this.commitStrategy !== "manual") {
           await this.commitThrough(message);
         }
+        /**
+         * The batch was handled, so the client may read past it. Resolving is unconditional — a
+         * commit is not: `manual` and `batch-end` still move the fetch cursor here, because the
+         * alternative is re-fetching the same records forever.
+         */
+        batch.resolveOffset(message.offset);
       } finally {
         this.progress.set(key, {handledOffset: message.offset, highWatermark: batch.highWatermark});
         if (definition.scope === "message") {
@@ -310,8 +316,17 @@ export class KafkaGroup implements KafkaHealthSource {
     if (this.commitStrategy === "batch-end") {
       await this.commitThrough(batch.messages[batch.messages.length - 1]);
     }
+    const last = batch.messages[batch.messages.length - 1];
+    /**
+     * Every record was dispatched, so the client may read past the batch.
+     *
+     * Reached only when the whole loop finished: a record that throws (a retryable failure with
+     * `deadLetter: false`) leaves this line unexecuted, the consumer stops, and a restart replays
+     * from the last commit — which is the intended "stop rather than drop".
+     */
+    batch.resolveOffset(last.offset);
     this.progress.set(key, {
-      handledOffset: batch.messages[batch.messages.length - 1].offset,
+      handledOffset: last.offset,
       highWatermark: batch.highWatermark
     });
   }

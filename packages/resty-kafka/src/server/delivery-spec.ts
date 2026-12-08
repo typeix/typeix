@@ -64,6 +64,20 @@ class PermanentController {
   }
 }
 
+/** fails only for the payload named in `Poison.value`, so records before it really succeed */
+@KafkaController({groupId: "poison", fromBeginning: true})
+class PoisonController {
+  @Topic("orders.created")
+  async handle(@KafkaBody() body: unknown): Promise<void> {
+    handled.push(String(body));
+    if (String(body) === Poison.value) {
+      throw new KafkaError("this record is poison", false);
+    }
+  }
+}
+
+const Poison = {value: "boom"};
+
 @KafkaController({groupId: "manual", fromBeginning: true})
 class ManualController {
   @Topic("orders.created")
@@ -152,6 +166,124 @@ beforeEach(() => {
   commits.length = 0;
   commitsAtCall.length = 0;
   Failures.remaining = 0;
+});
+
+describe("fetch cursor", () => {
+  /**
+   * The group runs with `eachBatchAutoResolve: false`, so nothing advances the client's fetch cursor
+   * unless it resolves. A missing resolve is invisible: the commit still reaches the broker, so the
+   * committed offset advances, lag reads 0 and no error is logged — while every record is fetched and
+   * handled again.
+   */
+  for (const commit of ["after-success", "batch-end", "manual"] as Array<"after-success" | "batch-end" | "manual">) {
+    it(`should not reprocess records with commit: "${commit}"`, async () => {
+      handled.length = 0;
+      const broker = new MemoryBroker({partitions: 1});
+      broker.createTopic("orders.created");
+      const group = await start([FlakyController], broker, {groupId: "delivery", config: {commit}});
+
+      const producer = await broker.transport().producer();
+      await producer.send("orders.created", Buffer.from("one"));
+      await settle();
+      await producer.send("orders.created", Buffer.from("two"));
+      await settle();
+
+      /** each record exactly once, in order */
+      expect(handled).toEqual(["one", "two"]);
+      await group.stop();
+    });
+  }
+
+  it("should resolve the partial progress before a stop-the-world failure", async () => {
+    /**
+     * A record that throws past `withRetry` with `deadLetter: false` stops the consumer. Records
+     * dispatched before it must stay resolved: the restart replays from the last commit, and
+     * re-resolving an already handled record cannot happen because the cursor moved past it.
+     */
+    handled.length = 0;
+    const crashes: Array<Error> = [];
+    const broker = new MemoryBroker({partitions: 1});
+    broker.append("orders.created", Buffer.from("ok-1"));
+    broker.append("orders.created", Buffer.from("boom"));
+    broker.append("orders.created", Buffer.from("ok-2"));
+    const group = await start([PoisonController], broker, {
+      groupId: "poison",
+      config: {retry: {attempts: 0}, deadLetter: false},
+      onCrash: error => crashes.push(error)
+    });
+    await settle();
+
+    /** the consumer stopped at the poison record, so "ok-2" was never reached */
+    expect(handled).toEqual(["ok-1", "boom"]);
+    expect(crashes).toHaveLength(1);
+    /** "ok-1" is committed; the poison record is not, so a restart replays it rather than losing it */
+    expect(commits.map(item => item.offset)).toEqual(["1"]);
+    await group.stop();
+  });
+
+  it("should resolve past a dead-lettered record so the partition keeps moving", async () => {
+    /** dead-lettering is the other failure path: the record is moved aside and the batch continues */
+    handled.length = 0;
+    const broker = new MemoryBroker({partitions: 1});
+    broker.append("orders.created", Buffer.from("bad"));
+    const group = await start([PermanentController], broker, {
+      groupId: "permanent",
+      config: {retry: {attempts: 0}, deadLetter: true}
+    });
+    await settle();
+    await settle();
+
+    /** handler ran once and was not re-delivered: the batch resolved past it */
+    expect(handled).toEqual(["bad"]);
+    expect(broker.records("orders.created.dlt")).toHaveLength(1);
+    await group.stop();
+  });
+
+  it("should resolve past a payload that cannot be decoded", async () => {
+    /** decoding fails before the handler, so the only way it is not redelivered is a resolve */
+    handled.length = 0;
+    const broker = new MemoryBroker({partitions: 1});
+    broker.append("orders.created", Buffer.from("{oops"));
+    const group = await start([FlakyController], broker, {
+      groupId: "delivery",
+      config: {deserializer: "json", retry: {attempts: 0}}
+    });
+    await settle();
+    await settle();
+
+    expect(handled).toEqual([]);
+    expect(broker.records("orders.created.dlt")).toHaveLength(1);
+    await group.stop();
+  });
+
+  it("should keep the cursor when the consumer stops mid-batch", async () => {
+    /** stop() must not resolve what was never handled */
+    handled.length = 0;
+    const broker = new MemoryBroker({partitions: 1});
+    broker.append("orders.created", Buffer.from("one"));
+    const group = await start([FlakyController], broker, {groupId: "delivery"});
+    await settle();
+    await group.stop();
+    expect(handled).toEqual(["one"]);
+    expect(group.health().partitions[0].handledOffset).toBe("0");
+  });
+
+  it("should not reprocess a batch handler's records", async () => {
+    handled.length = 0;
+    const broker = new MemoryBroker({partitions: 1});
+    broker.createTopic("orders.created");
+    const group = await start([BatchEndController], broker, {groupId: "batch-end", config: {commit: "batch-end"}});
+
+    const producer = await broker.transport().producer();
+    await producer.send("orders.created", Buffer.from("one"));
+    await settle();
+    await producer.send("orders.created", Buffer.from("two"));
+    await settle();
+
+    /** one batch per fetch, and the second fetch must start after the first */
+    expect(handled).toEqual(["1 in a batch", "1 in a batch"]);
+    await group.stop();
+  });
 });
 
 describe("commit strategies", () => {

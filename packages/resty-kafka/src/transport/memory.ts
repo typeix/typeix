@@ -250,17 +250,21 @@ class MemoryConsumer implements KafkaConsumerSeam {
   private subscribed: Array<string> = [];
   private offsets = new Map<string, bigint>();
   /**
-   * How far delivery has got, which is not the same as the committed offset.
+   * The fetch cursor: how far this consumer has read.
    *
-   * Without it every wake re-reads from the committed offset and redelivers what a handler without an
-   * explicit commit has already processed. Delivery advances after a batch succeeds; the committed
-   * offset advances only when something commits.
+   * Not the same as the committed offset, and deliberately so — kafkajs keeps `resolvedOffsets` apart
+   * from `committedOffsets`. It is seeded from the committed offset the first time a partition is
+   * read, and after that only `resolveOffset` moves it. Committing does **not** move it, which is why
+   * a consumer that commits without resolving re-fetches the same records forever while looking
+   * healthy (lag 0, no errors, committed offset advancing).
    */
   private delivered = new Map<string, bigint>();
   private assignListener?: (assignment: GroupAssignment) => void;
   private revokeListener?: () => void;
   private crashListener?: (error: Error) => void;
   private runOptions?: (batch: KafkaBatch) => Promise<void>;
+  /** whether the client resolves each batch itself, as kafkajs does by default */
+  private autoResolve = true;
   private running = false;
   private closed = false;
   private paused = new Set<string>();
@@ -293,6 +297,7 @@ class MemoryConsumer implements KafkaConsumerSeam {
     eachBatchAutoResolve: boolean;
   }): Promise<void> {
     this.runOptions = options.eachBatch;
+    this.autoResolve = options.eachBatchAutoResolve;
     this.running = true;
     this.broker.join(this.groupId, this, this.subscribed);
     /** drain whatever is already there, then wait for appends */
@@ -413,11 +418,54 @@ class MemoryConsumer implements KafkaConsumerSeam {
       let again = true;
       while (again && !this.closed) {
         this.pendingDrain = false;
-        again = await this.drainOnce() && this.pendingDrain;
+        const before = this.cursorSnapshot();
+        const healthy = await this.drainOnce();
+        /**
+         * Keep reading while the cursor moved and there is more in the log, which is what a real
+         * client does. A batch that resolved nothing stops the loop instead of spinning on it: the
+         * same records are re-fetched on the next wake, which is the failure mode being modelled.
+         */
+        const advanced = this.cursorAdvanced(before);
+        again = healthy && (advanced || this.pendingDrain) && this.hasMore();
       }
     } finally {
       this.draining = false;
     }
+  }
+
+  /** the fetch cursor of every assigned partition, for a before/after comparison */
+  private cursorSnapshot(): Map<string, bigint> {
+    return new Map(this.delivered);
+  }
+
+  /**
+   * Whether any cursor moved.
+   * @param before the snapshot taken before the pass
+   */
+  private cursorAdvanced(before: Map<string, bigint>): boolean {
+    for (const [key, value] of this.delivered) {
+      if (before.get(key) !== value) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** whether any assigned, unpaused partition has records past its cursor */
+  private hasMore(): boolean {
+    for (const [topic, partitions] of Object.entries(this.assignment)) {
+      for (const partition of partitions) {
+        const key = `${topic}/${partition}`;
+        if (this.paused.has(key)) {
+          continue;
+        }
+        const from = this.delivered.get(key);
+        if (from === undefined || this.broker.read(topic, partition, from).length > 0) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /**
@@ -434,7 +482,11 @@ class MemoryConsumer implements KafkaConsumerSeam {
           continue;
         }
         const key = `${topic}/${partition}`;
-        const from = this.delivered.get(key) ?? this.offsets.get(key) ?? this.initialOffset(topic, partition);
+        /** seeded once from the commit, exactly as kafkajs seeds `resolvedOffsets` */
+        if (!this.delivered.has(key)) {
+          this.delivered.set(key, this.offsets.get(key) ?? this.initialOffset(topic, partition));
+        }
+        const from = this.delivered.get(key) as bigint;
         const available = this.broker.read(topic, partition, from);
         if (available.length === 0) {
           continue;
@@ -454,10 +506,22 @@ class MemoryConsumer implements KafkaConsumerSeam {
             partition,
             messages,
             highWatermark: available[available.length - 1].offset.toString(),
-            commitOffsetsIfNecessary: async () => this.commitKey(key, messages)
+            commitOffsetsIfNecessary: async () => this.commitKey(key, messages),
+            resolveOffset: (offset: string) => {
+              this.delivered.set(key, BigInt(offset) + BigInt(1));
+            }
           });
-          /** a batch that returned is delivered; whether it is committed is the strategy's business */
-          this.delivered.set(key, BigInt(messages[messages.length - 1].offset) + BigInt(1));
+          /**
+           * How far the read cursor moves is the client's contract, not the handler's convenience.
+           *
+           * With `eachBatchAutoResolve` the client resolves the last offset itself; without it the
+           * cursor only advances to what the handler resolved — and if the handler resolved nothing,
+           * it does not advance at all, so the same batch is fetched again. Modelling that is what
+           * lets the suite catch a group that forgets to resolve.
+           */
+          if (this.autoResolve) {
+            this.delivered.set(key, BigInt(messages[messages.length - 1].offset) + BigInt(1));
+          }
         } catch (error) {
           this.crashListener?.(error as Error);
           return false;
