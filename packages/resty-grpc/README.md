@@ -504,9 +504,9 @@ guard("may('vault:write')", {
 Without an `authenticator` the caller is a **guest**, the same choice the HTTP chain makes: a rule
 that only needs `guest()` keeps working, and `identified()` answers false.
 
-`@typeix/resty-security` is an optional peer dependency. Importing `@typeix/resty-grpc` works
-without it; calling `guard()` or `buildGuard()` without it names the package instead of throwing a
-module-not-found stack.
+`@typeix/resty-security` is a regular dependency, because `src/index.ts` re-exports `guard` — importing
+this package loads it. A service that never calls `guard` still gets it installed; a service that does
+call it needs nothing extra.
 
 ### What a rule sees
 
@@ -527,7 +527,8 @@ module-not-found stack.
 That is the 401/403 split the HTTP chain makes. A malformed rule fails when the module **loads**,
 with the same `unknown rule function …` an HTTP rule produces.
 
-`@typeix/resty-security` is an optional peer: a service that does not import `guard` does not need it.
+`@typeix/resty-security` is a regular dependency, so `guard` is available from the same import as
+everything else.
 
 ## Deadlines and cancellation
 

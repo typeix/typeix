@@ -167,6 +167,8 @@ Every package ships its own README with the API reference, options and limitatio
 * [`@typeix/resty-swagger`](packages/resty-swagger) — openapi / swagger support for resty
 * [`@typeix/resty-graphql`](packages/resty-graphql) — graphql support for resty
 * [`@typeix/resty-security`](packages/resty-security) — identity and access control for resty
+* [`@typeix/resty-grpc`](packages/resty-grpc) — gRPC services from a `.proto`, one injector per call
+* [`@typeix/resty-kafka`](packages/resty-kafka) — Kafka consumers and producer, one worker per partition
 * [`@typeix/resty-aws-lambda`](packages/resty-aws-lambda) — aws lambda adapter
 * [`@typeix/cli`](packages/cli) — command line tools
 * [`@typeix/schematics`](packages/schematics) — generators used by the cli

@@ -21,21 +21,20 @@ module.exports = {
         "accessibility": "explicit"
       }
     ],
-    "@typescript-eslint/indent": [
+    "indent": [
       "error",
-      2
-    ],
-    "@typescript-eslint/member-delimiter-style": [
-      "error",
+      2,
       {
-        "multiline": {
-          "delimiter": "semi",
-          "requireLast": true
-        },
-        "singleline": {
-          "delimiter": "semi",
-          "requireLast": false
-        }
+        "SwitchCase": 1,
+        "flatTernaryExpressions": false,
+        "ignoredNodes": [
+          "PropertyDefinition[decorators]",
+          "ClassProperty[decorators]",
+          "PropertyDefinition",
+          "ClassProperty",
+          "TSUnionType",
+          "FunctionExpression[params]:has(Identifier[decorators])"
+        ]
       }
     ],
     "@typescript-eslint/member-ordering": "error",
@@ -59,18 +58,17 @@ module.exports = {
     "@typescript-eslint/no-unused-expressions": "error",
     "@typescript-eslint/no-unused-vars": "error",
     "@typescript-eslint/no-use-before-define": "warn",
-    "@typescript-eslint/quotes": [
+    "quotes": [
       "error",
       "double",
       {
         "avoidEscape": true
       }
     ],
-    "@typescript-eslint/semi": [
+    "semi": [
       "error",
       "always"
     ],
-    "@typescript-eslint/type-annotation-spacing": "error",
     "array-bracket-spacing": "off",
     "brace-style": [
       "error",

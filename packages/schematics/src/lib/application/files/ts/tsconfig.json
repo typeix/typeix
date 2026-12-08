@@ -9,11 +9,15 @@
     "target": "es2019",
     "sourceMap": true,
     "outDir": "./dist",
-    "baseUrl": "./",
     "incremental": true,
+    "strict": false,
+    "types": [
+      "node",
+      "jest"
+    ],
     "paths": {
       "~/*": [
-        "src/*"
+        "./src/*"
       ]
     },
     "plugins": [

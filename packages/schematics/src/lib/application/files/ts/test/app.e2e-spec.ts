@@ -10,7 +10,7 @@ describe("AppController (e2e)", () => {
 
   it("/ (GET)", async () => {
     const response = await app.GET("/");
-    expect(response.getBody()).toEqual("Hello World!");
+    expect(response.getBody().toString()).toEqual("Hello World!");
     expect(response.getStatusCode()).toEqual(200);
   });
 });
