@@ -208,9 +208,50 @@ Route paths support `<param>` and `<param:(regex)>`:
 @GET("*")                    // catch-all
 ```
 
+## Request body
+
+`@Body()` decodes the payload and delivers it to the parameter, the counterpart of the automatic response
+serialisation:
+
+```ts
+@POST("/orders")
+create(@Body() order: OrderDto): Promise<Order> {
+  return this.orders.create(order);
+}
+```
+
+`order` is an **instance** of `OrderDto` (`instanceof` holds), and a class default the payload omitted survives.
+A TypeScript interface erases to `Object`, so name the type instead:
+
+```ts
+@POST("/orders")
+create(@Body({type: OrderDto}) order: OrderDto): Promise<Order> {}
+```
+
+| Option | Effect |
+|---|---|
+| `type` | what to build, when the parameter is an interface or `any`; `[Dto]` for a list |
+| `transform` | `(raw: Buffer, contentType: string) => any`, wins over `type` |
+| `validate` | `(value) => void`, a throw becomes a 400 |
+| `required` | an empty body is a 400 instead of `undefined` |
+| `raw` | deliver the bytes untouched |
+| `contentType` | accepted types; anything else is a 415. Unset accepts anything, decoding JSON as JSON and anything else as a string |
+| `limit` | maximum bytes, a 400 above it |
+
+Failure statuses are real: malformed JSON is **400**, an unsupported content type with an explicit list is **415**.
+A parameter without `@Body()` is looked up as an injector token, so an undecorated body parameter fails with
+`No provider Object` — the decorator is required, never inferred.
+
+The body is read immediately before the handler, so an interceptor that refuses a request never buffers or parses it.
+`@Body()` maps the top level only; use `transform` for a nested or non-JSON format.
+
+`@typeix/resty-swagger` reads the same declaration, so one `@Body()` produces the decoded value **and** the request
+body in the generated OpenAPI document: a `$ref` to the DTO for a class, an array for `[Dto]`, binary for `raw`, and
+the primitive type for `number`. See its *Body from `@Body()`* section.
+
 ## Interceptors
 
-A request interceptor runs before the handler and may transform the body:
+A request interceptor runs before the handler and may transform the request — the body is the usual reason:
 
 ```ts
 @POST()
@@ -220,8 +261,15 @@ action(body: Buffer) {
 }
 ```
 
-`BodyAsBufferInterceptor` is exported by resty. Method interceptors come from `@typeix/di` (`@AsyncInterceptor()` plus
-`createMethodInterceptor` / `createInterceptors` for programmatic use).
+`BodyAsBufferInterceptor` is exported by resty and publishes the raw bytes as `Buffer`. Method interceptors come from
+`@typeix/di` (`@AsyncInterceptor()` plus `createMethodInterceptor` / `createInterceptors` for programmatic use).
+
+!!! warning "`method.handler()` skips the rest of the chain"
+
+    `InterceptedRequest.handler` calls the **final** handler, not the next interceptor. An interceptor that calls it
+    bypasses every interceptor registered after it. `@Body()` therefore resolves at invoke time rather than as a
+    chain step, and a custom interceptor that must run before the handler should be the only one, or wrap the work
+    in the handler itself.
 
 ## Application wide interceptors
 

@@ -1,4 +1,5 @@
 import {
+  Body,
   getRoutePath,
   Produces
 } from "@typeix/resty";
@@ -408,12 +409,125 @@ function buildRequestBody(
     }
     return body;
   }
+  const declared = declaredBodyOf(definition);
+  if (declared !== undefined) {
+    const schema = declaredBodySchema(declared, definition, context);
+    if (!hasContent(schema)) {
+      return undefined;
+    }
+    return {
+      required: declared.required,
+      content: {[contentTypeOf(schema)]: {schema}}
+    };
+  }
   const inferred = inferBodyType(definition, context);
   if (!inferred) {
     return undefined;
   }
   const inferredSchema = resolveSchema(inferred, context.registry);
   return {required: true, content: {[contentTypeOf(inferredSchema)]: {schema: inferredSchema}}};
+}
+
+/**
+ * @since 9.6.0
+ * @interface
+ * @name DeclaredBody
+ *
+ * @description
+ * What a `@Body()` parameter says about the request body.
+ */
+interface DeclaredBody {
+  /** the parameter itself, so a diagnostic can name it */
+  record: IMetadata;
+  /** `@Body({type})`, when given; a class or a one-element array for a list */
+  type?: any;
+  /** the declared type from `design:paramtypes` */
+  declaredType?: any;
+  /** false when the handler accepts an absent payload */
+  required: boolean;
+  /** the parameter takes the bytes untouched */
+  raw: boolean;
+}
+
+/**
+ * @since 9.6.0
+ * @function
+ * @name declaredBodyOf
+ *
+ * @description
+ * The `@Body()` parameter of a route, if it declares one.
+ *
+ * `@Body()` is the strongest possible signal — it names the parameter that carries the payload, and
+ * the type it was given. Without recognising it the parameter would count as decorated, be excluded
+ * from inference, and the request body would vanish from the document.
+ *
+ * @param definition the route
+ */
+function declaredBodyOf(definition: RouteLike): DeclaredBody | undefined {
+  const record = definition.allControllerMetadata.find(item =>
+    item.propertyKey === definition.method.propertyKey && item.type === "parameter" && item.decorator === Body
+  );
+  if (record === undefined) {
+    return undefined;
+  }
+  const options = isObject(record.args?.options) ? record.args.options : {};
+  const declaredTypes = getDesignParamTypes(definition.allControllerMetadata, definition.method.propertyKey);
+  return {
+    record,
+    type: options.type,
+    declaredType: declaredTypes[record.paramIndex as number],
+    /** OpenAPI treats a body as required unless told otherwise, and so does `@ApiBody` */
+    required: options.required !== false,
+    raw: options.raw === true
+  };
+}
+
+/**
+ * @since 9.6.0
+ * @function
+ * @name declaredBodySchema
+ *
+ * @description
+ * The schema of a `@Body()` parameter.
+ *
+ * `type` wins over the declared type, because an interface or a union erases to `Object` at runtime.
+ * A one-element array is how OpenAPI lists are spelled — `@Body({type: [LineDto]})` — which is also
+ * what `@ApiBody` accepts.
+ *
+ * @param declared what the parameter says
+ * @param definition the route, for a diagnostic
+ * @param context registry and diagnostics
+ */
+function declaredBodySchema(
+  declared: DeclaredBody,
+  definition: RouteLike,
+  context: OperationContext
+): SchemaObject {
+  const where = `${getProviderClass(definition.controller.provider)?.name ?? "Controller"}.` +
+    `${String(definition.method.propertyKey)}`;
+  if (declared.raw) {
+    /** the handler takes bytes, so the document says octet-stream rather than a JSON object */
+    return {type: "string", format: "binary"};
+  }
+  const type = declared.type ?? declared.declaredType;
+  if (type === undefined) {
+    context.diagnostics.warn("body", `${where}: @Body() names no type, annotate it with @Body({type})`);
+    return {};
+  }
+  const schema = resolveSchema(resolveTypeArg(type), context.registry);
+  if (!hasContent(schema)) {
+    /**
+     * The generic `resolveSchema` warning does not say which route asked, and a `@Body()` that
+     * documents nothing is the failure a reader would notice last — the UI simply renders no form.
+     */
+    const name = isFunction(type) ? type.name : String(type);
+    context.diagnostics.warn(
+      "body",
+      `${where}: @Body() type ${name} produced no schema, ` +
+      "decorate its properties with @ApiProperty or name a type with @Body({type})"
+    );
+  }
+  return schema;
 }
 
 /**
@@ -431,10 +545,10 @@ function inferBodyType(definition: RouteLike, context: OperationContext): Functi
     return undefined;
   }
   const records = definition.allControllerMetadata.filter(item => item.propertyKey === definition.method.propertyKey);
+  const types = getDesignParamTypes(definition.allControllerMetadata, definition.method.propertyKey);
   const decoratedIndices = new Set(
     records.filter(item => item.type === "parameter").map(item => item.paramIndex)
   );
-  const types = getDesignParamTypes(definition.allControllerMetadata, definition.method.propertyKey);
   const candidates = types.filter((type, index) =>
     !decoratedIndices.has(index) &&
     isFunction(type) &&

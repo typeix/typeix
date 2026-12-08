@@ -8,7 +8,8 @@ import {
   PathParam,
   POST,
   PUT,
-  RootModule
+  RootModule,
+  Body
 } from "@typeix/resty";
 import {
   ApiBearerAuth,
@@ -38,6 +39,19 @@ class UserDto {
   id: string;
 
   @ApiProperty()
+  name: string;
+}
+
+class LineDto {
+  @ApiProperty()
+  sku: string;
+
+  @ApiProperty({required: false})
+  quantity: number;
+}
+
+/** no @ApiProperty anywhere: nothing can be reflected, which must be reported */
+class UndecoratedDto {
   name: string;
 }
 
@@ -72,6 +86,47 @@ class UsersController {
 
   @POST("/inferred")
   createInferred(payload: CreateUserDto, @Inject() service: UserService): UserDto {
+    return null;
+  }
+
+  @POST("/declared-body")
+  createDeclared(@Body() payload: CreateUserDto): UserDto {
+    return null;
+  }
+
+  @POST("/declared-body-typed")
+  createDeclaredTyped(@Body({type: CreateUserDto}) payload: any): UserDto {
+    return null;
+  }
+
+  @POST("/declared-body-list")
+  createDeclaredList(@Body({type: [LineDto]}) payload: LineDto[]): UserDto {
+    return null;
+  }
+
+  @POST("/declared-body-raw")
+  @ApiProduces("application/octet-stream")
+  uploadRaw(@Body({raw: true}) bytes: Buffer): void {
+    return undefined;
+  }
+
+  @POST("/declared-body-optional")
+  createOptional(@Body({required: false}) payload: CreateUserDto): UserDto {
+    return null;
+  }
+
+  @POST("/declared-body-untyped")
+  createUntyped(@Body() payload: any): UserDto {
+    return null;
+  }
+
+  @POST("/declared-body-number")
+  createNumber(@Body() quantity: number): void {
+    return undefined;
+  }
+
+  @POST("/declared-body-explicit-list")
+  createExplicitList(@Body({type: [CreateUserDto]}) payload: CreateUserDto[]): UserDto {
     return null;
   }
 
@@ -211,6 +266,14 @@ describe("document-builder", () => {
     expect(Object.keys(document.paths).sort()).toEqual([
       "/dup",
       "/users",
+      "/users/declared-body",
+      "/users/declared-body-explicit-list",
+      "/users/declared-body-list",
+      "/users/declared-body-number",
+      "/users/declared-body-optional",
+      "/users/declared-body-raw",
+      "/users/declared-body-typed",
+      "/users/declared-body-untyped",
       "/users/empty-body",
       "/users/inferred",
       "/users/multi",
@@ -257,6 +320,73 @@ describe("document-builder", () => {
     expect(withPathParam.content["application/json"].schema).toEqual({$ref: "#/components/schemas/CreateUserDto"});
   });
 
+  it("should document a @Body() parameter from its declared type", () => {
+    /**
+     * A decorated parameter is excluded from inference, so without an explicit branch the request
+     * body of a `@Body()` route would vanish from the document.
+     */
+    const declared = document.paths["/users/declared-body"].post.requestBody;
+    expect(declared.content["application/json"].schema).toEqual({$ref: "#/components/schemas/CreateUserDto"});
+    /** the schema itself must be complete, which is what the docs UI renders as a form */
+    expect(document.components.schemas.CreateUserDto).toEqual({
+      type: "object",
+      properties: {name: {type: "string"}},
+      required: ["name"]
+    });
+  });
+
+  it("should document a @Body() parameter from its explicit type", () => {
+    const named = document.paths["/users/declared-body-typed"].post.requestBody;
+    expect(named.content["application/json"].schema).toEqual({$ref: "#/components/schemas/CreateUserDto"});
+  });
+
+  it("should document a @Body() list", () => {
+    /** `@Body({type: [LineDto]})` is the spelling that delivers instances and documents an array */
+    const list = document.paths["/users/declared-body-list"].post.requestBody;
+    expect(list.content["application/json"].schema).toEqual({
+      type: "array",
+      items: {$ref: "#/components/schemas/LineDto"}
+    });
+    expect(document.components.schemas.LineDto).toEqual({
+      type: "object",
+      properties: {sku: {type: "string"}, quantity: {type: "number"}},
+      required: ["sku"]
+    });
+  });
+
+  it("should document a primitive @Body()", () => {
+    /** "or a plain type": the reflected type is enough, no options needed */
+    const number = document.paths["/users/declared-body-number"].post.requestBody;
+    expect(number.content["application/json"].schema).toEqual({type: "number"});
+  });
+
+  it("should document an explicit list of a decorated model", () => {
+    const list = document.paths["/users/declared-body-explicit-list"].post.requestBody;
+    expect(list.content["application/json"].schema).toEqual({
+      type: "array",
+      items: {$ref: "#/components/schemas/CreateUserDto"}
+    });
+  });
+
+  it("should document a raw @Body() as binary", () => {
+    const raw = document.paths["/users/declared-body-raw"].post.requestBody;
+    expect(raw.content["application/octet-stream"].schema).toEqual({type: "string", format: "binary"});
+  });
+
+  it("should mark a @Body() as optional only when it was declared optional", () => {
+    /** the default is required, because a handler that reads the payload is the common case */
+    expect(document.paths["/users/declared-body"].post.requestBody.required).toBe(true);
+    expect(document.paths["/users/declared-body-optional"].post.requestBody.required).toBe(false);
+  });
+
+  it("should report a @Body() whose type cannot be reflected", () => {
+    const messages = getDiagnostics(document).map(item => item.message);
+    expect(messages).toEqual(expect.arrayContaining([
+      expect.stringContaining("UsersController.createUntyped: @Body() type Object produced no schema"),
+      expect.stringContaining("reflected type is Object")
+    ]));
+  });
+
   it("should document responses, error responses and content types", () => {
     const responses = document.paths["/users/{id}"].get.responses;
     expect(responses["200"].description).toBe("User found");
@@ -288,7 +418,7 @@ describe("document-builder", () => {
 
   it("should register models and the shared error schema", () => {
     expect(Object.keys(document.components.schemas).sort()).toEqual([
-      "CreateUserDto", "ErrorResponse", "UserDto"
+      "CreateUserDto", "ErrorResponse", "LineDto", "UserDto"
     ]);
     expect(document.components.schemas.UserDto.required).toEqual(["id", "name"]);
   });

@@ -29,7 +29,9 @@ import {IResolvedRoute, IRouteHandler, RouterError} from "@typeix/router";
 import {FakeIncomingMessage, FakeServerResponse} from "./mocks";
 import {ServerConfig} from "../servers/server";
 import {PATH_PARAM} from "../decorators/path-param";
+import {Body} from "../decorators/body-param";
 import {REQUEST_INTERCEPTORS} from "../interceptors/request";
+import {resolveBodyParams} from "../interceptors/body";
 
 const REST_DECORATORS = [GET, HEAD, POST, PUT, DELETE, CONNECT, OPTIONS, TRACE, PATCH, OnError];
 
@@ -70,6 +72,22 @@ export function getMethodParams(allMetadata: Array<IMetadata>, methodName: strin
   return actionParams;
 }
 
+
+/**
+ * The declared parameter types of one method.
+ *
+ * `design:paramtypes` is the array `emitDecoratorMetadata` writes; it is shared by resty-ws, swagger
+ * and graphql, so it is read, never written.
+ *
+ * @param allMetadata every metadata record of the controller
+ * @param methodName the method
+ */
+export function getDeclaredParamTypes(allMetadata: Array<IMetadata>, methodName: string | symbol): Array<Function> {
+  const declared = allMetadata.find(item =>
+    item.propertyKey === methodName && item.metadataKey === "design:paramtypes"
+  )?.args;
+  return isArray(declared) ? declared : [];
+}
 
 /**
  * @since 7.0.0
@@ -185,16 +203,55 @@ export function getResponse(injector: Injector | SyncInjector): RestyResponse {
 }
 
 /**
- * Get Body
- * @param request
+ * @since 9.6.0
+ * @function
+ * @name getRequestBody
+ *
+ * @description
+ * Read the whole request body as bytes.
+ *
+ * Three details are not obvious and each one has bitten a caller:
+ *
+ * 1. **Chunks are coerced.** A real socket emits `Buffer`s, but the fake server emits whatever the
+ *    test passed and a middleware may emit strings; `Buffer.concat` throws on anything else.
+ * 2. **The result is cached on the request.** The router re-dispatches a thrown request to the
+ *    `ERROR` route, so the body of one request can be asked for twice. Without the cache the second
+ *    read waits for an `end` event that already fired and the request hangs instead of failing.
+ * 3. **The listener is `once`-drained.** A cache hit must not leave a second set of listeners
+ *    attached, which would keep the request object reachable.
+ *
+ * @param request the incoming request
+ * @returns the bytes of the body
  */
 export function getRequestBody(request: RestyRequest): Promise<Buffer> {
-  return new Promise((resolve, reject) => {
+  const cached = (request as any).__typeixBody as Buffer | undefined;
+  if (cached !== undefined) {
+    return Promise.resolve(cached);
+  }
+  const pending = (request as any).__typeixBodyPending as Promise<Buffer> | undefined;
+  if (pending !== undefined) {
+    return pending;
+  }
+  const read = new Promise<Buffer>((resolve, reject) => {
     let body: Array<Buffer> = [];
-    request.on("data", item => body.push(<Buffer>item));
+    request.on("data", item => body.push(toBuffer(item)));
     request.on("error", reject);
-    request.on("end", () => resolve(Buffer.concat(body)));
+    request.on("end", () => {
+      const bytes = Buffer.concat(body);
+      (request as any).__typeixBody = bytes;
+      resolve(bytes);
+    });
   });
+  (request as any).__typeixBodyPending = read;
+  return read;
+}
+
+/**
+ * A stream chunk as bytes.
+ * @param chunk whatever the stream emitted
+ */
+function toBuffer(chunk: any): Buffer {
+  return Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
 }
 
 
@@ -212,8 +269,25 @@ export function getRequestBody(request: RestyRequest): Promise<Buffer> {
 class Executor {
   private result: any;
   private steps: Array<() => Promise<any>> = [];
+  /** runs immediately before the handler, after every interceptor that chose to call it */
+  private prepare?: () => Promise<any>;
+  private prepared = false;
 
   constructor(private args: any[], private handlerInjector: Injector, private handler: (...handlerArgs: any[]) => Promise<any>) {
+  }
+
+  /**
+   * Add a step that runs immediately before the handler.
+   *
+   * Unlike an interceptor it cannot be skipped: `InterceptedRequest.handler` is {@link Executor.invoke},
+   * which calls the final handler directly rather than the next step, so an interceptor that calls
+   * `method.handler()` bypasses every interceptor registered after it. A body that must only be read
+   * once the gating interceptors have let the request through therefore belongs here.
+   *
+   * @param prepare the step; a defined return value short-circuits the handler
+   */
+  setPrepare(prepare: () => Promise<any>) {
+    this.prepare = prepare;
   }
 
   /**
@@ -278,6 +352,14 @@ class Executor {
    */
   async invoke(): Promise<any> {
     if (isUndefined(this.result)) {
+      if (this.prepare !== undefined && !this.prepared) {
+        this.prepared = true;
+        const refusal = await this.prepare();
+        /** a step that refused has already written the status, and its value is the response */
+        if (isDefined(refusal)) {
+          return refusal;
+        }
+      }
       this.result = await this.handler(...this.args.map(token => this.handlerInjector.get(token)));
     }
     return await this.result;
@@ -388,6 +470,23 @@ export function createRouteHandler(routeDefinition: RouteDefinition, config?: Se
     provider: verifyProvider(item.args.Class),
     args: item.args.args
   }));
+  /**
+   * A `@Body()` parameter is resolved immediately before the handler rather than as an interceptor:
+   * `InterceptedRequest.handler` bypasses the remaining steps, so a step could be skipped by any
+   * interceptor that calls it. Resolving at invoke time still puts the read after every gating
+   * interceptor and before the arguments are mapped.
+   */
+  const bodyParams = routeDefinition.allControllerMetadata.filter(item =>
+    item.decorator === Body && item.propertyKey === routeDefinition.method.propertyKey
+  );
+  const bodyParamsOfRoute = bodyParams.length === 0 ? undefined : bodyParams.map(item => ({
+    token: item.args.token,
+    type: getDeclaredParamTypes(
+      routeDefinition.allControllerMetadata,
+      routeDefinition.method.propertyKey
+    )[item.paramIndex as number],
+    options: item.args.options
+  }));
   return async (handlerInjector: Injector, route: IResolvedRoute) => {
     let providers: Array<IProvider> = await applyServerInjectables(handlerInjector, route, config);
     const request = getRequest(handlerInjector);
@@ -402,6 +501,9 @@ export function createRouteHandler(routeDefinition: RouteDefinition, config?: Se
         handlerArgs
       )
     );
+    if (bodyParamsOfRoute !== undefined) {
+      executor.setPrepare(() => resolveBodyParams(handlerInjector, request, response, bodyParamsOfRoute));
+    }
     for (const item of interceptors) {
       executor.addInterceptor(() => {
         const method: InterceptedRequest = {
