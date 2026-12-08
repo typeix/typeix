@@ -1,6 +1,6 @@
 import {RootModule} from "../decorators/module";
 import {Controller} from "../decorators/controller";
-import {DELETE, GET, PATCH, POST, PUT} from "../decorators/rest";
+import {DELETE, GET, OnError, PATCH, POST, PUT} from "../decorators/rest";
 import {PathParam} from "../decorators/path-param";
 import {Body} from "../decorators/body-param";
 import {addRequestInterceptor, BodyAsBufferInterceptor} from "../interceptors/request";
@@ -103,6 +103,22 @@ class BodyController {
     return {id: order.id};
   }
 
+  @POST("/required-raw")
+  async requiredRaw(@Body({required: true, raw: true}) bytes: Buffer): Promise<any> {
+    return {length: bytes.length};
+  }
+
+  @POST("/required-strict")
+  async requiredStrict(@Body({required: true, contentType: ["application/json"]}) order: OrderDto): Promise<any> {
+    return {id: order.id};
+  }
+
+  @OnError()
+  async onError(): Promise<any> {
+    errorRoute.push("error-route");
+    return {handled: true};
+  }
+
   @POST("/optional")
   async optional(@Body() value: any): Promise<any> {
     return {absent: value === undefined};
@@ -191,6 +207,9 @@ class LegacyController {
 })
 class BodyModule {
 }
+
+/** whether the controller's error route ran */
+const errorRoute: Array<string> = [];
 
 /** a deterministic JSON body */
 function json(payload: object): Buffer {
@@ -285,7 +304,34 @@ describe("@Body()", () => {
   it("should answer 400 for an empty body marked required", async () => {
     const response = await app.POST("/body/required", JSON_HEADERS, Buffer.alloc(0));
     expect(response.getStatusCode()).toBe(400);
-    expect(response.getBody().toString()).toContain("a body is required");
+    /** the exact refusal, which is what the documentation quotes */
+    expect(JSON.parse(response.getBody().toString())).toEqual({
+      message: "@Body: a body is required and none was sent",
+      statusCode: 400
+    });
+  });
+
+  it("should refuse an empty body even with raw, because required is checked first", async () => {
+    /** `raw` skips the parse, not the emptiness check */
+    const response = await app.POST("/body/required-raw", JSON_HEADERS, Buffer.alloc(0));
+    expect(response.getStatusCode()).toBe(400);
+    expect(JSON.parse(response.getBody().toString()).message)
+      .toBe("@Body: a body is required and none was sent");
+  });
+
+  it("should answer 415 before 400 when the content type is already wrong", async () => {
+    /** the content type is validated before the payload, so the client learns the real problem */
+    const response = await app.POST("/body/required-strict", {"content-type": "text/csv"}, Buffer.alloc(0));
+    expect(response.getStatusCode()).toBe(415);
+    expect(JSON.parse(response.getBody().toString()).message)
+      .toBe('@Body: unsupported content type "text/csv"');
+  });
+
+  it("should answer 400 for empty required even without a content type", async () => {
+    const response = await app.POST("/body/required", {}, Buffer.alloc(0));
+    expect(response.getStatusCode()).toBe(400);
+    expect(JSON.parse(response.getBody().toString()).message)
+      .toBe("@Body: a body is required and none was sent");
   });
 
   it("should deliver undefined for an empty body that is not required", async () => {
@@ -410,6 +456,32 @@ describe("@Body() against a non-constructible type", () => {
     expect(response.getStatusCode()).toBe(400);
     expect(response.getBody().toString()).toContain("cannot construct NeedsArgumentDto");
     expect(response.getBody().toString()).toContain("constructor that can run without arguments: id is required");
+  });
+});
+
+describe("@Body() and @OnError()", () => {
+
+  beforeEach(() => {
+    errorRoute.length = 0;
+  });
+
+  it("should not re-dispatch a body failure to the error route", async () => {
+    /**
+     * The status is written and the refusal returned, so the handler never throws. Re-dispatching
+     * would let an error route rewrite the 400 — and with no error route registered, overwrite it
+     * with a 404.
+     */
+    const app = await fakeHttpServer(BodyModule);
+    const response = await app.POST("/body/any", JSON_HEADERS, Buffer.from("{oops"));
+    expect(response.getStatusCode()).toBe(400);
+    expect(errorRoute).toEqual([]);
+  });
+
+  it("should keep the caller's validate message in the refusal body", async () => {
+    const app = await fakeHttpServer(BodyModule);
+    const response = await app.POST("/body/validate", JSON_HEADERS, json({id: "a"}));
+    expect(response.getStatusCode()).toBe(400);
+    expect(JSON.parse(response.getBody().toString()).message).toBe("@Body: total is required");
   });
 });
 

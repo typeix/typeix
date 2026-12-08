@@ -185,7 +185,7 @@ strategy above at-most-once. This package always passes `autoCommit: false` and 
 
 ```ts
 @Topic("orders.created", {batch: true})
-async archived(@KafkaBatch() batch: KafkaBatch, @KafkaContextParam() context: KafkaContext): Promise<void> {
+async archived(@KafkaBatch() batch: KafkaBatchPayload, @KafkaContextParam() context: KafkaContext): Promise<void> {
   await this.orders.archive(batch.messages);
   await context.commitOffsets();      // honoured with commit: "manual"
 }
@@ -249,7 +249,7 @@ decision makes sense — a bulk write, a flush, a manual commit:
 
 ```ts
 @Topic("orders.archived", {batch: true})
-async archived(@KafkaBatch() batch: KafkaBatch): Promise<void> {
+async archived(@KafkaBatch() batch: KafkaBatchPayload): Promise<void> {
   await this.orders.archiveAll(batch.messages.map(item => item.value));
 }
 ```
@@ -568,7 +568,7 @@ packages/resty-kafka/
 | `KafkaContext` | interface | commit, pause, resume, seek |
 | `KafkaProducer`, `PublishOptions` | class / type | the injectable producer |
 | `KafkaError` | class | a failure, with whether a retry could help |
-| `KafkaBatch`, `KafkaRecord`, `KafkaTransport`, `KafkaConsumerSeam`, `KafkaProducerSeam` | type | the transport seam |
+| `KafkaBatchPayload`, `KafkaRecord`, `KafkaTransport`, `KafkaConsumerSeam`, `KafkaProducerSeam` | type | the transport seam |
 | `KafkaJsTransport` | class | the `kafkajs` implementation |
 | `MemoryBroker` | class | the in-memory transport, for tests |
 | `KafkaInterceptor`, `KafkaInterceptorContext` | type | the per-record interceptor |

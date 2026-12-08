@@ -180,10 +180,7 @@ function instantiate(parsed: any, type: Function | [Function] | undefined): any 
   if (Array.isArray(type)) {
     const [item] = type;
     if (!Array.isArray(parsed)) {
-      throw new RouterError(
-        `@Body: a list type was declared but the payload is not an array`,
-        400
-      );
+      throw new RouterError("@Body: a list type was declared but the payload is not an array", 400);
     }
     return parsed.map(entry => instantiate(entry, item));
   }

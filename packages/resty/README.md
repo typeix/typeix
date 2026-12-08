@@ -191,6 +191,7 @@ Resty re-exports everything from `@typeix/di`, `@typeix/modules`, `@typeix/metad
 | `@GET(path?)` `@POST` `@PUT` `@DELETE` `@PATCH` `@HEAD` `@OPTIONS` `@TRACE` `@CONNECT` | method | REST route, `path` may be a string or a `RegExp` |
 | `@OnError(path?)` | method | error handler for the controller, `"*"` matches all routes |
 | `@PathParam(name)` | parameter | inject the named route parameter |
+| `@Body(options?)` | parameter | inject the decoded request payload — see [Request body](#request-body) |
 | `@ResolvedRoute()` | property/parameter | inject the resolved route |
 | `@Inject(token?)` | property/parameter | inject a provider |
 | `@Injectable()` | class | register a class as a provider |
@@ -238,9 +239,28 @@ create(@Body({type: OrderDto}) order: OrderDto): Promise<Order> {}
 | `contentType` | accepted types; anything else is a 415. Unset accepts anything, decoding JSON as JSON and anything else as a string |
 | `limit` | maximum bytes, a 400 above it |
 
-Failure statuses are real: malformed JSON is **400**, an unsupported content type with an explicit list is **415**.
+| Failure | Status |
+|---|---|
+| payload is not valid JSON | **400** |
+| `transform` or `validate` threw | **400** |
+| empty body with `required: true` | **400** |
+| payload above `limit` | **400** |
+| list type declared, non-array payload | **400** |
+| `contentType` list rejects the request | **415** |
+
+A body failure is written on the response rather than thrown, so it does **not** reach `@OnError()` —
+re-dispatching would let an error route rewrite the 400, and with none registered, overwrite it with a 404.
+
+Content types, when `contentType` is not set: `application/json` and any `+json` are parsed, an absent
+`Content-Type` is treated as JSON (what `curl -d` sends), and any other type is delivered as a **string**
+rather than failing. Set `contentType` to be strict.
+
+A list is `@Body({type: [LineDto]})`: every element becomes an instance, and a single object where a list
+is declared answers 400 rather than handing the handler the wrong shape.
+
 A parameter without `@Body()` is looked up as an injector token, so an undecorated body parameter fails with
-`No provider Object` — the decorator is required, never inferred.
+`No provider Object` — and a DTO that happens to be a registered provider silently receives an **empty
+instance**. The decorator is required, never inferred.
 
 The body is read immediately before the handler, so an interceptor that refuses a request never buffers or parses it.
 `@Body()` maps the top level only; use `transform` for a nested or non-JSON format.

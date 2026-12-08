@@ -1,7 +1,14 @@
 export * from "./decorators/index";
 export {
   GroupAssignment,
-  KafkaBatch,
+  /**
+   * The batch handed to a batch handler.
+   *
+   * Exported as `KafkaBatchPayload` because `KafkaBatch` in this package is the **decorator** that
+   * declares a batch handler — an explicit export would otherwise shadow the decorator, making
+   * `@KafkaBatch()` impossible to import from the package root.
+   */
+  KafkaBatch as KafkaBatchPayload,
   KafkaConsumerSeam,
   KafkaError,
   KafkaMessage as KafkaRecord,
