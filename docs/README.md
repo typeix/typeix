@@ -126,6 +126,7 @@ constrained by what metadata can express. See [decorator metadata](#decorator-me
 | [`@typeix/resty-socket-io`](../packages/resty-socket-io/README.md) | Socket.IO controllers | `await pipeWebSocket(server, Application)` |
 | [`@typeix/resty-swagger`](../packages/resty-swagger/README.md) | OpenAPI 3.1 document and docs UI | `await pipeSwagger(server, Application, {path: "/docs"})` |
 | [`@typeix/resty-graphql`](../packages/resty-graphql/README.md) | code-first GraphQL endpoint | `await pipeGraphQL(server, Application, {path: "/graphql"})` |
+| [`@typeix/resty-ai`](../packages/resty-ai/README.md) | AI SDK endpoints: models, tools, streaming | `await pipeAI(server, Application)` |
 | [`@typeix/resty-security`](../packages/resty-security/README.md) | identity and access rules | `@SecurityConfiguration({guards})` |
 | [`@typeix/resty-aws-lambda`](../packages/resty-aws-lambda/README.md) | Lambda handler for a resty app | `export const handler = lambdaServer(Application)` |
 
@@ -169,6 +170,19 @@ await pipeGraphQL(server, Application, {
 
 Resolvers are request-scoped by default and the schema is built from decorator metadata. See
 [`resty-graphql`](../packages/resty-graphql/README.md) for `@ObjectType`, `@Query`, resolver scope and query limits.
+
+**AI endpoints**
+
+```ts
+await pipeServer(server, Application);
+await pipeAI(server, Application);
+// POST /agent/support streams a UI message stream, POST /agent/classify returns one JSON document
+```
+
+Provider families are declared on `@AIConfiguration`, tools are request-scoped providers discovered from the module
+metadata, and the routes are registered through resty's own pipeline, so the security and logging interceptors cover
+them. See [`resty-ai`](../packages/resty-ai/README.md) for the provider families, `@Chat` / `@Complete`, tool approval
+and error masking.
 
 **Realtime**
 

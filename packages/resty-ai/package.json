@@ -1,0 +1,87 @@
+{
+  "name": "@typeix/resty-ai",
+  "version": "9.5.1",
+  "description": "AI SDK integration for the resty framework: dependency injected models, tools and streaming agent endpoints",
+  "main": "dist/index.js",
+  "scripts": {
+    "prebuild": "rimraf dist",
+    "build": "tsc --project tsconfig.json",
+    "pretest": "tsc",
+    "test": "jest -c jest-runner.json --coverage --detectOpenHandles --forceExit",
+    "lint": "eslint src/**/*.ts",
+    "format": "eslint src/**/*.ts --fix"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/typeix/typeix.git"
+  },
+  "keywords": [
+    "typeix",
+    "resty",
+    "ai",
+    "ai-sdk",
+    "llm",
+    "openai",
+    "anthropic",
+    "google",
+    "ollama",
+    "vllm",
+    "typescript"
+  ],
+  "author": "developer@typeix.com",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/typeix/typeix/issues"
+  },
+  "homepage": "https://typeix.com",
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": "^26.0.0"
+  },
+  "peerDependencies": {
+    "ai": "^7.0.0",
+    "@ai-sdk/openai": "^4.0.0",
+    "@ai-sdk/anthropic": "^4.0.0",
+    "@ai-sdk/google": "^4.0.0",
+    "@ai-sdk/openai-compatible": "^3.0.0",
+    "zod": "^3.25.76 || ^4.1.8"
+  },
+  "peerDependenciesMeta": {
+    "@ai-sdk/openai": {
+      "optional": true
+    },
+    "@ai-sdk/anthropic": {
+      "optional": true
+    },
+    "@ai-sdk/google": {
+      "optional": true
+    },
+    "@ai-sdk/openai-compatible": {
+      "optional": true
+    },
+    "zod": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@babel/core": "^7.28.0",
+    "@babel/preset-env": "^7.28.0",
+    "ai": "^7.0.0",
+    "@ai-sdk/openai": "^4.0.0",
+    "@ai-sdk/anthropic": "^4.0.0",
+    "@ai-sdk/google": "^4.0.0",
+    "@ai-sdk/openai-compatible": "^3.0.0",
+    "babel-jest": "^30.5.2",
+    "zod": "^4.1.8"
+  },
+  "dependencies": {
+    "@typeix/di": "^9.5.1",
+    "@typeix/metadata": "^9.5.1",
+    "@typeix/modules": "^9.5.1",
+    "@typeix/resty": "^9.5.1",
+    "@typeix/router": "^9.5.1",
+    "@typeix/utils": "^9.5.1"
+  }
+}

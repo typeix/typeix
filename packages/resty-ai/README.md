@@ -1,0 +1,441 @@
+# @typeix/resty-ai
+
+AI endpoints for the [typeix](https://typeix.com) framework, on top of the
+[Vercel AI SDK](https://ai-sdk.dev).
+
+Models are dependency injected providers, tools are dependency injected services, and a route is a
+controller method. The package adds nothing to the SDK's model of a generation - it wires the SDK
+into the framework that is already there: decorators discovered from module metadata, one child
+injector per request, and routes registered through resty's own pipeline so the security and
+logging interceptors cover them like any other endpoint.
+
+```ts
+import {createServer} from "http";
+import {pipeServer, RootModule, Module, Inject} from "@typeix/resty";
+import {AIConfiguration, AIController, Chat, Messages, pipeAI} from "@typeix/resty-ai";
+
+@AIConfiguration({
+  providers: [{name: "cloud", type: "openai", apiKey: process.env.OPENAI_API_KEY}],
+  default: "cloud>gpt-5-mini"
+})
+@RootModule({shared_providers: [], controllers: [], imports: [AgentModule]})
+class Application {
+}
+
+const server = createServer();
+await pipeServer(server, Application);
+await pipeAI(server, Application);
+server.listen(8080);
+```
+
+## Contents
+
+- [Install](#install)
+- [Quick start](#quick-start)
+- [Providers](#providers)
+- [Controllers and routes](#controllers-and-routes)
+- [Parameters](#parameters)
+- [Tools](#tools)
+- [Streaming](#streaming)
+- [Errors](#errors)
+- [Usage and the injector](#usage-and-the-injector)
+- [Calling a model outside a route](#calling-a-model-outside-a-route)
+- [Configuration reference](#configuration-reference)
+- [API reference](#api-reference)
+- [Notes for maintainers](#notes-for-maintainers)
+
+## Install
+
+```bash
+npm install @typeix/resty-ai ai
+```
+
+`ai` is a required peer. Every provider package is optional and only loaded when a descriptor asks
+for it, so an application that talks to Ollama never installs `@ai-sdk/anthropic`:
+
+```bash
+npm install @ai-sdk/openai          # type: "openai"
+npm install @ai-sdk/anthropic       # type: "anthropic"
+npm install @ai-sdk/google          # type: "google"
+npm install @ai-sdk/openai-compatible  # type: "openai-compatible", "ollama", "vllm"
+npm install zod                     # tool input schemas, optional
+```
+
+Node 26 and TypeScript 6, like the rest of the monorepo.
+
+## Quick start
+
+A controller, a toolset, and the module that holds them:
+
+```ts
+import {Inject, Injectable, Module} from "@typeix/resty";
+import {z} from "zod";
+import {AIController, AiTool, AiToolset, Chat, Messages, Prompt, Complete} from "@typeix/resty-ai";
+
+@Injectable()
+class Orders {
+  async find(id: string): Promise<object> {
+    return {id, total: 42};
+  }
+}
+
+@AiToolset({prefix: "order."})
+class OrderTools {
+  @Inject() private readonly orders: Orders;
+
+  @AiTool({
+    description: "Look up an order by its id",
+    inputSchema: z.object({id: z.string().describe("the order id, e.g. ORD-42")})
+  })
+  async find(input: {id: string}): Promise<object> {
+    return this.orders.find(input.id);
+  }
+}
+
+@AIController({path: "/agent", providers: [OrderTools]})
+class AgentController {
+  @Inject() private readonly orders: Orders;
+
+  /** streams: the wrapper builds the call and pipes it */
+  @Chat({model: "cloud>gpt-5", tools: ["order.find"]})
+  async support(@Messages() messages: Array<any>): Promise<void> {
+  }
+
+  /** buffered: the return value travels back through the router */
+  @Complete({model: "cloud>gpt-5-mini"})
+  async classify(@Prompt() prompt: string): Promise<{label: string}> {
+    return {label: prompt.length > 8 ? "long" : "short"};
+  }
+}
+
+@Module({providers: [Orders, OrderTools], controllers: [AgentController]})
+class AgentModule {
+}
+```
+
+`POST /agent/support` with `{"messages": [{"role": "user", "content": "where is ORD-42"}]}` streams
+a UI message stream; `POST /agent/classify` with `{"prompt": "..."}` returns one JSON document.
+
+## Providers
+
+`@AIConfiguration` declares the provider families. Each descriptor is built once, at boot, and the
+SDK provider registry resolves `namespace>model` ids through it.
+
+| `type` | package | notes |
+|---|---|---|
+| `openai` | `@ai-sdk/openai` | API key from `OPENAI_API_KEY` when the descriptor omits it |
+| `anthropic` | `@ai-sdk/anthropic` | API key from `ANTHROPIC_API_KEY` |
+| `google` | `@ai-sdk/google` | API key from `GOOGLE_API_KEY` |
+| `openai-compatible` | `@ai-sdk/openai-compatible` | any server speaking the OpenAI wire format |
+| `ollama` | `@ai-sdk/openai-compatible` | preset: `http://127.0.0.1:11434/v1`, no retries |
+| `vllm` | `@ai-sdk/openai-compatible` | preset: `http://localhost:8000/v1`, no retries |
+| `factory` | yours | a function that returns any provider instance |
+
+```ts
+@AIConfiguration({
+  separator: ">",
+  default: "cloud>gpt-5-mini",
+  providers: [
+    {name: "cloud", type: "openai", apiKey: process.env.OPENAI_API_KEY},
+    {name: "claude", type: "anthropic"},
+    {name: "gemini", type: "google"},
+    {name: "router", type: "openai-compatible", baseURL: "https://openrouter.ai/api/v1",
+     apiKey: process.env.ROUTER_KEY, includeUsage: true},
+    {name: "ollama", type: "ollama"},
+    {name: "gpu", type: "vllm", baseURL: "http://gpu-node:8000/v1", models: ["Qwen/Qwen3-32B"]},
+    {name: "bedrock", type: "factory", factory: () => createAmazonBedrock({region: "eu-central-1"})}
+  ],
+  aliases: {
+    fast: "ollama>llama3.2:3b",
+    smart: "claude>claude-sonnet-4-5"
+  }
+})
+```
+
+`ollama` and `vllm` are presets of `openai-compatible`, because both servers speak the OpenAI wire
+format and there is no `@ai-sdk/vllm` on npm. What the preset changes is the defaults: a local
+address, and `maxRetries: 0`, because a retry storm against a server that is down is worse than one
+clear error.
+
+A family can also be told what it *cannot* do, and `pipeAI` reports the mismatch at boot instead of
+leaving a model to silently ignore a tool list:
+
+```ts
+{name: "gpu", type: "vllm", capabilities: {structuredOutput: false}}
+```
+
+```text
+[resty-ai] POST /agent/summarize targets "gpu>Qwen3-32B" which declares no structured output
+           support, the output specification will not be enforced
+```
+
+`strict: true` turns those diagnostics into a boot failure.
+
+## Controllers and routes
+
+`@AIController` is a resty `@Controller` with AI routes. The class still belongs in
+`@RootModule({controllers})` or a feature module's `controllers`, and `pipeAI` discovers it from the
+live module injector.
+
+| decorator | route | behaviour |
+|---|---|---|
+| `@Chat(options?)` | `POST` | streams; the wrapper writes the response |
+| `@Complete(options?)` | `POST` | buffers; the return value is serialised by the router |
+
+Both take the same options, and every one of them is optional - a route only declares what it
+changes:
+
+```ts
+@Chat({
+  model: "smart",                 // an alias, or "namespace>model"
+  path: "/support",               // appended to the controller path, defaults to the method name
+  system: "You are a support agent.",
+  tools: ["order.find"],          // the tools this route may call, all of them when unset
+  stream: "text",                 // "ui" (default) or "text"
+  temperature: 0.2,
+  maxOutputTokens: 1024,
+  maxSteps: 4,
+  toolChoice: "auto",
+  stopSequences: ["\n\n"],
+  providerOptions: {openai: {reasoning: {effort: "low"}}}
+})
+```
+
+`system` is mapped onto the SDK's `instructions`, and `maxSteps` onto its `stopWhen` - the number of
+model steps is a stop condition in v7, not a setting.
+
+A `@Chat` method has two shapes. Return nothing and the wrapper builds the call from the decorator
+and the parameters:
+
+```ts
+@Chat({model: "fast"})
+async support(@Messages() messages: Array<any>): Promise<void> {
+}
+```
+
+Or return a call you built yourself, for a model chosen at runtime, `prepareStep`, or a multi model
+routing decision:
+
+```ts
+@Chat({model: "fast"})
+async support(@Messages() messages: Array<any>, @AiContext() ctx: AiRequestContext) {
+  return this.ai.stream({
+    model: ctx.identity()?.grants.includes("ROLE_PREMIUM") ? "smart" : "fast",
+    messages,
+    abortSignal: ctx.abortSignal
+  });
+}
+```
+
+## Parameters
+
+| decorator | delivers |
+|---|---|
+| `@Messages(options?)` | the conversation, as UI or model messages |
+| `@Prompt(options?)` | one prompt string |
+| `@AIModel(id?)` | a `LanguageModel` instance from the registry |
+| `@AiContext()` | `{request, response, injector, route, abortSignal, method, url, identity()}` |
+
+`@Messages()` and `@Prompt()` are built on resty's own `@Body()` through its `transform` option,
+which is what makes the ordering right: the payload is read **after** every global, controller and
+method interceptor has run, so a request an authenticator refuses is never buffered, and a malformed
+payload comes back as a 400 from the framework rather than as an exception inside the handler.
+
+Accepted envelopes:
+
+```jsonc
+{"messages": [{"role": "user", "content": "hi"}]}   // a list, UI or model messages
+[{"role": "user", "content": "hi"}]                 // or the list itself
+{"prompt": "hi"}                                    // @Prompt only
+"hi"                                                // a bare string, @Prompt only
+```
+
+`@Prompt()` falls back to the text of the last user message when no `prompt` was sent, and reads UI
+message `parts` as well as `content`.
+
+```ts
+@Messages({required: true, limit: 32 * 1024, contentType: ["application/json"]})
+```
+
+## Tools
+
+A tool is a method of a provider. It is discovered from the module metadata, and one instance is
+built **per request** from a child injector - exactly like a request scoped graphql resolver - so
+`@Inject()` dependencies, the request and the response all work inside it.
+
+```ts
+@AiToolset({prefix: "order."})
+class OrderTools {
+  @Inject() private readonly orders: Orders;
+
+  @AiTool({description: "Look up an order", inputSchema: z.object({id: z.string()})})
+  async find(input: {id: string}): Promise<object> {
+    return this.orders.find(input.id);
+  }
+
+  @AiTool({description: "Refund an order", inputSchema: RefundSchema, needsApproval: true})
+  async refund(input: {id: string, reason: string}): Promise<object> {
+    return this.orders.refund(input.id, input.reason);
+  }
+}
+```
+
+- The method receives the **validated input object** as its single argument, and the SDK execution
+  options (`toolCallId`, `abortSignal`, `messages`) as its second.
+- Whatever it returns becomes the tool result. A throw is not fatal: the SDK turns it into a
+  `tool-error` part and the model gets a round trip to react to it.
+- `needsApproval` maps onto the SDK tool approval, which surfaces as a `tool-approval-request` part
+  the client answers with a `tool-approval-response` message - a real round trip, not a convention.
+- Tool names must be unique across the application; the scanner refuses a collision at boot, because
+  the model calls them by name.
+- A toolset is discovered with or without `@AiToolset`; the marker carries the name prefix.
+
+`@AIConfiguration({tools: {...}})` also carries raw SDK tool objects, keyed by the name the model
+calls them by. They are merged with the discovered ones and narrowed by the same route allowlist, so
+`dynamicTool()` works for schemas unknown at boot.
+
+## Streaming
+
+The response is written by the package, never by the router: resty serialises a returned value, and
+a stream is not a value.
+
+```ts
+const response = await fetch("http://localhost:8080/agent/support", {
+  method: "POST",
+  headers: {"content-type": "application/json"},
+  body: JSON.stringify({messages: [{role: "user", content: "where is ORD-42"}]})
+});
+```
+
+`stream: "ui"` (the default) sends the SDK UI message stream, which is what `useChat` reads:
+
+```text
+data: {"type":"start"}
+data: {"type":"start-step"}
+data: {"type":"text-start","id":"0"}
+data: {"type":"text-delta","id":"0","delta":"The order "}
+data: {"type":"text-end","id":"0"}
+data: {"type":"finish-step"}
+data: {"type":"finish"}
+data: [DONE]
+```
+
+`stream: "text"` sends the raw deltas as `text/plain`, for a client that does not speak the UI
+protocol.
+
+**Disconnect.** An `AbortController` is wired to the response: when the client goes away the signal
+is aborted, which stops the generation and every tool loop with it. The request scope is destroyed on
+`finish` and on `close`, so a toolset never outlives its request.
+
+## Errors
+
+A failure is framed by whether bytes have already been written:
+
+| state | behaviour |
+|---|---|
+| before the first chunk | the status is set and a JSON body is returned through the router |
+| after the first chunk | an in-band `{"type":"error",...}` part, then the stream ends |
+
+```json
+{"message": "The service is unavailable.", "statusCode": 500, "correlationId": "2c1d6081"}
+```
+
+`errorMasking: true` replaces the message of anything that is not a framework error, and the real
+error - with the same correlation id - goes to the logger. A `RouterError` keeps its own status and
+message, because those are written for a developer to read.
+
+A payload over `limits.maxBodyBytes` is refused with 413 before anything is buffered.
+
+## Usage and the injector
+
+`pipeAI` publishes four services on every module injector, so a controller, a service or a tool
+takes them through `@Inject()`:
+
+| token | what it is |
+|---|---|
+| `AiModelRegistry` / `AI_MODEL_REGISTRY` | `languageModel(id)`, `embeddingModel(id)`, `has`, `list`, `descriptorOf`, `capabilitiesOf` |
+| `AiEngine` / `AI_ENGINE` | `stream(input)`, `generate(input)`, `toolSet(scope, only?)` |
+| `AiUsageTracker` / `AI_USAGE` | `record`, `snapshot`, `where`, `totals`, `reset` |
+| `AI_TOOLS` | the scanned tool definitions |
+
+```ts
+@Inject() private readonly usage: AiUsageTracker;
+
+summary(): object {
+  return this.usage.totals();   // {calls, inputTokens, outputTokens, totalTokens}
+}
+```
+
+Every model call the package builds is recorded, with the model, the route, the tokens and the
+duration. A call you build yourself is recorded when you pass the engine's `onEnd` through - the
+engine chains its own reporter behind yours.
+
+## Calling a model outside a route
+
+The engine holds no request state, so one instance serves every concurrent caller:
+
+```ts
+@Injectable()
+class Summarizer {
+  @Inject() private readonly ai: AiEngine;
+
+  async summarize(transcript: string): Promise<string> {
+    const {text} = await this.ai.generate({
+      model: "fast",
+      prompt: transcript,
+      system: "Summarise in one sentence."
+    });
+    return text;
+  }
+}
+```
+
+## Configuration reference
+
+`@AIConfiguration` declares them on the root module; `pipeAI(server, Class, config)` merges an
+explicit object over it, per key.
+
+| option | default | meaning |
+|---|---|---|
+| `providers` | — | the provider descriptors, **required** |
+| `separator` | `":"` | between the namespace and the model id |
+| `default` | — | model used when a route names none |
+| `aliases` | — | alias to model id, expanded before resolution |
+| `middleware` | — | SDK middlewares wrapped around every model |
+| `limits.maxSteps` | — | model steps, mapped onto `stopWhen` |
+| `limits.maxOutputTokens` | — | generated tokens per step |
+| `limits.timeoutMs` | — | whole call timeout |
+| `limits.maxBodyBytes` | — | refuse a larger payload with 413 |
+| `tools` | — | raw SDK tool objects, next to the discovered ones |
+| `stream` | `"ui"` | wire format of a streamed response |
+| `errorMasking` | `false` | replace a provider message after the stream started |
+| `maskedMessage` | — | the message a masked error carries |
+| `strict` | `false` | turn boot diagnostics into a failure |
+
+## API reference
+
+**Decorators** — `AIConfiguration`, `AIController`, `Chat`, `Complete`, `Messages`, `Prompt`,
+`AIModel`, `AiContext`, `AiToolset`, `AiTool`
+
+**Functions** — `pipeAI`, `buildModelRegistry`, `scanAIControllers`, `scanToolsets`, `scanTools`,
+`buildToolSet`, `toolApprovalOf`, `mergeAIConfiguration`, `aiConfigurationOf`, `withDefaults`,
+`buildProvider`, `capabilitiesOf`, `verifyRouteCapabilities`, `normalizePath`, `getAIRoutePath`,
+`reportError`, `statusOf`, `isStreamResult`, `pipeStream`, `chunkStream`, `createAIRouteHandler`
+
+**Classes** — `AiEngine`, `AiModelRegistry`, `AiToolScope`, `AiUsageTracker`
+
+**Interfaces** — `AIServerConfig`, `AiProviderDescriptor`, `AiCapabilities`, `AiLimits`,
+`AiChatOptions`, `AiRequestContext`, `AiToolDefinition`, `AiUsageRecord`, `AiDiagnostic`,
+`AiStreamInput`, `AIModuleRecord`
+
+## Notes for maintainers
+
+- **The SDK is ESM only.** `ai@7` ships no CommonJS build. Node 26 loads it through `require`
+  natively, which is why the package can stay CommonJS like the rest of the monorepo - but jest
+  cannot, so `jest-runner.json` transforms `ai`, `@ai-sdk/*`, `@workflow` and `zod` with
+  `babel-jest` instead. Without that, every suite fails with `Must use import to load ES Module`.
+- **Specs never touch a network.** The SDK test doubles live behind `ai/test`, which the CommonJS
+  resolution does not see, so they are reached with `require("ai/test")`.
+- **A stream spec must end its response.** A response left open hangs jest instead of failing it.
+- `packages/resty-ai/src/server/server-spec.ts` is the executable reference for this README: every
+  snippet above is the shape that spec boots.
