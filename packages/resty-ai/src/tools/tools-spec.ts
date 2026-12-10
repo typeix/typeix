@@ -1,4 +1,8 @@
+import {Inject, Injectable, Injector, verifyProvider} from "@typeix/di";
+import {z} from "zod";
 import {AiTool, AiToolset} from "../decorators/tools";
+import {aiSdk} from "../helpers/sdk";
+import {AiToolScope} from "../session/scope";
 import {scanToolsets, scanTools} from "./scanner";
 import {buildToolSet, filterTools, toolApprovalOf} from "./toolset";
 
@@ -163,5 +167,80 @@ describe("tool approval", () => {
 
   it("should answer an empty map when nothing needs approval", () => {
     expect(toolApprovalOf([])).toEqual({});
+  });
+});
+
+@Injectable()
+class Notes {
+  list(): Array<string> {
+    return ["first"];
+  }
+}
+
+@AiToolset({prefix: "real."})
+class RealTools {
+  static seen: Array<any> = [];
+
+  @Inject() private notes: Notes;
+
+  @AiTool({description: "Double a value", inputSchema: z.object({value: z.number()})})
+  async run(input: {value: number}, execution: any): Promise<any> {
+    RealTools.seen.push({input, toolCallId: execution?.toolCallId});
+    return {doubled: input.value * 2, notes: this.notes.list()};
+  }
+}
+
+class FakeRequest {
+}
+
+class FakeResponse {
+}
+
+/**
+ * The execution chain, against the real `tool()`.
+ *
+ * `MockLanguageModelV4` does not drive tool execution - a probe against the SDK alone shows
+ * `execute` never called for a registered tool - so the one link the end to end spec cannot cover
+ * is covered here, where the only unknown is this package's own code: the scanned definition, the
+ * schema the SDK accepts, the scope, and the injected instance behind it.
+ */
+describe("tool set against the real sdk", () => {
+
+  let parent: Injector;
+
+  beforeAll(async () => {
+    parent = new Injector();
+    await parent.createAndResolve(verifyProvider(Notes), []);
+  });
+
+  afterAll(() => {
+    parent.destroy();
+  });
+
+  beforeEach(() => {
+    RealTools.seen.length = 0;
+  });
+
+  it("should build a tool the sdk accepts, and run it on an injected instance", async () => {
+    const scope = new AiToolScope({getInjector: (): Injector => parent}, new FakeRequest(), new FakeResponse());
+    const tools = buildToolSet(aiSdk(), {definitions: scanTools(moduleInjectorOf([RealTools])), scope});
+    expect(Object.keys(tools)).toEqual(["real.run"]);
+    expect(typeof tools["real.run"].execute).toBe("function");
+    expect(await tools["real.run"].execute({value: 7}, {toolCallId: "call-9"}))
+      .toEqual({doubled: 14, notes: ["first"]});
+    /** the method receives the validated input and the SDK execution options */
+    expect(RealTools.seen).toEqual([{input: {value: 7}, toolCallId: "call-9"}]);
+    scope.destroy();
+  });
+
+  it("should hand the same instance to every call of a request", async () => {
+    const scope = new AiToolScope({getInjector: (): Injector => parent}, new FakeRequest(), new FakeResponse());
+    const definitions = scanTools(moduleInjectorOf([RealTools]));
+    const tools = buildToolSet(aiSdk(), {definitions, scope});
+    await tools["real.run"].execute({value: 1}, {toolCallId: "a"});
+    await tools["real.run"].execute({value: 2}, {toolCallId: "b"});
+    expect(RealTools.seen.map(item => item.toolCallId)).toEqual(["a", "b"]);
+    expect(scope.has(definitions[0].module)).toBe(true);
+    scope.destroy();
   });
 });

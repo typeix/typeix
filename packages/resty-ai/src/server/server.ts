@@ -23,7 +23,6 @@ import {
 } from "../interfaces";
 import {verifyRouteCapabilities, AiRouteCheck} from "../models/capabilities";
 import {AiModelRegistry, buildModelRegistry} from "../models/registry";
-import {AiToolScope} from "../session/scope";
 import {AiUsageTracker} from "../session/usage";
 import {scanTools} from "../tools/scanner";
 import {AIRouteServices, createAIRouteHandler} from "./handler";
@@ -190,15 +189,4 @@ export async function pipeAI(
 
   logger?.info(`[resty-ai] ${routes} route(s), ${tools.length} tool(s), ${registry.providerNames().length} provider(s)`);
   return moduleInjector;
-}
-
-/**
- * The scope a tool instance is built from, exposed for a custom handler.
- *
- * @param moduleInjector the module injector of the application
- * @param request the incoming request
- * @param response the outgoing response
- */
-export function createToolScope(moduleInjector: any, request: any, response: any): AiToolScope {
-  return new AiToolScope(moduleInjector, request, response);
 }

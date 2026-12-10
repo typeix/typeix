@@ -127,7 +127,11 @@ export function createAIRouteHandler(input: AIRouteInput, services: AIRouteServi
       route,
       abortSignal: controller.signal,
       method: route?.method,
-      url: String(route?.url ?? ""),
+      /**
+       * `route.url` is a parsed `URI`, not a string - reading it as one would put
+       * `[object Object]` into the context and into every log line that carries it.
+       */
+      url: route?.url?.pathname ?? "",
       /**
        * A lazy read: the guard chain of @typeix/resty-security runs inside resty's interceptor
        * chain, so the identity is not on the injector yet when this context is built.

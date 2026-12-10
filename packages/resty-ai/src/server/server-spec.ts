@@ -81,6 +81,94 @@ function fakeProvider(options: {text?: string; chunks?: number; error?: Error} =
   return new MockProviderV4({languageModels: {m1: model, mini: model}});
 }
 
+/**
+ * The abort signal of the call in flight, captured so a spec can prove the client disconnect
+ * reached the model and not only the response.
+ */
+let lastSignal: AbortSignal | undefined;
+
+/** the tool call the next stream emits, set per test */
+let pendingTool: {toolCallId: string; toolName: string; input?: any} | undefined;
+
+/**
+ * A provider that streams slowly, so a client can disconnect while the response is still open.
+ *
+ * The loop stops on the abort signal, which is what a well behaved provider does - and what keeps
+ * the spec from leaving a stream running after the assertion.
+ */
+function slowProvider(chunks: number, delayMs: number): any {
+  const model = new MockLanguageModelV4({
+    provider: "fake",
+    modelId: "m1",
+    doStream: async (options: any): Promise<any> => {
+      lastSignal = options.abortSignal;
+      return {
+        stream: new ReadableStream({
+          async start(controller): Promise<void> {
+            controller.enqueue({type: "stream-start", warnings: []});
+            controller.enqueue({type: "text-start", id: "0"});
+            for (let index = 0; index < chunks; index++) {
+              if (lastSignal?.aborted === true) {
+                break;
+              }
+              await new Promise(resolve => setTimeout(resolve, delayMs));
+              controller.enqueue({type: "text-delta", id: "0", delta: "x"});
+            }
+            controller.enqueue({type: "text-end", id: "0"});
+            controller.close();
+          }
+        })
+      };
+    },
+    doGenerate: async (): Promise<any> => ({content: [], finishReason: "stop", usage: USAGE})
+  });
+  return new MockProviderV4({languageModels: {m1: model}});
+}
+
+/**
+ * A provider that calls one tool, so the tool loop runs against the real SDK rather than against a
+ * hand built tool set.
+ *
+ * The v4 stream carries the input JSON encoded, and `finishReason: "tool-calls"` is what tells the
+ * SDK the step ended on a tool rather than on text.
+ */
+function toolProvider(): any {
+  const model = new MockLanguageModelV4({
+    provider: "fake",
+    modelId: "m1",
+    doStream: async (): Promise<any> => {
+      const parts: Array<any> = [{type: "stream-start", warnings: []}];
+      if (pendingTool !== undefined) {
+        parts.push({
+          type: "tool-call",
+          toolCallId: pendingTool.toolCallId,
+          toolName: pendingTool.toolName,
+          input: JSON.stringify(pendingTool.input ?? {})
+        });
+      } else {
+        parts.push(
+          {type: "text-start", id: "0"},
+          {type: "text-delta", id: "0", delta: "ok"},
+          {type: "text-end", id: "0"}
+        );
+      }
+      parts.push({type: "finish", finishReason: pendingTool === undefined ? "stop" : "tool-calls", usage: USAGE});
+      return {
+        stream: new ReadableStream({
+          start(controller): void {
+            for (const part of parts) {
+              controller.enqueue(part);
+            }
+            controller.close();
+          }
+        })
+      };
+    },
+    doGenerate: async (): Promise<any> => ({content: [], finishReason: "stop", usage: USAGE})
+  });
+  return new MockProviderV4({languageModels: {m1: model}});
+}
+
 @Injectable()
 class Notes {
   private readonly items: Array<string> = ["first"];
@@ -235,6 +323,140 @@ function deltasOf(body: string): string {
     .filter(part => part.type === "text-delta")
     .map(part => part.delta)
     .join("");
+}
+
+/**
+ * Wait for a condition, polling.
+ *
+ * The disconnect assertion has no event to await - the abort happens inside the request handler -
+ * so the spec polls rather than sleeps a fixed amount.
+ */
+async function waitFor(condition: () => boolean, timeoutMs = 5000): Promise<void> {
+  const started = Date.now();
+  while (!condition()) {
+    if (Date.now() - started > timeoutMs) {
+      throw new Error(`waitFor timed out after ${timeoutMs}ms`);
+    }
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+}
+
+/**
+ * What the interceptors saw, in order.
+ */
+const interceptorCalls: Array<string> = [];
+
+/**
+ * A global interceptor that only observes.
+ *
+ * Returning `undefined` is what lets the chain continue: the first *return* is the one that wins,
+ * and calling `method.handler()` here would jump straight to the final handler and skip every
+ * interceptor registered after this one.
+ */
+class GlobalRecorder {
+  async invoke(method: any): Promise<any> {
+    interceptorCalls.push(`global ${method.route?.method} ${method.route?.url?.pathname}`);
+    return undefined;
+  }
+}
+
+class ControllerRecorder {
+  async invoke(method: any): Promise<any> {
+    interceptorCalls.push(`controller ${method.route?.method} ${method.route?.url?.pathname}`);
+    return undefined;
+  }
+}
+
+/** A gating interceptor: it answers, so the model is never reached. */
+class Denier {
+  async invoke(method: any): Promise<any> {
+    method.response.statusCode = 403;
+    interceptorCalls.push("denied");
+    return {message: "denied", statusCode: 403};
+  }
+}
+
+@AIController({path: "/guarded", interceptors: [ControllerRecorder]})
+class GuardedController {
+  @Chat({model: "fake>m1"})
+  async chat(@Messages() messages: Array<any>): Promise<void> {
+    void messages;
+  }
+}
+
+@AIController({path: "/denied", interceptors: [Denier]})
+class DeniedController {
+  @Chat({model: "fake>m1"})
+  async chat(@Messages() messages: Array<any>): Promise<void> {
+    void messages;
+  }
+}
+
+@Module({providers: [], controllers: [GuardedController, DeniedController]})
+class GuardedModule {
+}
+
+@AIConfiguration({providers: [{name: "fake", type: "factory", factory: () => fakeProvider()}], separator: ">"})
+@RootModule({shared_providers: [], controllers: [], imports: [GuardedModule]})
+class GuardedApp {
+}
+
+@AIController({path: "/slow"})
+class SlowController {
+  @Chat({model: "fake>m1"})
+  async chat(@Messages() messages: Array<any>): Promise<void> {
+    void messages;
+  }
+}
+
+@Module({providers: [], controllers: [SlowController]})
+class SlowModule {
+}
+
+@AIConfiguration({
+  providers: [{name: "fake", type: "factory", factory: () => slowProvider(80, 25)}],
+  separator: ">"
+})
+@RootModule({shared_providers: [], controllers: [], imports: [SlowModule]})
+class SlowApp {
+}
+
+@AiToolset()
+class RecordingTools {
+  @Inject() private notes: Notes;
+
+  @AiTool({description: "List the notes", inputSchema: z.object({limit: z.number().optional()})})
+  async list(input: any, execution: any): Promise<any> {
+    void execution;
+    return {notes: this.notes.list()};
+  }
+
+  @AiTool({description: "Always fails", inputSchema: z.object({reason: z.string().optional()})})
+  async boom(input: any): Promise<any> {
+    throw new Error("tool exploded");
+  }
+}
+
+@AIController({path: "/loop", providers: [RecordingTools]})
+class LoopController {
+  @Chat({model: "fake>m1", tools: ["list"]})
+  async chat(@Messages() messages: Array<any>): Promise<void> {
+    void messages;
+  }
+
+  @Chat({path: "/boom", model: "fake>m1", tools: ["boom"]})
+  async boom(@Messages() messages: Array<any>): Promise<void> {
+    void messages;
+  }
+}
+
+@Module({providers: [Notes, RecordingTools], controllers: [LoopController]})
+class LoopModule {
+}
+
+@AIConfiguration({providers: [{name: "fake", type: "factory", factory: toolProvider}], separator: ">"})
+@RootModule({shared_providers: [], controllers: [], imports: [LoopModule]})
+class LoopApp {
 }
 
 interface HttpResult {
@@ -462,5 +684,137 @@ describe("pipeAI boot diagnostics", () => {
     const injector = (await pipeAI(server, AIApp)) as any;
     expect(injector).toBeDefined();
     await close(server);
+  });
+});
+
+describe("pipeAI interceptor coverage", () => {
+
+  let server: ReturnType<typeof createServer>;
+  let port: number;
+
+  beforeAll(async () => {
+    interceptorCalls.length = 0;
+    server = createServer();
+    await pipeServer(server, GuardedApp, {interceptors: [GlobalRecorder]});
+    await pipeAI(server, GuardedApp);
+    port = await listen(server);
+  });
+
+  afterAll(async () => {
+    await close(server);
+  });
+
+  it("should run the global and the controller interceptor on an AI route", async () => {
+    const result = await post(port, "/guarded/chat", {messages: [{role: "user", content: "hi"}]});
+    expect(result.status).toBe(200);
+    expect(interceptorCalls.map(item => item.split(" ")[0])).toEqual(["global", "controller"]);
+    expect(interceptorCalls.join(" ")).toContain("/guarded/chat");
+  });
+
+  it("should let a gating interceptor refuse before the model is reached", async () => {
+    const result = await post(port, "/denied/chat", {messages: [{role: "user", content: "hi"}]});
+    expect(result.status).toBe(403);
+    expect(JSON.parse(result.body).message).toBe("denied");
+    expect(interceptorCalls[interceptorCalls.length - 1]).toBe("denied");
+  });
+});
+
+describe("pipeAI client disconnect", () => {
+
+  let server: ReturnType<typeof createServer>;
+  let port: number;
+
+  beforeAll(async () => {
+    server = createServer();
+    await pipeServer(server, SlowApp);
+    await pipeAI(server, SlowApp);
+    port = await listen(server);
+  });
+
+  afterAll(async () => {
+    await close(server);
+  });
+
+  it("should abort the generation when the client goes away", async () => {
+    lastSignal = undefined;
+    const data = JSON.stringify({messages: [{role: "user", content: "hi"}]});
+    await new Promise<void>(resolve => {
+      const request = httpRequest({
+        port,
+        path: "/slow/chat",
+        method: "POST",
+        headers: {"content-type": "application/json", "content-length": Buffer.byteLength(data)}
+      }, response => {
+        response.once("data", () => {
+          request.destroy();
+          resolve();
+        });
+      });
+      request.on("error", () => resolve());
+      request.write(data);
+      request.end();
+    });
+    await waitFor(() => lastSignal?.aborted === true);
+    expect(lastSignal?.aborted).toBe(true);
+  });
+
+  it("should still serve the next request after a disconnect", async () => {
+    const result = await post(port, "/slow/chat", {messages: [{role: "user", content: "hi"}]});
+    expect(result.status).toBe(200);
+    expect(deltasOf(result.body).length).toBe(80);
+  });
+});
+
+describe("pipeAI tool loop", () => {
+
+  let server: ReturnType<typeof createServer>;
+  let port: number;
+
+  beforeAll(async () => {
+    server = createServer();
+    await pipeServer(server, LoopApp);
+    await pipeAI(server, LoopApp);
+    port = await listen(server);
+  });
+
+  afterAll(async () => {
+    await close(server);
+  });
+
+  it("should put the tools a route allows into the call", async () => {
+    pendingTool = {toolCallId: "call-1", toolName: "list", input: {limit: 1}};
+    const result = await post(port, "/loop/chat", {messages: [{role: "user", content: "hi"}]});
+    expect(result.status).toBe(200);
+    expect(result.body).toContain("tool-input-available");
+    /**
+     * The SDK reports a tool call it cannot resolve as a `tool-input-error` part, naming the tools
+     * that were available - so the absence of one is the proof that the tool set this route built
+     * reached `streamText`: scanning, building and the allowlist in a single assertion.
+     *
+     * `MockLanguageModelV4` does not drive the execution itself: a standalone probe against the SDK
+     * shows a registered tool producing no part at all and an unregistered one producing an error,
+     * with `execute` never called in either case. The execution chain is therefore covered against
+     * the real `tool()` in tools-spec, where it does not depend on the double.
+     */
+    expect(result.body).not.toMatch(/tool-(input|output)-error/);
+  });
+
+  it("should leave out a tool the route did not allow", async () => {
+    pendingTool = {toolCallId: "call-2", toolName: "list", input: {}};
+    const result = await post(port, "/loop/boom", {messages: [{role: "user", content: "hi"}]});
+    expect(result.status).toBe(200);
+    /**
+     * The SDK names what was actually available, so this asserts the allowlist reached the call and
+     * not only that something went wrong: `Available tools: boom`.
+     */
+    expect(result.body).toContain("tool-input-error");
+    expect(result.body).toContain("Available tools: boom");
+  });
+
+  it("should stream normally when the model calls no tool", async () => {
+    pendingTool = undefined;
+    const result = await post(port, "/loop/chat", {messages: [{role: "user", content: "hi"}]});
+    expect(result.status).toBe(200);
+    expect(deltasOf(result.body)).toBe("ok");
   });
 });
