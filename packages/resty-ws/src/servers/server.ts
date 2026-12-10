@@ -2,6 +2,7 @@ import {ModuleInjector, SyncModuleInjector, Logger} from "@typeix/resty";
 import {Server as HTTPServer} from "http";
 import {Server as HTTPSServer} from "https";
 import {createSocketHandler, getSocketDefinitions} from "../helpers";
+import {mergeWebSocketConfiguration, webSocketConfigurationOf} from "../decorators/configuration";
 
 /**
  * @since 8.4.0
@@ -20,22 +21,27 @@ export interface ServerConfig {
  * @function
  * @name pipeWebSocket
  * @param {Server} server Server
- * @param {Function} Class module
- * @param {ServerConfig} config
+ * @param {Function} Class module, carrying `@WebSocketConfiguration`
+ * @param {ServerConfig} explicit configuration merged over the decorator, wins per key
  * @returns {ModuleInjector}
  *
  * @description
  * Use httpServer function to httpServer an Module.
+ *
+ * Configuration comes from `@WebSocketConfiguration` on the root module. The third argument is
+ * optional and is merged over it.
  */
 export async function pipeWebSocket(
   server: HTTPServer | HTTPSServer,
   Class: Function,
-  config?: ServerConfig
+  explicit?: ServerConfig
 ): Promise<SyncModuleInjector | ModuleInjector> {
   const MODULE_INJECTOR = "@typeix:moduleInjector";
   if (!Reflect.has(Class, MODULE_INJECTOR)) {
     throw new Error("Rest application server must be initialized, please use await pipeServer(server, Application) first");
   }
+  /** decorator values first, so the explicit argument overrides them per key */
+  const config = mergeWebSocketConfiguration(webSocketConfigurationOf(Class), explicit);
   const moduleInjector = Reflect.get(Class, MODULE_INJECTOR);
   const injector = moduleInjector.getInjector(Class);
   const logger = injector.get(Logger);

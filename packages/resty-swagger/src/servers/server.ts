@@ -4,6 +4,7 @@ import {buildDocument} from "../document/document-builder";
 import {DocumentOptions} from "../document/options";
 import {OpenApiDocument} from "../schema/openapi-types";
 import {normalizeBase, registerSwaggerRoutes, UiOptions} from "../ui/serve";
+import {swaggerConfigurationOf, mergeSwaggerConfiguration} from "../decorators/configuration";
 
 /**
  * Module injector is stored on the root module class by @typeix/resty pipeServer
@@ -29,8 +30,8 @@ const DOCUMENTS = new WeakMap<Function, Map<string, OpenApiDocument>>();
  * @function
  * @name pipeSwagger
  * @param {Server} server http/https/http2 server already piped with `pipeServer`
- * @param {Function} Class root module
- * @param {SwaggerServerConfig} config
+ * @param {Function} Class root module, carrying `@SwaggerConfiguration`
+ * @param {SwaggerServerConfig} explicit configuration merged over the decorator, wins per key
  * @returns {ModuleInjector}
  *
  * @description
@@ -39,17 +40,23 @@ const DOCUMENTS = new WeakMap<Function, Map<string, OpenApiDocument>>();
  * Must run after `await pipeServer(server, Application)`, the document is built
  * from the routes registered by pipeServer so it can never drift from the router.
  *
+ * Configuration comes from `@SwaggerConfiguration` on the root module. The third argument is
+ * optional and is merged over it, `info` and `securitySchemes` one key at a time.
+ *
  * @example
+ * \@SwaggerConfiguration({path: "/docs", info: {title: "API", version: "1.0.0"}})
+ * \@RootModule({shared_providers: [], controllers: []})
+ * class Application {}
+ *
  * const server = createServer();
  * await pipeServer(server, Application);
- * await pipeWebSocket(server, Application);
  * await pipeSwagger(server, Application);
  * server.listen(8080);
  */
 export async function pipeSwagger(
   server: Server,
   Class: Function,
-  config?: SwaggerServerConfig
+  explicit?: SwaggerServerConfig
 ): Promise<SyncModuleInjector | ModuleInjector> {
   /**
    * Reflect.has is used on purpose, it matches the guard in pipeWebSocket and
@@ -58,11 +65,13 @@ export async function pipeSwagger(
   if (!Reflect.has(Class, MODULE_INJECTOR)) {
     throw new Error("Rest application server must be initialized, please use await pipeServer(server, Application) first");
   }
+  /** decorator values first, so the explicit argument overrides them per key */
+  const config = mergeSwaggerConfiguration(swaggerConfigurationOf(Class), explicit);
   const moduleInjector: SyncModuleInjector | ModuleInjector = Reflect.get(Class, MODULE_INJECTOR);
   const injector = moduleInjector.getInjector(Class);
   const router: Router = injector.get(Router);
   const logger: Logger = injector.has(Logger) ? injector.get(Logger) : undefined;
-  const base = normalizeBase(config?.path);
+  const base = normalizeBase(config.path);
   const piped = PIPE_STATE.get(Class) ?? new Set<string>();
   if (piped.has(base)) {
     logger?.warn(`Swagger is already piped on ${base}`);

@@ -35,7 +35,9 @@ npm i @typeix/resty-swagger
 ```ts
 import {createServer} from "http";
 import {pipeServer, Controller, GET, POST, Inject, PathParam, RootModule} from "@typeix/resty";
-import {pipeSwagger, ApiProperty, ApiResponse, ApiTags, ApiOperation} from "@typeix/resty-swagger";
+import {
+  SwaggerConfiguration, pipeSwagger, ApiProperty, ApiResponse, ApiTags, ApiOperation
+} from "@typeix/resty-swagger";
 
 class UserDto {
   @ApiProperty({example: "u-1"})
@@ -57,6 +59,10 @@ class UsersController {
   }
 }
 
+@SwaggerConfiguration({
+  path: "/docs",
+  info: {title: "Users API", version: "1.0.0"}
+})
 @RootModule({shared_providers: [], controllers: [UsersController]})
 class Application {
 }
@@ -64,10 +70,7 @@ class Application {
 async function bootstrap() {
   const server = createServer();
   await pipeServer(server, Application);
-  await pipeSwagger(server, Application, {
-    path: "/docs",
-    info: {title: "Users API", version: "1.0.0"}
-  });
+  await pipeSwagger(server, Application);
   server.listen(8080);
 }
 ```
@@ -83,7 +86,14 @@ root module class, exactly like `pipeWebSocket` does.
 
 ## Decorators
 
-All decorators are metadata only, they never change runtime behavior.
+The `@Api*` decorators are metadata only, they never change runtime behavior. `@SwaggerConfiguration` is the
+exception: `pipeSwagger` reads it when it builds the document.
+
+### Configuration
+
+| Decorator | Level | Purpose |
+|---|---|---|
+| `@SwaggerConfiguration({…})` | root module | document and ui configuration |
 
 ### Operations
 
@@ -188,23 +198,60 @@ generics and arrays of models, because TypeScript erases those types at runtime.
 
 Every unknown option (`minLength`, `format`, `additionalProperties`, ...) is copied into the property schema.
 
-## Options
+## Configuration on the root module
 
-`pipeSwagger` accepts document options and ui options in one object:
-
-## Interceptors and security
-
-The `/docs` routes are registered through `createRouteHandler`, the same path an application controller takes, so
-`ServerConfig.interceptors`, `@OnError` and per controller providers apply to them:
+Document and ui configuration is declared on the root module with `@SwaggerConfiguration`, the same way
+`@GraphQLConfiguration`, `@GrpcConfiguration` and `@StompConfiguration` declare theirs:
 
 ```ts
-await pipeServer(server, Application, {interceptors: [AuthInterceptor]});
-await pipeSwagger(server, Application, {path: "/docs"});
+@SwaggerConfiguration({
+  path: "/docs",
+  info: {title: "Users API", version: "1.0.0"},
+  securitySchemes: {bearerAuth: {type: "http", scheme: "bearer", bearerFormat: "JWT"}}
+})
+@RootModule({shared_providers: [], controllers: [UsersController]})
+class Application {
+}
+
+await pipeServer(server, Application);
+await pipeSwagger(server, Application);
 ```
 
-An interceptor that returns a value denies the request, so the same one that protects the application routes decides
-whether the documentation is public. The swagger package carries no auth options of its own; without a chain in front
-of it, the documentation of a protected API is readable by anyone.
+The decorator belongs on the class passed to **both** `pipeServer` and `pipeSwagger`. On a feature module it has no
+effect, because `pipeSwagger` only reads the root module.
+
+Values are validated when the class is defined:
+
+```
+@SwaggerConfiguration: ui must be one of swagger, scalar, redoc, none, received "slides"
+@SwaggerConfiguration: servers[0] must be an object with a non empty url
+@SwaggerConfiguration: exclude[0] must be a controller class, received "nope"
+```
+
+### The third argument
+
+`pipeSwagger(server, Class, config)` still takes a configuration object. It is merged **over** the decorator and wins
+per key, with two exceptions that make the merge useful rather than lossy:
+
+- **`info` and `securitySchemes` merge one key at a time.** An argument that sets only `info.version` keeps the
+  declared `title`; a scheme the argument never mentions survives.
+- **Arrays are replaced whole.** `servers`, `tags`, `security`, `include` and `exclude` keep their content as the
+  point: a declared server list paired with an explicit one would serve half of each.
+
+```ts
+/** keeps the declared title, replaces the version, keeps bearerAuth */
+await pipeSwagger(server, Application, {info: {version: "2.0.0"}});
+```
+
+| Function | Purpose |
+|---|---|
+| `SwaggerConfiguration(config)` | declare the configuration on the root module |
+| `swaggerConfigurationOf(Class)` | read what was declared, `undefined` when absent |
+| `mergeSwaggerConfiguration(declared, explicit)` | combine the two, explicit wins per key |
+
+## Options
+
+`pipeSwagger` accepts document options and ui options in one object, and so does `@SwaggerConfiguration`:
 
 | Option | Default | Description |
 |---|---|---|
@@ -223,6 +270,20 @@ of it, the documentation of a protected API is readable by anyone.
 | `assets` | resolved `swagger-ui-dist` | directory with self hosted assets |
 | `yaml` | `false` | serve `/openapi.yaml` |
 | `title` | document title | page title |
+
+## Interceptors and security
+
+The `/docs` routes are registered through `createRouteHandler`, the same path an application controller takes, so
+`ServerConfig.interceptors`, `@OnError` and per controller providers apply to them:
+
+```ts
+await pipeServer(server, Application, {interceptors: [AuthInterceptor]});
+await pipeSwagger(server, Application);
+```
+
+An interceptor that returns a value denies the request, so the same one that protects the application routes decides
+whether the documentation is public. The swagger package carries no auth options of its own; without a chain in front
+of it, the documentation of a protected API is readable by anyone.
 
 ## Programmatic usage
 

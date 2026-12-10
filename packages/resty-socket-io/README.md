@@ -76,6 +76,7 @@ bootstrap();
 
 | Decorator | Level | Purpose |
 |---|---|---|
+| `@SocketIOConfiguration({socketOptions, hartBeatTimeout, useSyncInjector})` | root module | transport configuration |
 | `@SocketIOController({socketOptions})` | class | declare a Socket.IO controller |
 | `@Subscribe(event, namespace?)` | method | handle an incoming event, `namespace` defaults to `"/"` |
 | `@Args()` | parameter | inject every event argument |
@@ -85,6 +86,71 @@ bootstrap();
 
 Socket.IO middleware is implemented by a class matching the `Middleware` interface (`use(socket, next)`); the package
 exports `Middleware` and `MiddlewareClass` as types.
+
+## Configuration on the root module
+
+Transport configuration is declared on the root module with `@SocketIOConfiguration`, the same way
+`@GraphQLConfiguration`, `@GrpcConfiguration` and `@StompConfiguration` declare theirs:
+
+```ts
+@SocketIOConfiguration({
+  hartBeatTimeout: 15000,
+  socketOptions: {cors: {origin: "*"}, pingInterval: 10000}
+})
+@RootModule({
+  shared_providers: [],
+  controllers: [ChatController]
+})
+class Application {
+
+}
+
+await pipeServer(server, Application);
+await pipeWebSocket(server, Application);
+```
+
+The decorator belongs on the class passed to **both** `pipeServer` and `pipeWebSocket`. On a feature module it has no
+effect, because `pipeWebSocket` only reads the root module.
+
+| Option | Default | Description |
+|---|---|---|
+| `socketOptions` | `{}` | socket.io `ServerOptions`, see the Socket.IO documentation |
+| `hartBeatTimeout` | `30000` | milliseconds between keep alive pings |
+| `useSyncInjector` | `false` | build connection injectors synchronously instead of asynchronously |
+
+Values are validated when the class is defined:
+
+```
+@SocketIOConfiguration: hartBeatTimeout must be a positive integer in milliseconds, received 0
+@SocketIOConfiguration: socketOptions must be a socket.io server options object
+```
+
+### The third argument
+
+`pipeWebSocket(server, Class, config)` still takes a configuration object. It is merged **over** the decorator and
+wins per key, and `socketOptions` merges **one key at a time**:
+
+```ts
+/** keeps the declared cors, replaces pingInterval */
+await pipeWebSocket(server, Application, {socketOptions: {pingInterval: 5000}});
+```
+
+Three levels declare socket options, and the narrowest wins per key:
+
+| Level | Wins over |
+|---|---|
+| `@SocketIOController({socketOptions})` | the argument and the decorator |
+| the third argument of `pipeWebSocket` | `@SocketIOConfiguration` |
+| `@SocketIOConfiguration` | the socket.io defaults |
+
+| Function | Purpose |
+|---|---|
+| `SocketIOConfiguration(config)` | declare the configuration on the root module |
+| `socketIOConfigurationOf(Class)` | read what was declared, `undefined` when absent |
+| `mergeSocketIOConfiguration(declared, explicit)` | combine the two, explicit wins per key |
+
+The name carries the `SocketIO` prefix because `@typeix/resty-ws` exports a `pipeWebSocket` of its own and the two
+configurations are not interchangeable.
 
 ## Lifecycle
 

@@ -169,6 +169,49 @@ function toolProvider(): any {
   return new MockProviderV4({languageModels: {m1: model}});
 }
 
+/**
+ * What the middleware chain and the provider saw, in order.
+ */
+const middlewareCalls: Array<any> = [];
+
+/**
+ * A middleware that rewrites the temperature and records what it was handed.
+ *
+ * The end to end case is the hand off: `@AIConfiguration({middleware})` is read at boot, given to
+ * `createProviderRegistry`, and applied to the model a route calls. Nothing in this package wraps a
+ * model itself, so a middleware that fires proves the whole chain and not only the configuration.
+ *
+ * @param temperature the value the provider should be called with
+ */
+function temperatureMiddleware(temperature: number): any {
+  return {
+    specificationVersion: "v4",
+    transformParams: async ({type, params}: any): Promise<any> => {
+      middlewareCalls.push({hook: "transform", type, temperature: params.temperature});
+      return {...params, temperature};
+    }
+  };
+}
+
+/**
+ * A provider that reports the temperature it was finally called with.
+ */
+function middlewareProvider(): any {
+  const model = new MockLanguageModelV4({
+    provider: "fake",
+    modelId: "m1",
+    doStream: async (options: any): Promise<any> => {
+      middlewareCalls.push({hook: "doStream", temperature: options.temperature});
+      return {stream: textStream("middleware ok", 2)};
+    },
+    doGenerate: async (options: any): Promise<any> => {
+      middlewareCalls.push({hook: "doGenerate", temperature: options.temperature});
+      return {content: [{type: "text", text: "middleware ok"}], finishReason: "stop", usage: USAGE};
+    }
+  });
+  return new MockProviderV4({languageModels: {m1: model}});
+}
+
 @Injectable()
 class Notes {
   private readonly items: Array<string> = ["first"];
@@ -457,6 +500,36 @@ class LoopModule {
 @AIConfiguration({providers: [{name: "fake", type: "factory", factory: toolProvider}], separator: ">"})
 @RootModule({shared_providers: [], controllers: [], imports: [LoopModule]})
 class LoopApp {
+}
+
+@AIController({path: "/middleware"})
+class MiddlewareController {
+  @Inject() private engine: AiEngine;
+
+  @Chat({model: "fake>m1"})
+  async chat(@Messages() messages: Array<any>): Promise<void> {
+    void messages;
+  }
+
+  /** a buffered call, so the chain is exercised on the `generateText` side as well */
+  @Complete({model: "fake>m1"})
+  async complete(@Prompt() prompt: string): Promise<any> {
+    const result = await this.engine.generate({prompt, model: "fake>m1"});
+    return {text: await result.text};
+  }
+}
+
+@Module({providers: [], controllers: [MiddlewareController]})
+class MiddlewareModule {
+}
+
+@AIConfiguration({
+  providers: [{name: "fake", type: "factory", factory: middlewareProvider}],
+  separator: ">",
+  middleware: [temperatureMiddleware(0.25)]
+})
+@RootModule({shared_providers: [], controllers: [], imports: [MiddlewareModule]})
+class MiddlewareApp {
 }
 
 interface HttpResult {
@@ -816,5 +889,49 @@ describe("pipeAI tool loop", () => {
     const result = await post(port, "/loop/chat", {messages: [{role: "user", content: "hi"}]});
     expect(result.status).toBe(200);
     expect(deltasOf(result.body)).toBe("ok");
+  });
+});
+
+describe("pipeAI middleware", () => {
+
+  let server: ReturnType<typeof createServer>;
+  let port: number;
+
+  beforeAll(async () => {
+    server = createServer();
+    await pipeServer(server, MiddlewareApp);
+    await pipeAI(server, MiddlewareApp);
+    port = await listen(server);
+  });
+
+  afterAll(async () => {
+    await close(server);
+  });
+
+  it("should run the configured middleware on a streamed call", async () => {
+    middlewareCalls.length = 0;
+    const result = await post(port, "/middleware/chat", {messages: [{role: "user", content: "hi"}]});
+    expect(result.status).toBe(200);
+    expect(deltasOf(result.body)).toBe("middleware ok");
+    /**
+     * Neither the route nor the application set a temperature, so the only value the provider could
+     * have been called with is the one the middleware rewrote it to: the chain reached the model,
+     * and not only the configuration.
+     */
+    expect(middlewareCalls).toEqual([
+      {hook: "transform", type: "stream", temperature: undefined},
+      {hook: "doStream", temperature: 0.25}
+    ]);
+  });
+
+  it("should run the configured middleware on a buffered call", async () => {
+    middlewareCalls.length = 0;
+    const result = await post(port, "/middleware/complete", {prompt: "hi"});
+    expect(result.status).toBe(200);
+    expect(JSON.parse(result.body).text).toBe("middleware ok");
+    expect(middlewareCalls).toEqual([
+      {hook: "transform", type: "generate", temperature: undefined},
+      {hook: "doGenerate", temperature: 0.25}
+    ]);
   });
 });

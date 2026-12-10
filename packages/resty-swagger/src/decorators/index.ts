@@ -19,3 +19,9 @@ export {
 } from "./api-request";
 export {ApiResponse, ApiProduces, ApiResponseOptions} from "./api-response";
 export {ApiSecurity, ApiBearerAuth, ApiSecurityOptions} from "./api-security";
+export {
+  SWAGGER_CONFIGURATION,
+  SwaggerConfiguration,
+  swaggerConfigurationOf,
+  mergeSwaggerConfiguration
+} from "./configuration";

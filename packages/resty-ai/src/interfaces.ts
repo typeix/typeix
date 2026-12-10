@@ -124,7 +124,12 @@ export declare type AiProviderType =
 export interface AiProviderDescriptor {
   /** namespace of the models of this descriptor, the part before the separator */
   name: string;
-  /** which SDK package builds it, defaults to `"openai-compatible"` when a `baseURL` is given */
+  /**
+   * which SDK package builds it.
+   *
+   * A descriptor needs either this or `factory`, and there is no default: a `baseURL` alone does not
+   * make it `"openai-compatible"`, it is refused at declaration time.
+   */
   type?: AiProviderType;
   /** API key, falls back to the conventional environment variable of the family */
   apiKey?: string;

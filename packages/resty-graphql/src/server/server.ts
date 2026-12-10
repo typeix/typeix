@@ -20,6 +20,7 @@ import {scanResolversFromInjector} from "../resolvers/resolver-scanner";
 import {createGraphQLHandler, GraphQLHandlerConfig} from "./handler";
 import {GraphQLEndpoints, GRAPHQL_HANDLER, GRAPHQL_SDL} from "./endpoints";
 import {normalizePath} from "./path";
+import {graphqlConfigurationOf, mergeGraphQLConfiguration} from "../decorators/configuration";
 
 /**
  * Module injector is stored on the root module class by @typeix/resty pipeServer
@@ -49,8 +50,8 @@ const SCHEMAS = new WeakMap<Function, Map<string, GraphQLSchema>>();
  * @function
  * @name pipeGraphQL
  * @param {Server} server http/https/http2 server already piped with `pipeServer`
- * @param {Function} Class root module
- * @param {GraphQLServerConfig} config
+ * @param {Function} Class root module, carrying `@GraphQLConfiguration`
+ * @param {GraphQLServerConfig} explicit configuration merged over the decorator, wins per key
  * @returns {ModuleInjector}
  *
  * @description
@@ -59,25 +60,35 @@ const SCHEMAS = new WeakMap<Function, Map<string, GraphQLSchema>>();
  * Must run after `await pipeServer(server, Application)`; resolvers are read from
  * the live module injector so the schema matches what dependency injection provides.
  *
+ * Configuration comes from `@GraphQLConfiguration` on the root module. The third argument is
+ * optional and is merged over it, so a second mount on another path or a test with different
+ * limits needs neither a new class nor a change to the declared one.
+ *
  * @example
+ * \@GraphQLConfiguration({path: "/graphql", maxDepth: 12})
+ * \@RootModule({shared_providers: [], controllers: []})
+ * class Application {}
+ *
  * const server = createServer();
  * await pipeServer(server, Application);
- * await pipeGraphQL(server, Application, {path: "/graphql"});
+ * await pipeGraphQL(server, Application);
  * server.listen(8080);
  */
 export async function pipeGraphQL(
   server: Server,
   Class: Function,
-  config?: GraphQLServerConfig
+  explicit?: GraphQLServerConfig
 ): Promise<SyncModuleInjector | ModuleInjector> {
   if (!Reflect.has(Class, MODULE_INJECTOR)) {
     throw new Error("Rest application server must be initialized, please use await pipeServer(server, Application) first");
   }
+  /** decorator values first, so the explicit argument overrides them per key */
+  const config = mergeGraphQLConfiguration(graphqlConfigurationOf(Class), explicit);
   const moduleInjector: SyncModuleInjector | ModuleInjector = Reflect.get(Class, MODULE_INJECTOR);
   const injector = moduleInjector.getInjector(Class);
   const router: Router = injector.get(Router);
   const logger: Logger = injector.has(Logger) ? injector.get(Logger) : undefined;
-  const base = normalizePath(config?.path);
+  const base = normalizePath(config.path);
   const piped = PIPE_STATE.get(Class) ?? new Set<string>();
   if (piped.has(base)) {
     logger?.warn(`GraphQL is already piped on ${base}`);
@@ -88,7 +99,7 @@ export async function pipeGraphQL(
 
   const definitions = scanResolversFromInjector(moduleInjector);
   const result = buildSchema(definitions, {
-    strict: config?.strict,
+    strict: config.strict,
     instanceFor: createInstanceResolver(moduleInjector)
   });
   const schemas = SCHEMAS.get(Class) ?? new Map<string, GraphQLSchema>();
@@ -102,17 +113,17 @@ export async function pipeGraphQL(
   const handler = createGraphQLHandler({
     schema: result.schema,
     moduleInjector,
-    introspection: config?.introspection,
-    maxBatchSize: config?.maxBatchSize,
-    contextFactory: config?.contextFactory,
-    ui: config?.ui,
-    title: config?.title,
-    maxDepth: config?.maxDepth,
-    maxFieldCount: config?.maxFieldCount,
-    maskErrors: config?.maskErrors,
-    maskedMessage: config?.maskedMessage,
-    includeExtensions: config?.includeExtensions,
-    onError: config?.onError
+    introspection: config.introspection,
+    maxBatchSize: config.maxBatchSize,
+    contextFactory: config.contextFactory,
+    ui: config.ui,
+    title: config.title,
+    maxDepth: config.maxDepth,
+    maxFieldCount: config.maxFieldCount,
+    maskErrors: config.maskErrors,
+    maskedMessage: config.maskedMessage,
+    includeExtensions: config.includeExtensions,
+    onError: config.onError
   });
   /**
    * Register through `createRouteHandler`, the same path an application controller takes, so
@@ -120,7 +131,7 @@ export async function pipeGraphQL(
    * `router.post(path, handler)` bypasses the pipeline entirely.
    */
   const serverConfig = injector.has(SERVER_CONFIG) ? injector.get(SERVER_CONFIG) : undefined;
-  const sdl = config?.sdl === true ? printSchema(result.schema) : "";
+  const sdl = config.sdl === true ? printSchema(result.schema) : "";
   const providers: Array<IProvider> = [
     {provide: GRAPHQL_HANDLER, useValue: handler},
     {provide: GRAPHQL_SDL, useValue: sdl}
@@ -136,7 +147,7 @@ export async function pipeGraphQL(
   };
   add("execute", POST, base);
   add("read", GET, base);
-  if (config?.sdl === true) {
+  if (config.sdl === true) {
     add("schema", GET, `${base}/schema.graphql`);
   }
   logger?.info(

@@ -1,6 +1,14 @@
 import {AiModelRegistry, buildModelRegistry} from "./registry";
 import {capabilitiesOf, DEFAULT_CAPABILITIES, verifyRouteCapabilities} from "./capabilities";
 import {withDefaults, buildProvider, PROVIDER_PRESETS} from "./descriptors";
+import {aiSdk} from "../helpers/sdk";
+
+/**
+ * The SDK test doubles live behind the `ai/test` subpath, which Node resolves at runtime but the
+ * CommonJS resolution this package compiles with does not - hence the require, and hence the
+ * untyped binding rather than an import that would not typecheck.
+ */
+const {MockLanguageModelV4, MockProviderV4} = require("ai/test");
 
 /**
  * A provider the SDK registry accepts: an object with a `languageModel` accessor.
@@ -198,5 +206,181 @@ describe("capabilities", () => {
     );
     expect(diagnostics).toEqual([]);
     expect(verifyRouteCapabilities([{route: "POST /x", kind: "chat"}], () => undefined, false)).toEqual([]);
+  });
+});
+
+/**
+ * The bridge between `@AIConfiguration({middleware})` and the models.
+ *
+ * This package never wraps a model itself: the chain is handed to `createProviderRegistry`, which
+ * applies it to every model it resolves. What is therefore worth proving is only that the hand off
+ * happens and that the SDK honours it - a recording middleware on one side, a provider that reports
+ * the parameters it was finally called with on the other.
+ */
+describe("middleware bridge", () => {
+
+  const usage = {
+    inputTokens: {total: 11, noCache: 11, cacheRead: 0, cacheWrite: 0},
+    outputTokens: {total: 7, text: 7, reasoning: 0}
+  };
+
+  /** the hooks and the provider call, in the order they ran */
+  let seen: Array<any>;
+
+  /** a fresh stream per call: a `ReadableStream` has a single consumer */
+  function textStream(): ReadableStream {
+    return new ReadableStream({
+      start(controller): void {
+        controller.enqueue({type: "stream-start", warnings: []});
+        controller.enqueue({type: "text-start", id: "0"});
+        controller.enqueue({type: "text-delta", id: "0", delta: "hi"});
+        controller.enqueue({type: "text-end", id: "0"});
+        controller.enqueue({type: "finish", finishReason: "stop", usage});
+        controller.close();
+      }
+    });
+  }
+
+  /**
+   * A provider whose model reports the parameters it was called with.
+   *
+   * @param namespace the provider name, so two of them can be told apart
+   * @returns the provider, and the bare model behind it
+   */
+  function recordingProvider(namespace = "fake"): {model: any; provider: any} {
+    const model = new MockLanguageModelV4({
+      provider: namespace,
+      modelId: "m1",
+      doGenerate: async (options: any): Promise<any> => {
+        seen.push({hook: "doGenerate", temperature: options.temperature});
+        return {content: [{type: "text", text: "hi"}], finishReason: "stop", usage};
+      },
+      doStream: async (options: any): Promise<any> => {
+        seen.push({hook: "doStream", temperature: options.temperature});
+        return {stream: textStream()};
+      }
+    });
+    return {model, provider: new MockProviderV4({languageModels: {m1: model}})};
+  }
+
+  /**
+   * A middleware that records what it was handed and rewrites the temperature.
+   *
+   * @param name tells the middlewares of the ordering case apart
+   * @param temperature the value the rest of the chain and the provider should see
+   */
+  function recorder(name: string, temperature: number): any {
+    return {
+      specificationVersion: "v4",
+      transformParams: async ({type, params}: any): Promise<any> => {
+        seen.push({hook: `transform:${name}`, type, temperature: params.temperature});
+        return {...params, temperature};
+      },
+      wrapGenerate: async ({doGenerate, params}: any): Promise<any> => {
+        seen.push({hook: `wrapGenerate:${name}`, temperature: params.temperature});
+        return doGenerate(params);
+      },
+      wrapStream: async ({doStream, params}: any): Promise<any> => {
+        seen.push({hook: `wrapStream:${name}`, temperature: params.temperature});
+        return doStream(params);
+      }
+    };
+  }
+
+  /**
+   * A registry over one recording provider.
+   *
+   * @param middleware the chain `@AIConfiguration` would have declared
+   */
+  async function registryOf(middleware?: Array<any>): Promise<{registry: AiModelRegistry; bare: any}> {
+    const {model, provider} = recordingProvider();
+    const registry = await buildModelRegistry({
+      providers: [{name: "fake", type: "factory", factory: () => provider}],
+      separator: ">",
+      middleware
+    });
+    return {registry, bare: model};
+  }
+
+  beforeEach(() => {
+    seen = [];
+  });
+
+  it("should hand out a model the sdk wrapped with the configured middleware", async () => {
+    const {registry, bare} = await registryOf([recorder("first", 0.5)]);
+    const model = registry.languageModel("fake>m1");
+    expect(model).not.toBe(bare);
+    /** the wrapper keeps the identity a route names a model by */
+    expect(model.specificationVersion).toBe("v4");
+    expect(model.provider).toBe("fake");
+    expect(model.modelId).toBe("m1");
+    /**
+     * The SDK registry builds a fresh wrapper per lookup, so the cache in `AiModelRegistry` is what
+     * keeps one model - and one wrap - per id for the life of the application.
+     */
+    expect(registry.languageModel("fake>m1")).toBe(model);
+  });
+
+  it("should run the middleware before the call, and let its change reach the provider", async () => {
+    const {registry} = await registryOf([recorder("first", 0.5)]);
+    await aiSdk().generateText({model: registry.languageModel("fake>m1"), prompt: "hi", temperature: 0.9});
+    expect(seen).toEqual([
+      {hook: "transform:first", type: "generate", temperature: 0.9},
+      {hook: "wrapGenerate:first", temperature: 0.5},
+      {hook: "doGenerate", temperature: 0.5}
+    ]);
+  });
+
+  it("should tell a streaming call from a buffered one", async () => {
+    const {registry} = await registryOf([recorder("first", 0.5)]);
+    const sdk = aiSdk();
+    const model = registry.languageModel("fake>m1");
+    await sdk.generateText({model, prompt: "hi", temperature: 0.9});
+    await sdk.streamText({model, prompt: "hi", temperature: 0.9}).text;
+    expect(seen.map(item => item.hook)).toEqual([
+      "transform:first", "wrapGenerate:first", "doGenerate",
+      "transform:first", "wrapStream:first", "doStream"
+    ]);
+    expect(seen.filter(item => item.type !== undefined).map(item => item.type)).toEqual(["generate", "stream"]);
+  });
+
+  it("should apply the chain in the declared order", async () => {
+    const {registry} = await registryOf([recorder("outer", 0.1), recorder("inner", 0.2)]);
+    await aiSdk().generateText({model: registry.languageModel("fake>m1"), prompt: "hi", temperature: 0.9});
+    /**
+     * The first middleware transforms first and the last sits directly around the model, so each one
+     * sees what the one before it produced. That is what makes the concatenation in
+     * `mergeAIConfiguration` an order and not a set.
+     */
+    expect(seen.map(item => `${item.hook}:${item.temperature}`)).toEqual([
+      "transform:outer:0.9", "wrapGenerate:outer:0.1",
+      "transform:inner:0.1", "wrapGenerate:inner:0.2",
+      "doGenerate:0.2"
+    ]);
+  });
+
+  it("should wrap the models of every declared provider", async () => {
+    const first = recordingProvider("fake");
+    const second = recordingProvider("other");
+    const registry = await buildModelRegistry({
+      providers: [
+        {name: "fake", type: "factory", factory: () => first.provider},
+        {name: "other", type: "factory", factory: () => second.provider}
+      ],
+      separator: ">",
+      middleware: [recorder("only", 0.5)]
+    });
+    await aiSdk().generateText({model: registry.languageModel("fake>m1"), prompt: "hi"});
+    await aiSdk().generateText({model: registry.languageModel("other>m1"), prompt: "hi"});
+    expect(seen.filter(item => item.hook === "transform:only")).toHaveLength(2);
+    expect(seen.filter(item => item.hook === "doGenerate").map(item => item.temperature)).toEqual([0.5, 0.5]);
+  });
+
+  it("should leave the model bare when no middleware is configured", async () => {
+    const {registry, bare} = await registryOf();
+    expect(registry.languageModel("fake>m1")).toBe(bare);
+    const empty = await registryOf([]);
+    expect(empty.registry.languageModel("fake>m1")).toBe(empty.bare);
+    expect(seen).toEqual([]);
   });
 });
