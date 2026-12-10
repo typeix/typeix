@@ -1,6 +1,6 @@
 {
   "name": "@typeix/resty-ai",
-  "version": "9.5.1",
+  "version": "9.6.0",
   "description": "AI SDK integration for the resty framework: dependency injected models, tools and streaming agent endpoints",
   "main": "dist/index.js",
   "scripts": {
@@ -41,11 +41,11 @@
     "node": "^26.0.0"
   },
   "peerDependencies": {
-    "ai": "^7.0.0",
-    "@ai-sdk/openai": "^4.0.0",
     "@ai-sdk/anthropic": "^4.0.0",
     "@ai-sdk/google": "^4.0.0",
+    "@ai-sdk/openai": "^4.0.0",
     "@ai-sdk/openai-compatible": "^3.0.0",
+    "ai": "^7.0.0",
     "zod": "^3.25.76 || ^4.1.8"
   },
   "peerDependenciesMeta": {
@@ -66,22 +66,22 @@
     }
   },
   "devDependencies": {
+    "@ai-sdk/anthropic": "^4.0.0",
+    "@ai-sdk/google": "^4.0.0",
+    "@ai-sdk/openai": "^4.0.0",
+    "@ai-sdk/openai-compatible": "^3.0.0",
     "@babel/core": "^7.28.0",
     "@babel/preset-env": "^7.28.0",
     "ai": "^7.0.0",
-    "@ai-sdk/openai": "^4.0.0",
-    "@ai-sdk/anthropic": "^4.0.0",
-    "@ai-sdk/google": "^4.0.0",
-    "@ai-sdk/openai-compatible": "^3.0.0",
     "babel-jest": "^30.5.2",
     "zod": "^4.1.8"
   },
   "dependencies": {
-    "@typeix/di": "^9.5.1",
-    "@typeix/metadata": "^9.5.1",
-    "@typeix/modules": "^9.5.1",
-    "@typeix/resty": "^9.5.1",
-    "@typeix/router": "^9.5.1",
-    "@typeix/utils": "^9.5.1"
+    "@typeix/di": "^9.6.0",
+    "@typeix/metadata": "^9.6.0",
+    "@typeix/modules": "^9.6.0",
+    "@typeix/resty": "^9.6.0",
+    "@typeix/router": "^9.6.0",
+    "@typeix/utils": "^9.6.0"
   }
 }
