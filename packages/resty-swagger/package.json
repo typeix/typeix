@@ -1,6 +1,6 @@
 {
   "name": "@typeix/resty-swagger",
-  "version": "9.6.0",
+  "version": "9.6.1",
   "description": "OpenAPI (Swagger) document generation and UI for the resty framework",
   "main": "dist/index.js",
   "scripts": {
@@ -35,12 +35,12 @@
     "node": "^26.0.0"
   },
   "dependencies": {
-    "@typeix/di": "^9.6.0",
-    "@typeix/metadata": "^9.6.0",
-    "@typeix/modules": "^9.6.0",
-    "@typeix/resty": "^9.6.0",
-    "@typeix/router": "^9.6.0",
-    "@typeix/utils": "^9.6.0"
+    "@typeix/di": "^9.6.1",
+    "@typeix/metadata": "^9.6.1",
+    "@typeix/modules": "^9.6.1",
+    "@typeix/resty": "^9.6.1",
+    "@typeix/router": "^9.6.1",
+    "@typeix/utils": "^9.6.1"
   },
   "gitHead": "a61fa9f5edcdfb3eff3b413a867bb79cf0c5cd87"
 }
