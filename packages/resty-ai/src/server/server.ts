@@ -19,7 +19,8 @@ import {
   AI_TOOLS,
   AI_USAGE,
   AiChatOptions,
-  AIServerConfig
+  AIServerConfig,
+  AiToolDefinition
 } from "../interfaces";
 import {verifyRouteCapabilities, AiRouteCheck} from "../models/capabilities";
 import {AiModelRegistry, buildModelRegistry} from "../models/registry";
@@ -43,6 +44,15 @@ export const MODULE_INJECTOR = "@typeix:moduleInjector";
 const PIPED = new WeakMap<Function, boolean>();
 
 /**
+ * Configuration keys the model registry is built from.
+ *
+ * Setting one of them in the `pipeAI` argument cannot be answered by the graph, which built the
+ * registry from `@AIConfiguration`, so `pipeAI` rebuilds it and republishes it on the shared
+ * injector. Everything else - `stream`, `limits`, `tools`, `errorMasking` - only needs an engine.
+ */
+const REGISTRY_KEYS: Array<keyof AIServerConfig> = ["providers", "default", "aliases", "separator", "middleware"];
+
+/**
  * @since 9.6.0
  * @function
  * @name pipeAI
@@ -52,6 +62,12 @@ const PIPED = new WeakMap<Function, boolean>();
  *
  * Must run after `await pipeServer(server, Application)`; controllers and toolsets are read from
  * the live module injector, so what is served matches what dependency injection provides.
+ *
+ * The AI services themselves are not built here: `@AIConfiguration` publishes `AiModelRegistry`,
+ * `AiUsageTracker`, the tool set and `AiEngine` on the shared injector during the boot phases, so a
+ * controller in any module - not only the root one - can inject them. This function reads what was
+ * published and only rebuilds a value when the explicit configuration argument makes the published
+ * one wrong.
  *
  * Routes are registered through `createRouteDefinition` and `createRouteHandler` - the same path an
  * application controller takes - which is what makes the global interceptor chain, and with it the
@@ -90,34 +106,60 @@ export async function pipeAI(
   }
   PIPED.set(Class, true);
 
-  const registry = await buildModelRegistry(effective);
-  const tools = scanTools(moduleInjector);
-  const usage = new AiUsageTracker();
-  const engine = new AiEngine(registry, tools, usage, effective);
+  /**
+   * The AI services are read from the shared injector, where `@AIConfiguration` published them while
+   * the graph was built - `AiModelRegistry` and `AiUsageTracker` before it, `AI_TOOLS` and
+   * `AiEngine` after it. They are never written per module: module injectors are siblings, and
+   * publishing on the shared injector is what makes one write reach all of them.
+   */
+  const shared: any = moduleInjector.getSharedInjector();
+  let registry: AiModelRegistry = shared.has(AiModelRegistry) ? shared.get(AiModelRegistry) : undefined;
+  let usage: AiUsageTracker = shared.has(AiUsageTracker) ? shared.get(AiUsageTracker) : undefined;
+  let tools: Array<AiToolDefinition> = shared.has(AI_TOOLS) ? shared.get(AI_TOOLS) : undefined;
 
   /**
-   * Published on every module injector, not only the root one.
-   *
-   * `ModuleInjector` parents every module injector to the *shared* injector, so the modules are
-   * siblings: a controller declared in a feature module cannot see a value published on the root.
-   * The class token is published next to the string token because both spellings are used in the
-   * rest of the framework.
+   * An explicit argument that sets a key the registry was built from cannot be answered by the
+   * graph, so the registry is rebuilt and republished. `stream`, `limits` or `errorMasking` only
+   * need a new engine, which is rebuilt whenever the argument is present.
    */
-  const targets = [injector];
-  for (const moduleClass of moduleInjector.getAllMetadata().keys()) {
-    const candidate = moduleInjector.getInjector(moduleClass);
-    if (candidate !== undefined && !targets.includes(candidate)) {
-      targets.push(candidate);
-    }
+  const rebuildsRegistry = config !== undefined && REGISTRY_KEYS.some(key => key in config);
+  if (registry === undefined || rebuildsRegistry) {
+    registry = await buildModelRegistry(effective);
   }
-  for (const target of targets) {
-    target.set(AI_MODEL_REGISTRY, registry);
-    target.set(AiModelRegistry, registry);
-    target.set(AI_ENGINE, engine);
-    target.set(AiEngine, engine);
-    target.set(AI_USAGE, usage);
-    target.set(AiUsageTracker, usage);
-    target.set(AI_TOOLS, tools);
+  if (tools === undefined) {
+    tools = scanTools(moduleInjector);
+  }
+  if (usage === undefined) {
+    usage = new AiUsageTracker();
+  }
+  /**
+   * Reusing the published engine matters: an application service that injected `AiEngine` holds that
+   * instance, so replacing it without a reason would give two engines with one usage tracker.
+   */
+  const engine = config === undefined && shared.has(AiEngine)
+    ? shared.get(AiEngine)
+    : new AiEngine(registry, tools, usage, effective);
+
+  if (!shared.has(AiModelRegistry)) {
+    shared.set(AI_MODEL_REGISTRY, registry);
+    shared.set(AiModelRegistry, registry);
+  } else if (rebuildsRegistry) {
+    shared.override(AI_MODEL_REGISTRY, registry);
+    shared.override(AiModelRegistry, registry);
+  }
+  if (!shared.has(AiEngine)) {
+    shared.set(AI_ENGINE, engine);
+    shared.set(AiEngine, engine);
+  } else if (config !== undefined) {
+    shared.override(AI_ENGINE, engine);
+    shared.override(AiEngine, engine);
+  }
+  if (!shared.has(AiUsageTracker)) {
+    shared.set(AI_USAGE, usage);
+    shared.set(AiUsageTracker, usage);
+  }
+  if (!shared.has(AI_TOOLS)) {
+    shared.set(AI_TOOLS, tools);
   }
 
   const services: AIRouteServices = {

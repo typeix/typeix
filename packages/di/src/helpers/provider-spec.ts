@@ -107,6 +107,10 @@ describe("provider", () => {
       list.set(k2, 4);
     }).toThrow(`${getProviderName(k2)} is already defined in injector, value: 4`);
 
+    /** an explicit replacement is allowed, that is the whole point of `override` */
+    list.override(k2, 5);
+    expect(list.get(k2)).toBe(5);
+
     expect(verifyProviders(null)).toEqual([]);
   });
 });

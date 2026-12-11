@@ -113,7 +113,7 @@ constrained by what metadata can express. See [decorator metadata](#decorator-me
 | [`@typeix/utils`](../packages/utils/README.md) | type predicates, `uuid`, `flatten`, `isEqual` | `isObject`, `uuid`, `flatten` |
 | [`@typeix/metadata`](../packages/metadata/README.md) | decorator plumbing, cached class scans | `createClassDecorator`, `getAllMetadataForTarget`, `getMetadataVersion` |
 | [`@typeix/di`](../packages/di/README.md) | dependency injection and injector hierarchy | `@Injectable`, `@Inject`, `Injector`, `SyncInjector` |
-| [`@typeix/modules`](../packages/modules/README.md) | module graph, `imports` / `exports` | `@Module`, `@RootModule`, `ModuleInjector` |
+| [`@typeix/modules`](../packages/modules/README.md) | module graph, `imports` / `exports`, graph-wide `shared_providers`, bootstrap contributors | `@Module`, `ModuleInjector`, `addBootstrapContributors` |
 | [`@typeix/router`](../packages/router/README.md) | http / https / http2 routing | `Router`, `RouteRule`, `RouteParser` |
 | [`@typeix/logger`](../packages/logger/README.md) | Pino wrapper with `isLevelEnabled` | `Logger` |
 | [`@typeix/resty`](../packages/resty/README.md) | the framework | `pipeServer`, `@Controller`, `@GET`, `@PathParam` |
@@ -281,7 +281,13 @@ Resolvers in `resty-graphql` follow the same idea with a per-request child injec
 initialised once, and an `export` binds the token to the *resolved instance* of the owning module. A local provider
 always wins over an exported one with the same token.
 
-→ [`@typeix/modules`](../packages/modules/README.md)
+Module injectors are **siblings**: every one of them is a child of a single shared injector, so a value written on one
+module injector is invisible to the others. `shared_providers` — which any module may declare, not only the root — is
+built once on that shared injector, which is the only place a value is visible everywhere. A package that has to build
+something from the finished graph declares a bootstrap contributor (`before-graph` or `after-graph`) instead of writing
+on module injectors afterwards.
+
+→ [`@typeix/modules`](../packages/modules/README.md#shared-providers)
 
 ### Route matching
 
@@ -319,7 +325,7 @@ await pipeServer(server, Application, {interceptors: [AuthInterceptor]});
 | TypeScript | 6.x |
 | Compiler options | `experimentalDecorators: true`, `emitDecoratorMetadata: true` |
 | Module output | CommonJS (`target: es2019`) |
-| Versioning | single version for the whole monorepo (`lerna` fixed mode, currently `9.1.0`) |
+| Versioning | single version for the whole monorepo (`lerna` fixed mode, currently `9.6.0`) |
 
 `emitDecoratorMetadata` is not optional: constructor parameter types reach the injector only through
 `design:paramtypes`.

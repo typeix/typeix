@@ -49,12 +49,14 @@ npm i @types/node typescript --save-dev
 `@Module()` decorator contains metadata information of import modules, export providers and providers to be created. <br />
 `imports` - can only contain modules or module imports <br />
 `exports` - providers to be exported which are created or imported at module creation <br />
-`providers` - list of providers that are created at module creation
+`providers` - list of providers that are created at module creation <br />
+`shared_providers` - providers built once on the shared injector, visible from every module
 ```ts
 export interface IModuleMetadata {
   imports?: Array<Function | IProvider>;
   exports?: Array<Function | IProvider>;
-  providers: Array<Function | IProvider>;
+  providers?: Array<Function | IProvider>;
+  shared_providers?: Array<Function | IProvider>;
 }
 ```
 Extending module decorator in custom projects can be done as following:
@@ -134,7 +136,8 @@ class ApplicationModuleB {
 ## ModuleInjector
 **NOTE:** <br/> By default all providers are immutable, however you can define mutable provider keys. <br />
 If provider is not mutable, and you are trying to create new instance of same provider on current ModuleInjector instance,
-injector will throw error.
+injector will throw error. Boot code that republishes a value it built itself — a transport replacing a service because
+the caller passed another configuration — uses `Injector.override` instead of `set`.
 
 ### Async
 Since version 8.x default Injector behavior is converted to async API, if you want to use sync api you need to use
@@ -143,17 +146,30 @@ it's allowed to use of async/await in factory and return Promises in value provi
 
 `ModuleInjector.createAndResolve(Class, sharedProviders)` special sharedProviders property will create all providers
 which are provided and visible to all modules, however if module have same provider provided in `providers` module metadata,
-new instance will be delivered to that module.
+new instance will be delivered to that module. `shared_providers` declared in any module of the import graph are collected
+as well, so a package can publish one without the application listing it again.
 ```ts
 class ModuleInjector {
-    static createAndResolve(Class: Function | IProvider, sharedProviders: Array<Function | IProvider>, mutableKeys?: Array<any>): Promise<ModuleInjector>;
+    static createAndResolve(
+      Class: Function | IProvider,
+      sharedProviders: Array<Function | IProvider>,
+      mutableKeys?: Array<any>,
+      options?: {config?: unknown}
+    ): Promise<ModuleInjector>;
     get(Class: Function | IProvider): any;
     getInjector(Class: Function | IProvider): Injector;
+    getSharedInjector(): Injector | undefined;
+    getBootstrapContributions(): {providers: Array<IProvider>; interceptors: Array<any>};
     has(Class: IProvider | Function): boolean;
     remove(Class: Function | IProvider): boolean;
     getAllMetadata(): Map<any, IModuleMetadata>;
-    createAndResolveSharedProviders(providers: Array<Function | IProvider>): Promise<Injector>;
-    createAndResolve(Class: Function | IProvider, mutableKeys?: Array<any>): Promise<Injector>;
+    createAndResolveSharedProviders(
+      providers: Array<Function | IProvider>,
+      Class?: Function | IProvider,
+      options?: {config?: unknown}
+    ): Promise<Injector>;
+    createAndResolve(Class: Function | IProvider, sharedInjector: Injector, mutableKeys?: Array<any>): Promise<Injector>;
+    runBootstrapPhase(phase: "before-graph" | "after-graph", Class?: Function | IProvider, options?: {config?: unknown}): Promise<void>;
 }
 ```
 
@@ -167,14 +183,26 @@ const injector = await ModuleInjector.createAndResolve(ApplicationModuleB);
 Sync api is accessible via `ModuleInjector.Sync.createAndResolve(Class, sharedProviders)` or by simply importing `SyncModuleInjector`
 ```ts
 class SyncModuleInjector {
-    static createAndResolve(Class: Function | IProvider, sharedProviders: Array<Function | IProvider>, mutableKeys?: Array<any>): SyncModuleInjector;
+    static createAndResolve(
+      Class: Function | IProvider,
+      sharedProviders: Array<Function | IProvider>,
+      mutableKeys?: Array<any>,
+      options?: {config?: unknown}
+    ): SyncModuleInjector;
     get(Class: Function | IProvider): any;
     getInjector(Class: Function | IProvider): SyncInjector;
+    getSharedInjector(): SyncInjector | undefined;
+    getBootstrapContributions(): {providers: Array<IProvider>; interceptors: Array<any>};
     has(Class: IProvider | Function): boolean;
     remove(Class: Function | IProvider): boolean;
     getAllMetadata(): Map<any, IModuleMetadata>;
-    createAndResolveSharedProviders(providers: Array<Function | IProvider>): SyncInjector;
-    createAndResolve(Class: Function | IProvider, mutableKeys?: Array<any>): SyncInjector;
+    createAndResolveSharedProviders(
+      providers: Array<Function | IProvider>,
+      Class?: Function | IProvider,
+      options?: {config?: unknown}
+    ): SyncInjector;
+    createAndResolve(Class: Function | IProvider, sharedInjector: SyncInjector, mutableKeys?: Array<any>): SyncInjector;
+    runBootstrapPhase(phase: "before-graph" | "after-graph", Class?: Function | IProvider, options?: {config?: unknown}): void;
 }
 ```
 
@@ -203,6 +231,83 @@ bModuleInjector.get(AService) != cModuleInjector.get(AService)
 bModuleInjector.get(AService) != dModuleInjector.get(AService)
 ```
 
+## Shared providers
+
+A provider that more than one module has to see is declared in `shared_providers`, and **any module may declare it**:
+importing the module is enough. Shared providers are built once, before the module injectors exist, on the injector
+every module injector is a child of:
+
+```text
+shared injector            <- shared_providers are built here
+├── root module injector
+├── feature module injector
+└── imported module injector
+```
+
+Module injectors are siblings and `get()` only walks **upward**, so a value written on one module injector is invisible
+to the others, while a value written on the shared injector is resolved from all of them. That is the rule to remember:
+`shared_providers` for anything more than one module has to see, `providers` for everything else.
+
+```ts
+@Injectable()
+class Clock {
+}
+
+@Module({shared_providers: [Clock], providers: []})
+class ClockModule {
+}
+
+@Module({providers: []})
+class FeatureModule {
+}
+
+@Module({imports: [ClockModule, FeatureModule], providers: []})
+class ApplicationModule {
+}
+```
+
+`FeatureModule` does not import `ClockModule`, and still resolves the same `Clock` instance - and so does the root
+module.
+
+Two modules may not declare **different** providers for one token: the boot fails naming both, because a duplicate
+global binding is nearly always a mistake. Repeating the identical declaration is not a conflict, it is deduplicated,
+which is why a transport can keep passing the root module's list while the graph declares it too.
+
+## Bootstrap contributors
+
+A package that has to build something from the finished graph - scan controllers, resolve application providers, read
+the configuration - declares a bootstrap contributor instead of writing on module injectors after the fact:
+
+```ts
+import {addBootstrapContributors} from "@typeix/modules";
+
+addBootstrapContributors(ApplicationModule, {
+  before: [({shared}) => [{provide: Config, useFactory: () => buildConfig(shared)}]],
+  after: [({moduleInjector, injector}) => ({
+    providers: [{provide: ToolSet, useFactory: () => scanTools(moduleInjector)}],
+    interceptors: [{provide: AuditInterceptor, useValue: new AuditInterceptor(injector)}]
+  })]
+});
+```
+
+| phase | when it runs | what the context holds |
+|---|---|---|
+| `before-graph` | after the declared shared providers are built, before any module injector exists | `shared`, `isSync`, `rootClass`, `config` |
+| `after-graph` | once the whole import graph is built | the above plus `moduleInjector` and the root module `injector` |
+
+Rules that matter:
+
+- **Declarations win over contributions.** A token listed in `shared_providers` is never replaced by a contributor.
+- **The module closest to the root wins** when two modules contribute the same token: contributors run dependencies
+  first, the root module last.
+- **`interceptors` is opaque here.** `@typeix/modules` only carries the list; `@typeix/resty` reads it into
+  `ServerConfig.interceptors`, which is how a package installs an application wide interceptor without a metadata key
+  of its own.
+- **The sync injector refuses a `Promise`.** `SyncModuleInjector` does not await, so a contributor returning one fails
+  the boot instead of publishing an unresolved value.
+- **A contributor is per class and per phase.** `addBootstrapContributors` accumulates, so a decorator applied twice
+  adds to the list rather than replacing it.
+
 ## Injector API
 
 Both `ModuleInjector` and `ModuleInjector.Sync` extend the same base and expose:
@@ -211,11 +316,14 @@ Both `ModuleInjector` and `ModuleInjector.Sync` extend the same base and expose:
 |---|---|
 | `get(Class)` | the module instance |
 | `getInjector(Class)` | the `Injector` that owns the module, `undefined` when unknown |
+| `getSharedInjector()` | the injector shared providers live on, `undefined` before the graph is built |
+| `getBootstrapContributions()` | what the contributors published, `{providers, interceptors}` |
 | `has(Class)` | is the module initialised |
 | `remove(Class)` | destroys the module injector, returns `false` for a module that was never initialised |
 | `getAllMetadata()` | `Map<moduleClass, IModuleMetadata>` of every initialised module |
 | `createAndResolve(Class, sharedInjector, mutableKeys?)` | initialise a module |
-| `createAndResolveSharedProviders(providers)` | build the shared injector |
+| `createAndResolveSharedProviders(providers, Class?, options?)` | build the shared injector from the graph declarations and an explicit list |
+| `ModuleInjector.createAndResolve(Class, sharedProviders, mutableKeys?, options?)` | build a whole graph and run both bootstrap phases |
 
 Two details that matter:
 
@@ -223,6 +331,9 @@ Two details that matter:
   `undefined` and throw a `TypeError`.
 - **`getAllMetadata()` returns a copy.** Clearing or mutating the returned `Map` does not affect the injector. All
   internal consumers only iterate it.
+
+`options` is `{config}`, handed to the bootstrap contributors untouched: `@typeix/modules` never reads it, a transport
+puts its own server configuration there.
 
 ## How imports and exports are resolved
 
@@ -241,20 +352,37 @@ exported one with the same token. `shiftRight` does the same but puts `source` l
 comparison, so merging is linear instead of quadratic.
 
 A module can only export what it declares itself. Re-exporting an import requires listing it in `exports` explicitly.
+Exporting a token the module does not provide fails the boot with `No provider <token>`.
+
+### What fails the boot
+
+| declaration | error |
+|---|---|
+| a module importing itself, or an import cycle | `Circular module import: A -> B -> A` |
+| an import that is not a class | `Module <token> is not a class, only a class decorated with @Module...` |
+| an import without `@Module` metadata | `Module <Name> is not decorated with @Module...` |
+| the same module initialised twice | `Module <Name> is already initialized` |
+| two modules declaring one shared token differently | `Shared provider <token> is declared in both A and B` |
+| an export the module does not provide | `No provider <token>` |
+
+A cycle used to recurse until the stack ran out. The walk in progress knows the path, so the error names it.
 
 ## Boot cost
 
-Measured on Node 26, a root importing N feature modules that each declare one provider and export it:
+Measured on Node 26, a root importing N feature modules that each declare one provider and export it (median of 15
+runs, `ModuleInjector.createAndResolve` including the shared-provider walk and both bootstrap phases):
 
 | imports | boot |
 |---|---|
-| 50 | 0.14 ms |
-| 100 | 0.25 ms |
-| 200 | 0.48 ms |
-| 400 | 1.20 ms |
+| 50 | 0.31 ms |
+| 100 | 0.52 ms |
+| 200 | 1.17 ms |
+| 400 | 3.19 ms |
 
-Near linear. A realistic application with under 100 modules boots in well under a millisecond, so module-level
-injection is not a bottleneck.
+Near linear for a realistic graph, though not asymptotically linear: every import merges its exported providers into the
+list being built, so N imports that each export one provider copy the list N times — `O(N²)` in the number of imports.
+A hundred modules boot in about half a millisecond, so module-level injection is not a bottleneck; a graph in the
+hundreds is still a few milliseconds.
 
 `createAndResolveSharedProviders` resolves shared providers **sequentially**. That is required for dependency order,
 not an oversight.

@@ -1,6 +1,6 @@
-import {createClassDecorator, defineMetadata, getClassMetadata} from "@typeix/metadata";
-import {Module as TypeixModule} from "@typeix/modules";
-import {APPLICATION_INTERCEPTORS, APPLICATION_INTERCEPTOR_FACTORIES, Router} from "@typeix/resty";
+import {createClassDecorator, getClassMetadata} from "@typeix/metadata";
+import {addBootstrapContributors, IBootstrapContribution, IBootstrapContext, Module as TypeixModule} from "@typeix/modules";
+import {Router} from "@typeix/resty";
 import {Injector, IProvider} from "@typeix/di";
 import {GuardBuilder, buildGuards} from "../guard/builder";
 import {GuardChain, SecurityOptions} from "../guard/chain";
@@ -470,14 +470,22 @@ export function SecurityConfiguration(config: SecurityConfig): ClassDecorator {
      * configuration, which broke metadata discovery for the class.
      */
     const sharedTokens = rewriteSharedProviders(target);
-    if (typeof built === "function") {
-      /**
-       * Published as a factory so `pipeServer` builds it with the module injector: the
-       * authenticator can then depend on application services.
-       */
-      defineMetadata(APPLICATION_INTERCEPTOR_FACTORIES, [(injector: any) => built(injector, sharedTokens)], target);
-      return;
-    }
-    defineMetadata(APPLICATION_INTERCEPTORS, {interceptors: [{provide: GuardChain, useValue: built}]}, target);
+    /**
+     * Published as an `after-graph` bootstrap contribution: the graph exists by then, so the
+     * authenticator can depend on application services and the chain can be installed on the
+     * server through `ServerConfig.interceptors`. `@typeix/modules` carries the entry, it does not
+     * interpret it - `pipeServer` reads it into the interceptor list.
+     *
+     * A chain that needs no injector - a guest-only configuration without CORS - is contributed in
+     * the same phase: one channel, one moment, no metadata key of this package's own.
+     */
+    const contributor = typeof built === "function"
+      ? (context: IBootstrapContext): IBootstrapContribution => ({
+        interceptors: [{provide: GuardChain, useValue: built(context.injector, sharedTokens)}]
+      })
+      : (): IBootstrapContribution => ({
+        interceptors: [{provide: GuardChain, useValue: built}]
+      });
+    addBootstrapContributors(target, {after: [contributor]});
   };
 }

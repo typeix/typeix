@@ -1,4 +1,6 @@
 import {Controller, GET, Module, RootModule} from "../decorators";
+import {Injectable} from "@typeix/di";
+import {addBootstrapContributors} from "@typeix/modules";
 import {Logger} from "@typeix/logger";
 import {Router} from "@typeix/router";
 import {createModuleInjector, pipeServer, SERVER_CONFIG} from "./server";
@@ -55,6 +57,46 @@ describe("createModuleInjector", () => {
     const injector: any = moduleInjector.getInjector(Bare);
     expect(config.isMockServer).toBe(true);
     expect(injector.get(SERVER_CONFIG)).toEqual(config);
+  });
+
+  it("should resolve a shared provider declared by an imported module", async () => {
+    @Injectable()
+    class Config {
+      readonly value = "shared";
+    }
+
+    @Module({shared_providers: [Config], providers: []})
+    class ConfigModule {
+    }
+
+    @Module({providers: []})
+    class FeatureModule {
+    }
+
+    @RootModule({shared_providers: [], controllers: [], imports: [ConfigModule, FeatureModule]})
+    class Application {
+    }
+
+    const {moduleInjector} = await createModuleInjector(Application);
+    expect(moduleInjector.getSharedInjector().get(Config)).toBeInstanceOf(Config);
+    expect(moduleInjector.getInjector(FeatureModule).get(Config)).toBeInstanceOf(Config);
+  });
+
+  it("should install an interceptor published by a bootstrap contributor", async () => {
+    class Audit {
+    }
+
+    @RootModule({shared_providers: [], controllers: []})
+    class Application {
+    }
+
+    addBootstrapContributors(Application, {
+      after: [() => ({interceptors: [{provide: Audit, useValue: new Audit()}]})]
+    });
+
+    const {config} = await createModuleInjector(Application);
+    expect(config.interceptors.length).toBe(1);
+    expect((config.interceptors[0] as any).provide).toBe(Audit);
   });
 
   it("should put the module injector on the class and seal it", async () => {

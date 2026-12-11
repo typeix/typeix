@@ -50,6 +50,9 @@ export const APPLICATION_INTERCEPTORS = "@typeix:applicationInterceptors";
  * value provider, which keeps the `invoke` method resty calls on an interceptor.
  *
  * @since 9.1.0
+ * @deprecated since 9.7.0 - declare an `after-graph` bootstrap contributor with
+ * `addBootstrapContributors` from `@typeix/modules` and return the interceptor in
+ * `{interceptors: [...]}`. The key is still honored so an existing package keeps working.
  */
 export const APPLICATION_INTERCEPTOR_FACTORIES = "@typeix:applicationInterceptorFactories";
 
@@ -92,7 +95,7 @@ export function getServerInterceptors(Class: Function): Array<RequestInterceptor
  *
  * - `Router` and `Logger` in `shared_providers`, which every transport relies on
  * - the effective `ServerConfig` under {@link SERVER_CONFIG}, including interceptors declared by
- *   decorators and the ones their factories built
+ *   decorators, the ones their factories built, and the ones a bootstrap contributor published
  * - the module injector on the class under `@typeix:moduleInjector`
  *
  * When the class already carries an injector it is reused, so a second transport never builds a
@@ -117,12 +120,26 @@ export async function createModuleInjector(
   verifyLoggerInProviders(metadata.shared_providers);
   const MODULE_INJECTOR = "@typeix:moduleInjector";
   const sharedProviders = verifyProviders(metadata.shared_providers);
+  /**
+   * The whole server configuration is handed to the graph as an opaque bootstrap option, so a
+   * package that contributes providers can read it - and `useSyncInjector` decides which injector
+   * builds the graph, exactly as before.
+   */
+  const options = {config: config ?? {}};
   const moduleInjector = Reflect.has(Class, MODULE_INJECTOR) ? Reflect.get(Class, MODULE_INJECTOR) : config?.useSyncInjector ?
-    ModuleInjector.Sync.createAndResolve(Class, sharedProviders) : await ModuleInjector.createAndResolve(Class, sharedProviders);
+    ModuleInjector.Sync.createAndResolve(Class, sharedProviders, [], options) :
+    await ModuleInjector.createAndResolve(Class, sharedProviders, [], options);
   const injector = moduleInjector.getInjector(Class);
   /**
+   * Bootstrap contributors run while the graph is being built, so by the time this line is reached
+   * an `after-graph` contributor has already published - that is what a package uses to install an
+   * application wide interceptor without a metadata key of its own.
+   */
+  const contributedInterceptors = moduleInjector.getBootstrapContributions().interceptors;
+  /**
    * Factories run here, once, with the module injector available, so an extension can resolve its
-   * own providers when building an interceptor.
+   * own providers when building an interceptor. Kept for packages written before bootstrap
+   * contributors existed.
    */
   const builtInterceptors = getServerInterceptorFactories(Class)
     .map(factory => {
@@ -135,7 +152,12 @@ export async function createModuleInjector(
     });
   const effectiveConfig: ServerConfig = {
     ...(config ?? {}),
-    interceptors: [...builtInterceptors, ...getServerInterceptors(Class), ...(config?.interceptors ?? [])]
+    interceptors: [
+      ...contributedInterceptors,
+      ...builtInterceptors,
+      ...getServerInterceptors(Class),
+      ...(config?.interceptors ?? [])
+    ]
   };
   if (!injector.has(SERVER_CONFIG)) {
     injector.set(SERVER_CONFIG, effectiveConfig);

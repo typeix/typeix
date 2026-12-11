@@ -18,8 +18,8 @@ import {buildProvider, withDefaults} from "./descriptors";
  * so a route can be checked for capability at boot, and a clear error naming the known providers
  * when an id does not resolve.
  *
- * Published on the module injector under `AI_MODEL_REGISTRY`, so a controller or a service can take
- * it through `@Inject()`.
+ * Published on the shared injector under `AI_MODEL_REGISTRY` before the module graph is built, so a
+ * controller or a service in any module can take it through `@Inject()`.
  */
 export class AiModelRegistry {
   private readonly cache = new Map<string, any>();

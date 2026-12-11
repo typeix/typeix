@@ -100,7 +100,7 @@ on its own.
 | [`@typeix/utils`](packages/utils) | Type predicates, `uuid`, `flatten`, `isEqual`. Zero dependencies. |
 | [`@typeix/metadata`](packages/metadata) | Decorator plumbing with namespaced keys, plus a cached, revision-validated scan of a class. |
 | [`@typeix/di`](packages/di) | Dependency injection: `@Injectable`, `@Inject`, injector hierarchy, interceptors. |
-| [`@typeix/modules`](packages/modules) | `@Module` / imports / exports and the module dependency graph. |
+| [`@typeix/modules`](packages/modules) | `@Module` / imports / exports, graph-wide `shared_providers`, bootstrap contributors. |
 | [`@typeix/router`](packages/router) | http / https / http2 routing with `<param>` captures and per-route error handlers. |
 | [`@typeix/logger`](packages/logger) | Pino wrapper with `debug` / `info` / … methods and `isLevelEnabled`. |
 | [`@typeix/resty`](packages/resty) | The framework itself: controllers, REST decorators, interceptors, `pipeServer`. |

@@ -17,7 +17,7 @@ const RECORDS = 1000;
  * Records what every model call cost.
  *
  * Filled from the `onEnd` callback of a call the package builds, so a route that returns its own
- * stream result is only recorded when the application reports it. Published on the module injector
+ * stream result is only recorded when the application reports it. Published on the shared injector
  * under `AI_USAGE`, which is what a budget guard, a dashboard or a log shipper reads.
  */
 export class AiUsageTracker {

@@ -342,15 +342,19 @@ class UsersStore implements IdentityStore {
 class Application {}
 ```
 
-`pipeServer(server, Application)` still takes no options: `@SecurityConfiguration` publishes a **factory**, and
-`pipeServer` calls it with the module injector at boot. The chain and `@Inject(DefaultAuthenticator)` resolve to the
-same object, so a controller can read what the factory configured.
+`pipeServer(server, Application)` still takes no options: `@SecurityConfiguration` publishes an **after-graph
+bootstrap contributor**, and `pipeServer` runs it with the root module injector once the graph exists. The chain and
+`@Inject(DefaultAuthenticator)` resolve to the same object, so a controller can read what the contributor configured.
 
 Two details the wiring depends on:
 
 - **Order matters when `providers` is omitted.** The factory's parameters are the shared providers in declaration
   order, so list the services it needs first — or name them explicitly with
   `providers: [UsersStore, DefaultAuthenticator]` when the order does not match.
+- **The positional list is the decorated class's own `shared_providers`.** `shared_providers` may now be declared by
+  any module of the graph, but the parameter list is read from the class carrying `@SecurityConfiguration` — normally
+  the root module. When the services live in an imported module, name them with `providers: [...]` instead of relying
+  on the declaration order.
 - **The instance is built by the injector, but not through `useClass`.** `DefaultAuthenticator` takes a collection
   of checkers, and the injector resolves every constructor parameter as a provider ("No provider Array"). So
   `@SecurityConfiguration` changes *how* that one shared provider is built — the entry stays in `shared_providers`
@@ -1086,8 +1090,8 @@ identity — there it would always read the guest.
 
 ### Registering a chain without the decorator
 
-`@SecurityConfiguration` publishes the chain through metadata, but `ServerConfig.interceptors` is public if you prefer to
-wire it yourself:
+`@SecurityConfiguration` publishes the chain as a bootstrap contributor, but `ServerConfig.interceptors` is public if you
+prefer to wire it yourself:
 
 ```ts
 import {DefaultAuthenticator, GuardChain, TokenChecker, buildGuards} from "@typeix/resty-security";
@@ -1398,7 +1402,7 @@ The factory form receives its parameters positionally, and there are three sourc
 | Source | When | Order |
 |---|---|---|
 | `providers` on the config | declared | exactly as declared |
-| `@RootModule({shared_providers})` | `providers` omitted | declaration order, sliced to the factory's arity |
+| the decorated class's `shared_providers` | `providers` omitted | declaration order, sliced to the factory's arity |
 | the provider's own `providers` | provider factory | as declared on the provider |
 
 ```ts
@@ -1672,14 +1676,19 @@ await fetch("/articles", {
 
 ## How it attaches to the application
 
-`pipeServer(server, Application)` takes no configuration. `@SecurityConfiguration` publishes the chain through
-metadata that `pipeServer` reads, so one chain covers every route:
+`pipeServer(server, Application)` takes no configuration. `@SecurityConfiguration` publishes the chain as an
+`after-graph` bootstrap contributor on the decorated class, which `pipeServer` reads into the server configuration, so
+one chain covers every route:
 
 ```
-@SecurityConfiguration  →  APPLICATION_INTERCEPTORS metadata
+@SecurityConfiguration  →  an after-graph bootstrap contributor on the class
                         →  ServerConfig.interceptors
                         →  every createRouteHandler route, including /docs and /graphql
 ```
+
+The contributor runs once the module graph exists, which is why the authenticator may depend on application services.
+It is the same channel every other package uses — `addBootstrapContributors` from `@typeix/modules` — rather than a
+metadata key of this package's own.
 
 The same mechanism lets you register a chain explicitly if you prefer:
 
@@ -1738,7 +1747,7 @@ by `jest` thresholds.
 | `guard/complex-routes-spec` | parity with `@typeix/router`'s own parser on nested and inline patterns |
 | `decorators/decorators-spec` | `@Guard`, `@GuardResult`, `@Open`, `@CurrentIdentity` metadata |
 | `decorators/method-scope-spec` | what a method rule can read over real HTTP, and the boot error for `#param` |
-| `config/security-configuration-spec` | every authenticator form, the boot errors, the published metadata |
+| `config/security-configuration-spec` | every authenticator form, the boot errors, the published contribution |
 | `config/authenticator-di-spec` | shared providers over real HTTP: `@Inject`, imported modules, one instance |
 | `config/authenticator-forms-spec` | the declaration matrix: reuse, provider-local `providers`, zero-arg factory, normalization |
 | `integration-spec` | a secured app over real HTTP: token, basic login, tenant rules, method rules, `path`/`query` |

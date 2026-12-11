@@ -3,6 +3,8 @@ import {AddressInfo} from "net";
 import {Inject, Injectable, Module, pipeServer, RootModule} from "@typeix/resty";
 import {z} from "zod";
 import {
+  AI_ENGINE,
+  AI_MODEL_REGISTRY,
   AIConfiguration,
   AIController,
   AiContext,
@@ -671,11 +673,77 @@ describe("pipeAI", () => {
     expect(result.status).toBe(400);
   });
 
-  it("should publish the services on the injector", () => {
-    const injector = moduleInjector.getInjector(AIApp);
-    expect(injector.get(AiModelRegistry)).toBeDefined();
-    expect(injector.get(AiEngine)).toBeDefined();
-    expect(injector.get(AiUsageTracker)).toBeDefined();
+  it("should publish the services on the shared injector", () => {
+    const root = moduleInjector.getInjector(AIApp);
+    const feature = moduleInjector.getInjector(AgentModule);
+    const shared = moduleInjector.getSharedInjector();
+    expect(shared.get(AiModelRegistry)).toBeInstanceOf(AiModelRegistry);
+    expect(shared.get(AiEngine)).toBeInstanceOf(AiEngine);
+    expect(shared.get(AiUsageTracker)).toBeInstanceOf(AiUsageTracker);
+    /**
+     * The point of the shared injector: `AgentController` lives in an imported module, and the module
+     * injectors are siblings, so nothing published on the root module injector would reach it.
+     */
+    expect(feature.get(AiEngine)).toBe(root.get(AiEngine));
+    expect(feature.get(AiEngine)).toBe(shared.get(AiEngine));
+    expect(feature.get(AiUsageTracker)).toBe(shared.get(AiUsageTracker));
+    expect(shared.get(AI_ENGINE)).toBe(shared.get(AiEngine));
+    expect(shared.get(AI_MODEL_REGISTRY)).toBe(shared.get(AiModelRegistry));
+  });
+
+  it("should let a controller of an imported module resolve the engine", async () => {
+    const result = await post(port, "/ai/complete", {prompt: "hello"});
+    expect(result.status).toBe(200);
+    expect(JSON.parse(result.body).engine).toBe(true);
+  });
+
+  it("should rebuild and republish the registry when the argument sets a graph key", async () => {
+    @AIController({path: "/override"})
+    class OverrideController {
+      @Complete({model: "other>m1"})
+      async complete(@Prompt() prompt: string): Promise<any> {
+        return {echo: prompt};
+      }
+    }
+
+    @AIConfiguration({
+      providers: [{name: "fake", type: "factory", factory: () => fakeProvider()}],
+      separator: ">",
+      default: "fake>m1"
+    })
+    @RootModule({shared_providers: [], controllers: [OverrideController]})
+    class OverrideApp {
+    }
+
+    const overrideServer = createServer();
+    try {
+      await pipeServer(overrideServer, OverrideApp);
+      await pipeAI(overrideServer, OverrideApp, {
+        providers: [{name: "other", type: "factory", factory: () => fakeProvider()}],
+        default: "other>m1"
+      });
+      const shared = ((OverrideApp as any)["@typeix:moduleInjector"]).getSharedInjector();
+      /** `mergeAIConfiguration` adds a provider by name, so the argument extends the declaration */
+      expect(shared.get(AiModelRegistry).providerNames()).toEqual(["fake", "other"]);
+      expect(shared.get(AiModelRegistry).has("other>m1")).toBe(true);
+      expect(shared.get(AI_MODEL_REGISTRY)).toBe(shared.get(AiModelRegistry));
+    } finally {
+      overrideServer.close();
+    }
+  });
+
+  it("should refuse useSyncInjector with @AIConfiguration", async () => {
+    @AIConfiguration({providers: [{name: "fake", type: "factory", factory: () => fakeProvider()}]})
+    @RootModule({shared_providers: [], controllers: []})
+    class SyncApp {
+    }
+    const syncServer = createServer();
+    try {
+      await expect(pipeServer(syncServer, SyncApp, {useSyncInjector: true}))
+        .rejects.toThrow(/useSyncInjector/);
+    } finally {
+      syncServer.close();
+    }
   });
 
   it("should refuse to pipe an application that was not piped first", async () => {

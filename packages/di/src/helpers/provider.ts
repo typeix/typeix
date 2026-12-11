@@ -145,6 +145,22 @@ export class ProviderList {
   }
 
   /**
+   * Replace a provider that is already bound, whatever its key
+   *
+   * `set` refuses to rebind on purpose: a provider is defined once, so a second definition is a
+   * mistake and has to fail loudly. Boot code that must republish a value it built itself - a
+   * transport replacing a service because the caller passed a different configuration - has no
+   * other way to do it, and this is the method that says so out loud.
+   *
+   * @param key
+   * @param {Object} value
+   * @since 9.7.0
+   */
+  override(key: any, value: Object): void {
+    this.providers.set(key, value);
+  }
+
+  /**
    * Get provider
    * @param key
    * @returns {any}

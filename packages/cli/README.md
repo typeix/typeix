@@ -59,7 +59,7 @@ If you'd like to join them, please [read more here](https://docs.typeix.com/supp
 
 ## License
 
-Typeix is [MIT licensed](LICENSE).
+Typeix is [MIT licensed](../../LICENSE).
 
 [actions-url]: https://github.com/typeix/typeix/actions/workflows/ci.yml
 [actions-img]: https://github.com/typeix/typeix/actions/workflows/ci.yml/badge.svg

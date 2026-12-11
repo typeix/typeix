@@ -439,8 +439,8 @@ A payload over `limits.maxBodyBytes` is refused with 413 before anything is buff
 
 ## Usage and the injector
 
-`pipeAI` publishes four services on every module injector, so a controller, a service or a tool
-takes them through `@Inject()`:
+`@AIConfiguration` publishes four services as **shared providers** while the graph is built, so a controller, a service
+or a tool in **any** module takes them through `@Inject()`:
 
 | token | what it is |
 |---|---|
@@ -448,6 +448,12 @@ takes them through `@Inject()`:
 | `AiEngine` / `AI_ENGINE` | `stream(input)`, `generate(input)`, `toolSet(scope, only?)` |
 | `AiUsageTracker` / `AI_USAGE` | `record`, `snapshot`, `where`, `totals`, `reset` |
 | `AI_TOOLS` | the scanned tool definitions |
+
+Shared providers are built on the injector every module injector is a child of, which is the only place a value is
+visible from all of them - module injectors are siblings, so a value published on the root module injector would be
+invisible to an imported module. The registry and the usage tracker are built **before** the graph, because they need
+nothing but the configuration; the tool set and the engine are built **after** it, because the tool scan reads module
+metadata.
 
 ```ts
 @Inject() private readonly usage: AiUsageTracker;
@@ -460,6 +466,10 @@ summary(): object {
 Every model call the package builds is recorded, with the model, the route, the tokens and the
 duration. A call you build yourself is recorded when you pass the engine's `onEnd` through - the
 engine chains its own reporter behind yours.
+
+The decorator cannot be combined with `useSyncInjector: true`, because building the provider registry is asynchronous
+and the sync injector never awaits a factory: the boot fails with a message saying so rather than resolving a `Promise`
+as a service.
 
 ## Calling a model outside a route
 
@@ -484,7 +494,9 @@ class Summarizer {
 ## Configuration reference
 
 `@AIConfiguration` declares them on the root module; `pipeAI(server, Class, config)` merges an
-explicit object over it, per key.
+explicit object over it, per key. Setting `providers`, `default`, `aliases`, `separator` or
+`middleware` - the keys the registry was built from - rebuilds the registry and republishes it on
+the shared injector; the other keys only need a new engine.
 
 | option | default | meaning |
 |---|---|---|

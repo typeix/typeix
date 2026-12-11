@@ -252,7 +252,7 @@ greet(@GrpcMessage() request: HelloRequest): HelloReply {
 
 | Declared in | Lifetime | Typical use |
 |---|---|---|
-| `@RootModule({shared_providers: [...]})` | one per process | database pool, configuration, cache client |
+| `shared_providers` (any module, usually the root) | one per process | database pool, configuration, cache client |
 | `@GrpcController({providers: [...]})` | one per **call** | request-scoped helpers |
 | `@Inject()` in the controller | follows the above | anything you need |
 

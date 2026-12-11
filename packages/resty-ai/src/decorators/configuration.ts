@@ -1,6 +1,22 @@
+import {IProvider} from "@typeix/di";
 import {createClassDecorator, defineMetadata, getMetadata} from "@typeix/metadata";
+import {addBootstrapContributors, IBootstrapContribution, IBootstrapContributorList, IBootstrapContext} from "@typeix/modules";
 import {isArray, isDefined, isFunction, isObject, isString} from "@typeix/utils";
-import {AI_CONFIGURATION, AIServerConfig, AiProviderDescriptor, AiProviderType} from "../interfaces";
+import {AiEngine} from "../engine";
+import {
+  AI_CONFIGURATION,
+  AI_ENGINE,
+  AI_MODEL_REGISTRY,
+  AI_TOOLS,
+  AI_USAGE,
+  AIServerConfig,
+  AiProviderDescriptor,
+  AiProviderType,
+  AiToolDefinition
+} from "../interfaces";
+import {AiModelRegistry, buildModelRegistry} from "../models/registry";
+import {AiUsageTracker} from "../session/usage";
+import {scanTools} from "../tools/scanner";
 
 /**
  * The provider families this package knows how to build.
@@ -111,12 +127,32 @@ function verifyConfiguration(config: AIServerConfig): void {
  * transport options and puts them next to the rest of the application's declarations - the same
  * shape `@StompConfiguration`, `@GraphQLConfiguration` and `@GrpcConfiguration` use.
  *
- * The decorator belongs on the class passed to **both** `pipeServer` and `pipeAI`. Applying it to
- * a feature module has no effect, because `pipeAI` only reads the root module.
+ * The decorator publishes the AI services as **shared providers** during the graph build, in two
+ * bootstrap phases:
+ *
+ * - before the graph exists: `AiModelRegistry` and `AiUsageTracker`, which need nothing but this
+ *   configuration, so every module injector resolves the same instances
+ * - after the graph exists: the tool set and `AiEngine`, which are built from what the application
+ *   declared - toolsets are discovered from module metadata
+ *
+ * That is what makes `@Inject() engine: AiEngine` work in a feature module: module injectors are
+ * siblings under one shared injector, so a value published there is visible from all of them, while
+ * a value published on the root module injector is not.
+ *
+ * The decorator belongs on the class passed to **both** `pipeServer` and `pipeAI`. It is read from
+ * the import graph, so applying it to a feature module publishes the same providers - but the root
+ * module is the contract, and declaring it twice is not a second chance: the module closest to the
+ * root wins, and the other configuration is silently ignored.
  *
  * `pipeAI(server, Class, config)` still accepts an explicit object. It is merged over the
- * decorator's values and wins on every key it sets, which is what makes a test that needs
- * different limits possible without touching the class.
+ * decorator's values and wins on every key it sets. Setting a key the registry is built from -
+ * `providers`, `default`, `aliases`, `separator`, `middleware` - rebuilds the registry and
+ * republishes it on the shared injector, which keeps a test that needs another provider possible
+ * without touching the class.
+ *
+ * The decorator cannot be used with `useSyncInjector: true`: building the provider registry is
+ * asynchronous, and the sync injector never awaits a factory. The boot fails with a message saying
+ * so instead of resolving a `Promise` as a service.
  *
  * @param config provider and route configuration
  * @returns `ClassDecorator`
@@ -144,7 +180,78 @@ export function AIConfiguration(config: AIServerConfig = {}): ClassDecorator {
   return (target: Function): void => {
     decorate(target);
     /** copied, so a later mutation of the literal cannot change what pipeAI reads at boot */
-    defineMetadata(AI_CONFIGURATION, {...config}, target);
+    const declared: AIServerConfig = {...config};
+    defineMetadata(AI_CONFIGURATION, declared, target);
+    addBootstrapContributors(target, aiBootstrapContributors(declared));
+  };
+}
+
+/**
+ * The bootstrap contributors of one AI configuration.
+ *
+ * Split in two phases on purpose: the registry only needs the configuration, so it can be built
+ * before any module injector exists and never has to be repaired afterwards; the engine needs the
+ * tool scan, which reads module metadata, so it is built in the phase that has the graph.
+ *
+ * @param declared the configuration the decorator was given
+ */
+function aiBootstrapContributors(declared: AIServerConfig): IBootstrapContributorList {
+  const usage: IProvider = {
+    provide: AiUsageTracker,
+    useFactory: () => new AiUsageTracker()
+  };
+  const registry: IProvider = {
+    provide: AiModelRegistry,
+    useFactory: () => buildModelRegistry(declared)
+  };
+  const before = (context: IBootstrapContext): IBootstrapContribution => {
+    if (context.isSync) {
+      throw new Error(
+        "@AIConfiguration cannot be used with useSyncInjector: true - building the model registry needs " +
+        "asynchronous providers, boot with the default injector"
+      );
+    }
+    return {
+      providers: [
+        usage,
+        aliasOf(AI_USAGE, usage),
+        registry,
+        aliasOf(AI_MODEL_REGISTRY, registry)
+      ]
+    };
+  };
+  const after = (context: IBootstrapContext): IBootstrapContribution => {
+    const tools: IProvider = {
+      provide: AI_TOOLS,
+      useFactory: () => scanTools(context.moduleInjector)
+    };
+    const engine: IProvider = {
+      provide: AiEngine,
+      providers: [registry, usage, tools],
+      useFactory: (modelRegistry: AiModelRegistry, tracker: AiUsageTracker, discovered: Array<AiToolDefinition>) =>
+        new AiEngine(modelRegistry, discovered, tracker, declared)
+    };
+    return {
+      providers: [tools, engine, aliasOf(AI_ENGINE, engine)]
+    };
+  };
+  return {before: [before], after: [after]};
+}
+
+/**
+ * A second token for one provider.
+ *
+ * Both spellings of an AI service are public - the class token an application injects and the string
+ * token a package reads - and they have to resolve to the same instance.
+ *
+ * @param token the second token
+ * @param provider the provider owning the instance
+ */
+function aliasOf(token: any, provider: IProvider): IProvider {
+  return {
+    provide: token,
+    providers: [provider],
+    useFactory: (value: any) => value
   };
 }
 

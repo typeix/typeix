@@ -105,6 +105,21 @@ export abstract class AbstractInjector<T extends InjectorImpl> implements Inject
   }
 
   /**
+   * Replace a provider that is already bound
+   *
+   * For boot code that republishes a value it built itself - `pipeAI` rebuilding the model registry
+   * because the caller passed a different configuration. A provider that is declared twice by the
+   * application still fails through `set`; this is the explicit way to say "this one is deliberate".
+   *
+   * @param key
+   * @param {Object} value
+   * @since 9.7.0
+   */
+  override(key: any, value: Object): void {
+    this._providers.override(key, value);
+  }
+
+  /**
    * Get parent injector
    * @returns {InjectorImpl}
    */

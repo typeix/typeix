@@ -135,6 +135,11 @@ interface IProvider {
 If provider is not mutable, and you are trying to create new instance of same provider on current Injector instance,
 injector will throw error.
 
+`Injector.override(key, value)` is the deliberate exception: it replaces a provider that is already bound, and exists for
+boot code that republishes a value it built itself — a transport replacing a service because the caller passed another
+configuration. Application code should use `set` and declare mutable keys; a second `set` on a bound token is still an
+error, because a provider defined twice is almost always a mistake.
+
 `Injector.getProviders(provider: IProvider, propertyKey?: string)` will return all providers which needs to be injected,
 if propertyKey is not defined injector will return providers for constructor.
 
@@ -163,6 +168,8 @@ class Injector {
   get<T>(provider: Type<T>, Class?: IProvider): T;
   // set provider and value
   set(key: any, value: Object): void;
+  // replace a provider that is already bound, for boot code that republishes a value
+  override(key: any, value: Object): void;
   getParent(): Injector;
   setParent(injector: Injector): void;
   setName(provider: IProvider): void;
@@ -197,6 +204,8 @@ class SyncInjector {
   get<T>(provider: Type<T>, Class?: IProvider): T;
   // set provider and value
   set(key: any, value: Object): void;
+  // replace a provider that is already bound, for boot code that republishes a value
+  override(key: any, value: Object): void;
   getParent(): Injector;
   setParent(injector: Injector): void;
   setName(provider: IProvider): void;

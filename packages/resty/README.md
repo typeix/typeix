@@ -37,9 +37,10 @@ Fast start with [application starter kit](https://github.com/typeix/resty-webapp
 
 ## Bootstrapping
 
-`pipeServer` initialises the module graph, registers every route on the `Router` and stores the module injector on the
-root module class under the `"@typeix:moduleInjector"` key, then seals that class. Feature packages read that key, so
-they must run **after** `pipeServer` and reuse the same server:
+`pipeServer` initialises the module graph — including the `before-graph` and `after-graph` bootstrap contributors and
+the package-contributed interceptors they publish — registers every route on the `Router` and stores the module
+injector on the root module class under the `"@typeix:moduleInjector"` key, then seals that class. Feature packages
+read that key, so they must run **after** `pipeServer` and reuse the same server:
 
 ```ts
 import {createServer} from "http";
@@ -78,13 +79,34 @@ await pipeServer(server, Application, {
 | Option | Default | Description |
 |---|---|---|
 | `interceptors` | – | request interceptors applied to **every** route, before controller and method interceptors |
-| `useSyncInjector` | `false` | resolve the module graph with `SyncInjector` instead of the async `Injector` |
+| `useSyncInjector` | `false` | resolve the module graph with `SyncInjector` instead of the async `Injector`; a bootstrap contributor that returns a `Promise` then fails the boot, because the sync injector never awaits |
 | `isMockServer` | `false` | bind mock request/response providers, used by `fakeHttpServer` |
 | `mockProviders` | – | extra providers for the mock server |
 
 The resolved configuration is published on the root module injector under the `SERVER_CONFIG` token, so extension
 packages register their routes with the same settings. See
 [application wide interceptors](#application-wide-interceptors).
+
+### Building the graph without an http server
+
+`pipeServer` is a transport: it builds the graph, attaches the routes and pipes the `Router` into a listener. A
+transport that owns its own listener — gRPC, for instance — needs the first part only:
+
+```ts
+import {createModuleInjector, SERVER_CONFIG} from "@typeix/resty";
+
+const {moduleInjector, config} = await createModuleInjector(Application, {interceptors: [AuthInterceptor]});
+const injector = moduleInjector.getInjector(Application);
+```
+
+`createModuleInjector` publishes `Router` and `Logger` in `shared_providers`, resolves `SERVER_CONFIG`, runs the
+bootstrap contributors of the graph and stores the injector on the class under `@typeix:moduleInjector`. A second
+transport on the same class reuses that injector instead of building a second graph.
+
+`shared_providers` may be declared by **any** module of the import graph, not only the root one, and a value that has
+to be visible from every feature module belongs there: module injectors are siblings, so a value published on the root
+module injector is invisible to them. See
+[`@typeix/modules`](../modules/README.md#shared-providers).
 
 ## Usage
 In example below you can find basic application server starter:
@@ -324,6 +346,29 @@ router.get(path, createRouteHandler(createRouteDefinition({name: "handler", deco
 
 `@typeix/resty-swagger` and `@typeix/resty-graphql` do exactly this for `/docs` and `/graphql`, so those endpoints are
 subject to the same chain as application routes.
+
+### Installing an interceptor from a package
+
+A package that builds its interceptor from the application graph - it needs the authenticator the injector created, for
+instance - publishes it as an `after-graph` bootstrap contributor, not by writing a value after the graph exists:
+
+```ts
+import {addBootstrapContributors} from "@typeix/modules";
+
+addBootstrapContributors(Application, {
+  after: [({injector}) => ({
+    interceptors: [{provide: AuthInterceptor, useValue: new AuthInterceptor(injector)}]
+  })]
+});
+```
+
+`createModuleInjector` puts those entries first in `ServerConfig.interceptors` — before a package that still publishes
+`APPLICATION_INTERCEPTORS` metadata and before the ones passed to `pipeServer` itself. Contributors run while the graph
+is being built, which is what makes the root module injector available to them.
+
+`APPLICATION_INTERCEPTOR_FACTORIES` is the older form of the same idea and is still honored for packages written
+against it; new code should use the contributor, which is one mechanism for every package instead of one metadata key
+per package.
 
 ## Ecosystem
 

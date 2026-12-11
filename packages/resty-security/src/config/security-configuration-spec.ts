@@ -1,7 +1,7 @@
 import {createGuardChain, createSecurityProviders, SecurityConfiguration} from "./security-configuration";
-import {getClassMetadata, getMetadata} from "@typeix/metadata";
-import {Module as TypeixModule, ModuleInjector} from "@typeix/modules";
-import {APPLICATION_INTERCEPTORS, getServerInterceptors, RootModule} from "@typeix/resty";
+import {getClassMetadata} from "@typeix/metadata";
+import {getBootstrapContributors, Module as TypeixModule, ModuleInjector} from "@typeix/modules";
+import {createModuleInjector, RootModule} from "@typeix/resty";
 import {DefaultAuthenticator, TokenChecker} from "../identity/checkers";
 import {Authenticator} from "../identity/store";
 import {identityOf, guestIdentity} from "../identity/model";
@@ -208,21 +208,26 @@ describe("SecurityConfiguration", () => {
     expect(() => SecurityConfiguration({} as any)).toThrow(/guards is required/);
   });
 
-  it("should publish a value provider for the chain", () => {
+  it("should publish the chain as an after-graph contribution", () => {
     class Target {
     }
     SecurityConfiguration({guards: builder => builder.anyRequest("allow()")})(Target);
-    const published = getMetadata(APPLICATION_INTERCEPTORS, Target);
-    expect(published.interceptors.length).toBe(1);
-    expect(published.interceptors[0].provide).toBe(GuardChain);
-    expect(published.interceptors[0].useValue).toBeInstanceOf(GuardChain);
+    const contributors = getBootstrapContributors(Target, "after-graph");
+    expect(contributors.length).toBe(1);
+    const contribution: any = contributors[0]({phase: "after-graph", shared: undefined, isSync: false});
+    expect(contribution.interceptors.length).toBe(1);
+    expect(contribution.interceptors[0].provide).toBe(GuardChain);
+    expect(contribution.interceptors[0].useValue).toBeInstanceOf(GuardChain);
   });
 
-  it("should be readable through the resty helper", () => {
-    class Target {
+  it("should install the chain into the server configuration", async () => {
+    @SecurityConfiguration({guards: builder => builder.anyRequest("allow()")})
+    @RootModule({shared_providers: [], controllers: []})
+    class App {
     }
-    SecurityConfiguration({guards: builder => builder.anyRequest("allow()")})(Target);
-    expect(getServerInterceptors(Target).length).toBe(1);
+    const {config} = await createModuleInjector(App);
+    expect(config.interceptors.length).toBe(1);
+    expect((config.interceptors[0] as any).provide).toBe(GuardChain);
   });
 
   it("should fail at declaration time on an invalid rule", () => {

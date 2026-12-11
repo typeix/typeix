@@ -8,10 +8,18 @@ import {
 } from "@typeix/di";
 import {isArray} from "@typeix/utils";
 import {IModuleMetadata} from "./imodule";
-import {Module} from "./module";
-import {getClassMetadata, IMetadata} from "@typeix/metadata";
 import {AbstractModuleInjector} from "./abstract-module-injector";
 import {SyncModuleInjector} from "./sync-injector";
+import {cycleError, moduleMetadataOf, moduleTokenOf} from "./module-graph";
+import {collectSharedProviders} from "./shared-providers";
+import {
+  BootstrapPhase,
+  collectBootstrapContributors,
+  IBootstrapContext,
+  IModuleInjectorOptions,
+  interceptorsOf,
+  providersOf
+} from "./bootstrap";
 
 /**
  * @since 1.0.0
@@ -31,30 +39,118 @@ export class ModuleInjector extends AbstractModuleInjector<Injector> {
    * @param {Function | IProvider} Class
    * @param {Function | IProvider} sharedProviders shared providers
    * @param {Array<any>} mutableKeys keys that can be mutated
+   * @param {IModuleInjectorOptions} options bootstrap options, `config` is handed to contributors
    * @returns {ModuleInjector}
    */
   static async createAndResolve(
     Class: Function | IProvider,
     sharedProviders: Array<Function | IProvider>,
-    mutableKeys: Array<any> = []
+    mutableKeys: Array<any> = [],
+    options: IModuleInjectorOptions = {}
   ): Promise<ModuleInjector> {
     const injector = new ModuleInjector();
-    const sharedInjector = await injector.createAndResolveSharedProviders(sharedProviders);
+    const sharedInjector = await injector.createAndResolveSharedProviders(sharedProviders, Class, options);
     await injector.createAndResolve(Class, sharedInjector, mutableKeys);
+    await injector.runBootstrapPhase("after-graph", Class, options);
     return injector;
   }
 
   /**
    * Create and resolve shared providers
-   * @param {Array<Function | IProvider>} providers
+   *
+   * Two sources feed the shared injector, in this order: the `shared_providers` declared anywhere in
+   * the import graph, then the explicit list this method is called with. Declarations win - the
+   * explicit list is what a transport adds on top - because `createAndResolve` never overwrites a
+   * token that is already bound.
+   *
+   * @param {Array<Function | IProvider>} providers explicit shared providers
+   * @param {Function | IProvider} Class root module, whose graph is scanned
+   * @param {IModuleInjectorOptions} options bootstrap options
    */
-  async createAndResolveSharedProviders(providers: Array<Function | IProvider>): Promise<Injector> {
+  async createAndResolveSharedProviders(
+    providers: Array<Function | IProvider>,
+    Class?: Function | IProvider,
+    options: IModuleInjectorOptions = {}
+  ): Promise<Injector> {
     const injector: Injector = new Injector();
     injector.set(ModuleInjector, this);
+    this._sharedInjector = injector;
+    if (Class !== undefined) {
+      for (const provider of collectSharedProviders(Class)) {
+        await injector.createAndResolve(provider, []);
+        this._declaredShared.add(provider.provide);
+      }
+    }
     for (const provider of verifyProviders(providers)) {
       await injector.createAndResolve(provider, []);
+      this._declaredShared.add(provider.provide);
     }
+    await this.runBootstrapPhase("before-graph", Class, options);
     return injector;
+  }
+
+  /**
+   * Run the bootstrap contributors of one phase
+   *
+   * @param {BootstrapPhase} phase the phase to run
+   * @param {Function | IProvider} Class root module
+   * @param {IModuleInjectorOptions} options bootstrap options
+   */
+  async runBootstrapPhase(
+    phase: BootstrapPhase,
+    Class?: Function | IProvider,
+    options: IModuleInjectorOptions = {}
+  ): Promise<void> {
+    const shared: Injector = this._sharedInjector;
+    if (shared === undefined || Class === undefined) {
+      return;
+    }
+    const rootClass: Function = verifyProvider(Class).provide as Function;
+    const context: IBootstrapContext = {
+      phase,
+      shared,
+      isSync: false,
+      rootClass,
+      config: options.config,
+      moduleInjector: phase === "after-graph" ? this : undefined,
+      injector: phase === "after-graph" ? this.getInjector(Class) : undefined
+    };
+    /**
+     * Every contributor of the phase runs first, and only then is anything installed.
+     *
+     * Contributor order is dependencies first, so a module declared closer to the root comes later
+     * and its provider for a token replaces the earlier one - a `Map` re-insert puts the winner at
+     * the end, which keeps "install dependencies before dependents" true.
+     */
+    const pending: Map<any, IProvider> = new Map();
+    for (const contributor of collectBootstrapContributors(rootClass, phase)) {
+      const contribution = await contributor(context);
+      for (const provider of providersOf(contribution).map(verifyProvider)) {
+        pending.delete(provider.provide);
+        pending.set(provider.provide, provider);
+        this._bootstrapContributions.providers.push(provider);
+      }
+      const interceptors = interceptorsOf(contribution);
+      if (interceptors.length > 0) {
+        this._bootstrapContributions.interceptors.push(...interceptors);
+      }
+    }
+    for (const provider of pending.values()) {
+      /**
+       * A declaration owns its token in every phase, so nothing is installed for it - the loop is
+       * skipped rather than attempted, because `createAndResolve` would only return the declaration.
+       */
+      if (this._declaredShared.has(provider.provide)) {
+        continue;
+      }
+      if (this._contributedShared.has(provider.provide)) {
+        /** a later phase refines what an earlier one published, built against the shared injector */
+        shared.override(provider.provide, await this.buildAgainst(shared, provider));
+        continue;
+      }
+      await shared.createAndResolve(provider, []);
+      this._contributedShared.add(provider.provide);
+    }
   }
 
   /**
@@ -65,21 +161,29 @@ export class ModuleInjector extends AbstractModuleInjector<Injector> {
    * @returns {Injector}
    */
   async createAndResolve(Class: Function | IProvider, sharedInjector: Injector, mutableKeys: Array<any> = []): Promise<Injector> {
-    const provider: IProvider = verifyProvider(Class);
-    if (this.has(provider)) {
-      throw new Error(`Module ${getProviderName(provider)} is already initialized`);
+    const token: any = moduleTokenOf(Class);
+    if (this.has(token)) {
+      throw new Error(`Module ${getProviderName(token)} is already initialized`);
     }
-    const metadata: IMetadata = getClassMetadata(Module, provider.provide);
-    const config: IModuleMetadata = metadata.args;
-    let moduleProviders: Array<IProvider> = verifyProviders(config.providers);
-    const injector = new Injector(sharedInjector, mutableKeys);
-    moduleProviders = await this.processImportsAndExports(moduleProviders, config, sharedInjector, mutableKeys);
-    // shared must be after import & export is processed
-    injector.setName(provider);
-    await injector.createAndResolve(provider, moduleProviders);
-    this._providers.set(provider.provide, injector);
-    this._allModulesMetadata.set(provider.provide, config);
-    return injector;
+    if (this._initializing.has(token)) {
+      throw cycleError(this._initializing, token);
+    }
+    this._initializing.add(token);
+    try {
+      const provider: IProvider = verifyProvider(token);
+      const config: IModuleMetadata = moduleMetadataOf(token);
+      let moduleProviders: Array<IProvider> = verifyProviders(config.providers);
+      const injector = new Injector(sharedInjector, mutableKeys);
+      moduleProviders = await this.processImportsAndExports(moduleProviders, config, sharedInjector, mutableKeys);
+      // shared must be after import & export is processed
+      injector.setName(provider);
+      await injector.createAndResolve(provider, moduleProviders);
+      this._providers.set(token, injector);
+      this._allModulesMetadata.set(token, config);
+      return injector;
+    } finally {
+      this._initializing.delete(token);
+    }
   }
 
   /**
@@ -99,8 +203,7 @@ export class ModuleInjector extends AbstractModuleInjector<Injector> {
     if (isArray(config.imports)) {
       for (const importModule of verifyProviders(config.imports)) {
         const importedProvider: IProvider = verifyProvider(importModule);
-        const importedMetadata: IMetadata = getClassMetadata(Module, importedProvider.provide);
-        const importedConfig: IModuleMetadata = importedMetadata.args;
+        const importedConfig: IModuleMetadata = moduleMetadataOf(importedProvider);
         /**
          * Initialize modules recursive, deep traversal
          */
@@ -121,5 +224,26 @@ export class ModuleInjector extends AbstractModuleInjector<Injector> {
       }
     }
     return providers;
+  }
+
+  /**
+   * Build a provider whose token is already bound
+   *
+   * The build needs its own injector, because `createAndResolve` answers the bound value instead of
+   * building a second one. A dependency the shared injector already provides is copied in first, so
+   * a refinement reuses it - the same way the first install does - instead of constructing a second
+   * instance.
+   *
+   * @param shared the shared injector
+   * @param provider the provider to build
+   */
+  private async buildAgainst(shared: Injector, provider: IProvider): Promise<any> {
+    const scratch: Injector = new Injector(shared);
+    for (const dependency of verifyProviders(provider.providers)) {
+      if (shared.has(dependency.provide)) {
+        scratch.set(dependency.provide, shared.get(dependency.provide));
+      }
+    }
+    return scratch.createAndResolve(provider, []);
   }
 }

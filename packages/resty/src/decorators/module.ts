@@ -17,6 +17,13 @@ import {isArray, isUndefined} from "@typeix/utils";
  */
 export interface RootModuleMetadata extends AIModuleMetadata {
   controllers: Array<Function | IProvider>;
+  /**
+   * Providers built once on the shared injector, so every module of the application resolves them.
+   *
+   * Declared by `@typeix/modules` since 9.7.0, which means **any** module in the import graph may
+   * declare them, not only the root one. The declaration here is kept so existing
+   * `@RootModule({shared_providers})` code type-checks unchanged.
+   */
   shared_providers?: Array<Function | IProvider>;
   path?: string;
 }
