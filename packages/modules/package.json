@@ -1,6 +1,6 @@
 {
   "name": "@typeix/modules",
-  "version": "9.6.2",
+  "version": "9.6.3",
   "description": "missing modularity system for nodejs",
   "main": "dist/index.js",
   "scripts": {
@@ -27,9 +27,9 @@
   },
   "homepage": "https://typeix.com",
   "dependencies": {
-    "@typeix/di": "^9.6.2",
-    "@typeix/metadata": "^9.6.2",
-    "@typeix/utils": "^9.6.2"
+    "@typeix/di": "^9.6.3",
+    "@typeix/metadata": "^9.6.3",
+    "@typeix/utils": "^9.6.3"
   },
   "publishConfig": {
     "access": "public"
@@ -37,5 +37,5 @@
   "engines": {
     "node": "^26.0.0"
   },
-  "gitHead": "a61fa9f5edcdfb3eff3b413a867bb79cf0c5cd87"
+  "gitHead": "cc3b363a445448c3173e38ae5281af5b3982006f"
 }

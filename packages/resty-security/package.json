@@ -1,6 +1,6 @@
 {
   "name": "@typeix/resty-security",
-  "version": "9.6.2",
+  "version": "9.6.3",
   "description": "Identity and access control for the resty framework",
   "main": "dist/index.js",
   "scripts": {
@@ -37,15 +37,15 @@
     "node": "^26.0.0"
   },
   "dependencies": {
-    "@typeix/di": "^9.6.2",
-    "@typeix/metadata": "^9.6.2",
-    "@typeix/modules": "^9.6.2",
-    "@typeix/resty": "^9.6.2",
-    "@typeix/router": "^9.6.2",
-    "@typeix/utils": "^9.6.2"
+    "@typeix/di": "^9.6.3",
+    "@typeix/metadata": "^9.6.3",
+    "@typeix/modules": "^9.6.3",
+    "@typeix/resty": "^9.6.3",
+    "@typeix/router": "^9.6.3",
+    "@typeix/utils": "^9.6.3"
   },
   "devDependencies": {
-    "@typeix/resty-swagger": "^9.6.2"
+    "@typeix/resty-swagger": "^9.6.3"
   },
-  "gitHead": "a61fa9f5edcdfb3eff3b413a867bb79cf0c5cd87"
+  "gitHead": "cc3b363a445448c3173e38ae5281af5b3982006f"
 }
