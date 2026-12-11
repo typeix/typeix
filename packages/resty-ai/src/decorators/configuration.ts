@@ -5,14 +5,9 @@ import {isArray, isDefined, isFunction, isObject, isString} from "@typeix/utils"
 import {AiEngine} from "../engine";
 import {
   AI_CONFIGURATION,
-  AI_ENGINE,
-  AI_MODEL_REGISTRY,
-  AI_TOOLS,
-  AI_USAGE,
   AIServerConfig,
   AiProviderDescriptor,
-  AiProviderType,
-  AiToolDefinition
+  AiProviderType
 } from "../interfaces";
 import {AiModelRegistry, buildModelRegistry} from "../models/registry";
 import {AiUsageTracker} from "../session/usage";
@@ -212,47 +207,26 @@ function aiBootstrapContributors(declared: AIServerConfig): IBootstrapContributo
       );
     }
     return {
-      providers: [
-        usage,
-        aliasOf(AI_USAGE, usage),
-        registry,
-        aliasOf(AI_MODEL_REGISTRY, registry)
-      ]
+      providers: [usage, registry]
     };
   };
   const after = (context: IBootstrapContext): IBootstrapContribution => {
-    const tools: IProvider = {
-      provide: AI_TOOLS,
-      useFactory: () => scanTools(context.moduleInjector)
-    };
+    /**
+     * The scanned tool set is engine state, not a service: it is read to build the engine and then
+     * reached through `AiEngine.toolSet(scope, only?)`. Publishing it as a token would export an
+     * implementation detail the application has no use for.
+     */
     const engine: IProvider = {
       provide: AiEngine,
-      providers: [registry, usage, tools],
-      useFactory: (modelRegistry: AiModelRegistry, tracker: AiUsageTracker, discovered: Array<AiToolDefinition>) =>
-        new AiEngine(modelRegistry, discovered, tracker, declared)
+      providers: [registry, usage],
+      useFactory: (modelRegistry: AiModelRegistry, tracker: AiUsageTracker) =>
+        new AiEngine(modelRegistry, scanTools(context.moduleInjector), tracker, declared)
     };
     return {
-      providers: [tools, engine, aliasOf(AI_ENGINE, engine)]
+      providers: [engine]
     };
   };
   return {before: [before], after: [after]};
-}
-
-/**
- * A second token for one provider.
- *
- * Both spellings of an AI service are public - the class token an application injects and the string
- * token a package reads - and they have to resolve to the same instance.
- *
- * @param token the second token
- * @param provider the provider owning the instance
- */
-function aliasOf(token: any, provider: IProvider): IProvider {
-  return {
-    provide: token,
-    providers: [provider],
-    useFactory: (value: any) => value
-  };
 }
 
 /**

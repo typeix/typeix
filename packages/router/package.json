@@ -1,6 +1,6 @@
 {
   "name": "@typeix/router",
-  "version": "9.6.1",
+  "version": "9.6.2",
   "description": "Node js router for typescript projects",
   "main": "dist/index.js",
   "scripts": {
@@ -29,9 +29,9 @@
   },
   "homepage": "https://typeix.com",
   "dependencies": {
-    "@typeix/di": "^9.6.1",
-    "@typeix/metadata": "^9.6.1",
-    "@typeix/utils": "^9.6.1"
+    "@typeix/di": "^9.6.2",
+    "@typeix/metadata": "^9.6.2",
+    "@typeix/utils": "^9.6.2"
   },
   "publishConfig": {
     "access": "public"

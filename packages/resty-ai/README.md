@@ -35,6 +35,7 @@ server.listen(8080);
 - [Providers](#providers)
 - [Middleware](#middleware)
 - [Controllers and routes](#controllers-and-routes)
+- [Documenting the AI routes](#documenting-the-ai-routes)
 - [Parameters](#parameters)
 - [Tools](#tools)
 - [Streaming](#streaming)
@@ -318,6 +319,40 @@ async support(@Messages() messages: Array<any>, @AiContext() ctx: AiRequestConte
 }
 ```
 
+## Documenting the AI routes
+
+`pipeAI` registers each route with `router.post`, so neither document builder of
+`@typeix/resty-swagger` finds them. `scanRoutes` - what `SwaggerModule.createDocument` walks - keeps
+only controllers carrying a REST verb, and `getRouteDefinitions` - what `createDocumentFromInjector`
+reads - reads that same metadata. Both see an `@AIController` as a controller with no routes on it,
+and the `/agent/*` endpoints are simply absent from the document. The routes still work and still
+pass the guard chain; only the document misses them.
+
+`getAIRouteDefinitions` returns the AI routes in the shape `createDocumentFromDefinitions` accepts,
+so one document carries both halves:
+
+```ts
+import {getRouteDefinitions} from "@typeix/resty";
+import {SwaggerModule} from "@typeix/resty-swagger";
+import {getAIRouteDefinitions} from "@typeix/resty-ai";
+
+const document = SwaggerModule.createDocumentFromDefinitions([
+  ...getRouteDefinitions(moduleInjector),
+  ...getAIRouteDefinitions(moduleInjector, Application)
+]);
+```
+
+Pass the root module. `pipeAI` composes every AI path against the **root** module path and never
+reads the path of a module that only holds the controller, so that is the basis the document has to
+use as well; omit the argument and the paths are composed from the controller and the method alone,
+which is what is served when the root declares no `path`.
+
+Each definition carries a `POST` decorator in place of the `@Chat` or `@Complete` one, because the
+document builder takes the HTTP verb from the decorator name and skips anything that is not a REST
+verb. Everything else it reads comes from `allControllerMetadata`, which is passed through untouched
+- so `@ApiOperation`, `@ApiBody`, `@ApiExcludeEndpoint`, a `@Body()` parameter and the declared
+parameter and return types all still apply.
+
 ## Parameters
 
 | decorator | delivers |
@@ -439,21 +474,24 @@ A payload over `limits.maxBodyBytes` is refused with 413 before anything is buff
 
 ## Usage and the injector
 
-`@AIConfiguration` publishes four services as **shared providers** while the graph is built, so a controller, a service
+`@AIConfiguration` publishes three services as **shared providers** while the graph is built, so a controller, a service
 or a tool in **any** module takes them through `@Inject()`:
 
 | token | what it is |
 |---|---|
-| `AiModelRegistry` / `AI_MODEL_REGISTRY` | `languageModel(id)`, `embeddingModel(id)`, `has`, `list`, `descriptorOf`, `capabilitiesOf` |
-| `AiEngine` / `AI_ENGINE` | `stream(input)`, `generate(input)`, `toolSet(scope, only?)` |
-| `AiUsageTracker` / `AI_USAGE` | `record`, `snapshot`, `where`, `totals`, `reset` |
-| `AI_TOOLS` | the scanned tool definitions |
+| `AiModelRegistry` | `languageModel(id)`, `embeddingModel(id)`, `has`, `list`, `descriptorOf`, `capabilitiesOf` |
+| `AiEngine` | `stream(input)`, `generate(input)`, `toolSet(scope, only?)` |
+| `AiUsageTracker` | `record`, `snapshot`, `where`, `totals`, `reset` |
+
+They are registered under their **class** token, which is what `@Inject()` takes: there is no second, string spelling of
+the same provider to keep in sync, and no token for the scanned tool set either. Tools are engine state — a route
+reaches them through `AiEngine.toolSet(scope, only?)` and the engine builds the per request set from the definitions it
+scanned at boot, so there is nothing to inject.
 
 Shared providers are built on the injector every module injector is a child of, which is the only place a value is
 visible from all of them - module injectors are siblings, so a value published on the root module injector would be
 invisible to an imported module. The registry and the usage tracker are built **before** the graph, because they need
-nothing but the configuration; the tool set and the engine are built **after** it, because the tool scan reads module
-metadata.
+nothing but the configuration; the engine is built **after** it, because the tool scan reads module metadata.
 
 ```ts
 @Inject() private readonly usage: AiUsageTracker;
@@ -520,7 +558,8 @@ the shared injector; the other keys only need a new engine.
 **Decorators** — `AIConfiguration`, `AIController`, `Chat`, `Complete`, `Messages`, `Prompt`,
 `AIModel`, `AiContext`, `AiToolset`, `AiTool`
 
-**Functions** — `pipeAI`, `buildModelRegistry`, `scanAIControllers`, `scanToolsets`, `scanTools`,
+**Functions** — `pipeAI`, `buildModelRegistry`, `scanAIControllers`, `getAIRouteDefinitions`,
+`scanToolsets`, `scanTools`,
 `buildToolSet`, `toolApprovalOf`, `mergeAIConfiguration`, `aiConfigurationOf`, `withDefaults`,
 `buildProvider`, `capabilitiesOf`, `verifyRouteCapabilities`, `normalizePath`, `getAIRoutePath`,
 `reportError`, `statusOf`, `isStreamResult`, `pipeStream`, `chunkStream`, `createAIRouteHandler`
@@ -529,7 +568,7 @@ the shared injector; the other keys only need a new engine.
 
 **Interfaces** — `AIServerConfig`, `AiProviderDescriptor`, `AiCapabilities`, `AiLimits`,
 `AiChatOptions`, `AiRequestContext`, `AiToolDefinition`, `AiUsageRecord`, `AiDiagnostic`,
-`AiStreamInput`, `AIModuleRecord`
+`AiStreamInput`, `AIModuleRecord`, `AIRouteDefinition`
 
 ## Notes for maintainers
 

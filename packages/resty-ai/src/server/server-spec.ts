@@ -1,10 +1,8 @@
 import {createServer, request as httpRequest, IncomingMessage} from "http";
 import {AddressInfo} from "net";
-import {Inject, Injectable, Module, pipeServer, RootModule} from "@typeix/resty";
+import {getRouteDefinitions, Inject, Injectable, Module, pipeServer, RootModule} from "@typeix/resty";
 import {z} from "zod";
 import {
-  AI_ENGINE,
-  AI_MODEL_REGISTRY,
   AIConfiguration,
   AIController,
   AiContext,
@@ -12,6 +10,7 @@ import {
   AIModel,
   AiModelRegistry,
   AiTool,
+  AiToolScope,
   AiToolset,
   AiUsageTracker,
   Chat,
@@ -20,6 +19,7 @@ import {
   pipeAI,
   Prompt
 } from "../index";
+import {getAIRouteDefinitions} from "./document";
 
 /**
  * The SDK test doubles live behind the `ai/test` subpath, which Node resolves at runtime but the
@@ -687,14 +687,41 @@ describe("pipeAI", () => {
     expect(feature.get(AiEngine)).toBe(root.get(AiEngine));
     expect(feature.get(AiEngine)).toBe(shared.get(AiEngine));
     expect(feature.get(AiUsageTracker)).toBe(shared.get(AiUsageTracker));
-    expect(shared.get(AI_ENGINE)).toBe(shared.get(AiEngine));
-    expect(shared.get(AI_MODEL_REGISTRY)).toBe(shared.get(AiModelRegistry));
+    /** the services are keyed by class token only, no string alias exists to fall out of sync */
+    expect(shared.has("@typeix:ai:engine")).toBe(false);
+    expect(shared.has("@typeix:ai:modelRegistry")).toBe(false);
+    expect(shared.has("@typeix:ai:usage")).toBe(false);
+    /** the scanned tool set is engine state, not a published service */
+    expect(shared.has("@typeix:ai:tools")).toBe(false);
+  });
+
+  it("should expose the scanned tools through the engine, not through a token", async () => {
+    const shared = moduleInjector.getSharedInjector();
+    const tools = shared.get(AiEngine).toolSet(new AiToolScope(moduleInjector, {}, {}));
+
+    expect(tools).toBeDefined();
+    /** nothing to inject: the package surface has no tool token at all */
+    expect(Object.keys(await import("../interfaces"))).not.toContain("AI_TOOLS");
   });
 
   it("should let a controller of an imported module resolve the engine", async () => {
     const result = await post(port, "/ai/complete", {prompt: "hello"});
     expect(result.status).toBe(200);
     expect(JSON.parse(result.body).engine).toBe(true);
+  });
+
+  it("should hand the routes it serves to a document builder", () => {
+    /**
+     * `pipeAI` registers a router rule per route, so resty's own scanner - the one
+     * `SwaggerModule.createDocumentFromInjector` reads - sees none of them. `getAIRouteDefinitions`
+     * is what closes that gap, and it has to name the paths the specs above reach over http.
+     */
+    expect(getRouteDefinitions(moduleInjector)).toEqual([]);
+    const documented = getAIRouteDefinitions(moduleInjector, AIApp).map(item => item.path).sort();
+    expect(documented).toEqual(["/ai/chat", "/ai/complete", "/ai/model", "/ai/text"]);
+    for (const served of ["/ai/chat", "/ai/text", "/ai/complete", "/ai/model"]) {
+      expect(documented).toContain(served);
+    }
   });
 
   it("should rebuild and republish the registry when the argument sets a graph key", async () => {
@@ -725,8 +752,9 @@ describe("pipeAI", () => {
       const shared = ((OverrideApp as any)["@typeix:moduleInjector"]).getSharedInjector();
       /** `mergeAIConfiguration` adds a provider by name, so the argument extends the declaration */
       expect(shared.get(AiModelRegistry).providerNames()).toEqual(["fake", "other"]);
+      /** the republished registry is the one the republished engine was built with */
       expect(shared.get(AiModelRegistry).has("other>m1")).toBe(true);
-      expect(shared.get(AI_MODEL_REGISTRY)).toBe(shared.get(AiModelRegistry));
+      expect((shared.get(AiEngine) as any).registry).toBe(shared.get(AiModelRegistry));
     } finally {
       overrideServer.close();
     }

@@ -21,7 +21,6 @@ import {
   AI_SCOPE,
   AiChatOptions,
   AiRequestContext,
-  AiToolDefinition,
   AIServerConfig,
   SECURITY_IDENTITY
 } from "../interfaces";
@@ -42,7 +41,6 @@ import {isStreamResult, pipeStream} from "./stream";
 export interface AIRouteServices {
   registry: AiModelRegistry;
   engine: AiEngine;
-  tools: Array<AiToolDefinition>;
   usage: AiUsageTracker;
   config: AIServerConfig;
   logger: any;

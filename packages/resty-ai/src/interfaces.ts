@@ -27,18 +27,6 @@ export interface AIModuleRecord {
  */
 export const AI_CONFIGURATION = "@typeix:ai:configuration";
 
-/** Provider token of the {@link AiModelRegistry} of a booted application. */
-export const AI_MODEL_REGISTRY = "@typeix:ai:modelRegistry";
-
-/** Provider token of the {@link AiEngine} of a booted application. */
-export const AI_ENGINE = "@typeix:ai:engine";
-
-/** Provider token of the {@link AiUsageTracker} of a booted application. */
-export const AI_USAGE = "@typeix:ai:usage";
-
-/** Provider token of the scanned tool definitions, published as a value. */
-export const AI_TOOLS = "@typeix:ai:tools";
-
 /**
  * Injector key of the per request {@link AiRequestContext}.
  *

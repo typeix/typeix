@@ -48,7 +48,7 @@ export interface AiStreamInput {
  *
  * A route does not need it - a `@Chat` method that returns nothing gets its call built by the route
  * wrapper - but anything outside a route does: a scheduled job, a service that classifies a row, a
- * controller that picks the model at runtime. Published on the shared injector under `AI_ENGINE` by
+ * controller that picks the model at runtime. Published on the shared injector by
  * `@AIConfiguration`, so it takes `@Inject()` from any module like any other service.
  *
  * The engine holds no request state. Everything per request arrives in the input, which is what

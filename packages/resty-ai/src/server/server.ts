@@ -14,10 +14,6 @@ import {aiConfigurationOf, mergeAIConfiguration} from "../decorators/configurati
 import {scanAIControllers} from "../decorators/controller";
 import {AiEngine} from "../engine";
 import {
-  AI_ENGINE,
-  AI_MODEL_REGISTRY,
-  AI_TOOLS,
-  AI_USAGE,
   AiChatOptions,
   AIServerConfig,
   AiToolDefinition
@@ -108,14 +104,16 @@ export async function pipeAI(
 
   /**
    * The AI services are read from the shared injector, where `@AIConfiguration` published them while
-   * the graph was built - `AiModelRegistry` and `AiUsageTracker` before it, `AI_TOOLS` and
-   * `AiEngine` after it. They are never written per module: module injectors are siblings, and
-   * publishing on the shared injector is what makes one write reach all of them.
+   * the graph was built - `AiModelRegistry` and `AiUsageTracker` before it, `AiEngine` after it.
+   * They are never written per module: module injectors are siblings, and publishing on the shared
+   * injector is what makes one write reach all of them.
+   *
+   * They are keyed by their class token, which is the token `@Inject()` takes. The scanned tool set
+   * is not among them: it is engine state, reached through `AiEngine.toolSet(scope, only?)`.
    */
   const shared: any = moduleInjector.getSharedInjector();
   let registry: AiModelRegistry = shared.has(AiModelRegistry) ? shared.get(AiModelRegistry) : undefined;
   let usage: AiUsageTracker = shared.has(AiUsageTracker) ? shared.get(AiUsageTracker) : undefined;
-  let tools: Array<AiToolDefinition> = shared.has(AI_TOOLS) ? shared.get(AI_TOOLS) : undefined;
 
   /**
    * An explicit argument that sets a key the registry was built from cannot be answered by the
@@ -126,46 +124,38 @@ export async function pipeAI(
   if (registry === undefined || rebuildsRegistry) {
     registry = await buildModelRegistry(effective);
   }
-  if (tools === undefined) {
-    tools = scanTools(moduleInjector);
-  }
   if (usage === undefined) {
     usage = new AiUsageTracker();
   }
   /**
    * Reusing the published engine matters: an application service that injected `AiEngine` holds that
    * instance, so replacing it without a reason would give two engines with one usage tracker.
+   *
+   * The scanned tool set is engine state and stays local: it is read to build an engine and reached
+   * afterwards through `AiEngine.toolSet(scope, only?)`, never through a published token.
    */
+  const tools: Array<AiToolDefinition> = scanTools(moduleInjector);
   const engine = config === undefined && shared.has(AiEngine)
     ? shared.get(AiEngine)
     : new AiEngine(registry, tools, usage, effective);
 
   if (!shared.has(AiModelRegistry)) {
-    shared.set(AI_MODEL_REGISTRY, registry);
     shared.set(AiModelRegistry, registry);
   } else if (rebuildsRegistry) {
-    shared.override(AI_MODEL_REGISTRY, registry);
     shared.override(AiModelRegistry, registry);
   }
   if (!shared.has(AiEngine)) {
-    shared.set(AI_ENGINE, engine);
     shared.set(AiEngine, engine);
   } else if (config !== undefined) {
-    shared.override(AI_ENGINE, engine);
     shared.override(AiEngine, engine);
   }
   if (!shared.has(AiUsageTracker)) {
-    shared.set(AI_USAGE, usage);
     shared.set(AiUsageTracker, usage);
-  }
-  if (!shared.has(AI_TOOLS)) {
-    shared.set(AI_TOOLS, tools);
   }
 
   const services: AIRouteServices = {
     registry,
     engine,
-    tools,
     usage,
     config: effective,
     logger,
