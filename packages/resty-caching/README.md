@@ -5,7 +5,13 @@ Declarative caching for the [typeix](https://typeix.com) framework, optimised fo
 A method is annotated, the framework caches its result, and an update invalidates what the read
 cached. There is no proxy, no decorator on a controller only and no HTTP dependency: `@Cached` is a
 dependency injection **method interceptor**, so it works on a service, a repository, a controller
-method, a gRPC handler or a Kafka batch handler with the same three lines.
+method, a gRPC handler or a Kafka handler with the same three lines.
+
+The one rule that applies everywhere: **a method that returns `undefined` is never cached.** The DI
+executor treats `undefined` as "not computed yet" and would run the method again, so the hub declines
+to store it rather than write an entry that can never be served. A handler that returns nothing to
+cache therefore runs on every call — on a Kafka consumer this is the common case, and it looks like a
+broken cache because nothing fails. Give the method a return value, or accept that it is not cacheable.
 
 ```ts
 @Injectable()
@@ -420,10 +426,15 @@ store changes the lifetime, not the semantics.
 | `@typeix/modules` | `^9.6.3` |
 | Redis | 6.2 or later for `UNLINK`; a cluster needs the same |
 
-`@typeix/resty` is **not** a dependency. Nothing in this package touches HTTP: a method interceptor
-sees the arguments and the result of a method, never a request, which is what lets the same decorator
-cache a service, a repository, a controller method, a `@GrpcController` handler or a Kafka batch
-handler.
+`@typeix/resty` is **not** a runtime dependency. Nothing in `src` outside `src/transports/` touches
+HTTP: a method interceptor sees the arguments and the result of a method, never a request, which is
+what lets the same decorator cache a service, a repository, a controller method, a `@GrpcController`
+handler or a Kafka handler.
+
+`@typeix/resty`, `@typeix/resty-grpc` and `@typeix/resty-kafka` are **devDependencies**, used only by
+`src/transports/` to prove those three claims end to end — a real request through `fakeHttpServer`, a
+real gRPC port, and a real consumer group over `MemoryBroker`. Installing the package pulls in none of
+them.
 
 Two consequences worth knowing:
 

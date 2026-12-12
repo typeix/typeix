@@ -42,5 +42,10 @@
     "@typeix/metadata": "^9.6.3",
     "@typeix/modules": "^9.6.3",
     "@typeix/utils": "^9.6.3"
+  },
+  "devDependencies": {
+    "@typeix/resty": "^9.6.3",
+    "@typeix/resty-grpc": "^9.6.3",
+    "@typeix/resty-kafka": "^9.6.3"
   }
 }
