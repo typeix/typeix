@@ -1,6 +1,6 @@
 {
   "name": "@typeix/resty-caching",
-  "version": "9.6.3",
+  "version": "9.7.0",
   "description": "Declarative caching for the typeix framework: method interceptor decorators backed by Redis or an in-process store",
   "main": "dist/index.js",
   "scripts": {
@@ -38,14 +38,14 @@
     "node": "^26.0.0"
   },
   "dependencies": {
-    "@typeix/di": "^9.6.3",
-    "@typeix/metadata": "^9.6.3",
-    "@typeix/modules": "^9.6.3",
-    "@typeix/utils": "^9.6.3"
+    "@typeix/di": "^9.7.0",
+    "@typeix/metadata": "^9.7.0",
+    "@typeix/modules": "^9.7.0",
+    "@typeix/utils": "^9.7.0"
   },
   "devDependencies": {
-    "@typeix/resty": "^9.6.3",
-    "@typeix/resty-grpc": "^9.6.3",
-    "@typeix/resty-kafka": "^9.6.3"
+    "@typeix/resty": "^9.7.0",
+    "@typeix/resty-grpc": "^9.7.0",
+    "@typeix/resty-kafka": "^9.7.0"
   }
 }
