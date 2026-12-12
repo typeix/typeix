@@ -109,6 +109,7 @@ on its own.
 | [`@typeix/resty-swagger`](packages/resty-swagger) | OpenAPI 3.1 document generation and a docs UI, generated from the live routes. |
 | [`@typeix/resty-graphql`](packages/resty-graphql) | Code-first GraphQL schema, `pipeGraphQL`, resolver scoping, query limits. |
 | [`@typeix/resty-security`](packages/resty-security) | Identity, grants, a declarative rule chain, `@Guard`. |
+| [`@typeix/resty-caching`](packages/resty-caching) | Declarative caching as method interceptors, Redis or in-process. |
 | [`@typeix/resty-aws-lambda`](packages/resty-aws-lambda) | Runs a resty application as a Lambda handler. |
 | [`@typeix/cli`](packages/cli) | Scaffolding and project maintenance. |
 | [`@typeix/schematics`](packages/schematics) | Angular-style generators used by the CLI. |
@@ -167,6 +168,7 @@ Every package ships its own README with the API reference, options and limitatio
 * [`@typeix/resty-swagger`](packages/resty-swagger) — openapi / swagger support for resty
 * [`@typeix/resty-graphql`](packages/resty-graphql) — graphql support for resty
 * [`@typeix/resty-security`](packages/resty-security) — identity and access control for resty
+* [`@typeix/resty-caching`](packages/resty-caching) — method level caching on Redis or in-process
 * [`@typeix/resty-grpc`](packages/resty-grpc) — gRPC services from a `.proto`, one injector per call
 * [`@typeix/resty-kafka`](packages/resty-kafka) — Kafka consumers and producer, one worker per partition
 * [`@typeix/resty-aws-lambda`](packages/resty-aws-lambda) — aws lambda adapter
@@ -187,6 +189,7 @@ right package, and covers the concepts shared by all of them.
 | OpenAPI documents and docs UI | [`@typeix/resty-swagger`](packages/resty-swagger) |
 | GraphQL schema, resolver scope, query limits | [`@typeix/resty-graphql`](packages/resty-graphql) |
 | Identity and access rules, `@Guard` | [`@typeix/resty-security`](packages/resty-security) |
+| Caching a method result, Redis or in-process | [`@typeix/resty-caching`](packages/resty-caching) |
 | Decorator metadata and caching | [`@typeix/metadata`](packages/metadata) |
 | Contributing and issue guidelines | [CONTRIBUTING.md](CONTRIBUTING.md) |
 

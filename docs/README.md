@@ -96,7 +96,7 @@ its own without the framework.
 | **modules** | builds the module graph and resolves `imports` / `exports` |
 | **router** | matches a URL + method to a route definition |
 | **resty** | controllers, REST decorators, interceptors, `pipeServer` |
-| **extensions** | add a protocol or a document format on top of resty |
+| **extensions** | add a protocol, a document format or a cross-cutting service on top of resty |
 | **tooling** | scaffolding (`cli`, `schematics`) |
 
 The practical consequence: **anything that reads decorators** — OpenAPI generation, GraphQL schema building — is
@@ -128,6 +128,7 @@ constrained by what metadata can express. See [decorator metadata](#decorator-me
 | [`@typeix/resty-graphql`](../packages/resty-graphql/README.md) | code-first GraphQL endpoint | `await pipeGraphQL(server, Application, {path: "/graphql"})` |
 | [`@typeix/resty-ai`](../packages/resty-ai/README.md) | AI SDK endpoints: models, tools, streaming | `await pipeAI(server, Application)` |
 | [`@typeix/resty-security`](../packages/resty-security/README.md) | identity and access rules | `@SecurityConfiguration({guards})` |
+| [`@typeix/resty-caching`](../packages/resty-caching/README.md) | method level caching, Redis or in-process | `@CachingConfiguration({stores, policies})` |
 | [`@typeix/resty-aws-lambda`](../packages/resty-aws-lambda/README.md) | Lambda handler for a resty app | `export const handler = lambdaServer(Application)` |
 
 ### Tooling
