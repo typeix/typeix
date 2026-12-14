@@ -7,3 +7,10 @@ export {
   createObserveTelemetry,
   resolveTracer
 } from "./telemetry";
+export {
+  Traced,
+  TracedInterceptor,
+  TracedAttributes,
+  TracedKind,
+  TracedOptions
+} from "./traced";

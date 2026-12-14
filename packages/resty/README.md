@@ -519,8 +519,8 @@ span setter — are swallowed and never change the response or the exception a h
 `getTelemetry(injector)` and `getRouteInfo(injector)` look a token up along the injector parent chain. The telemetry
 span contract is `setAttribute`, `recordException`, `setStatus({code, message})` and `end()`.
 
-[`@typeix/resty-observe`](../resty-observe) implements the provider on OpenTelemetry and declares it with
-`@ObserveConfiguration`.
+[`@typeix/resty-observe`](../resty-observe) implements the provider on OpenTelemetry, declares it with
+`@ObserveConfiguration`, and ships `@Traced(...)` for route-level spans.
 
 ## Protocol route registry
 
@@ -557,7 +557,7 @@ cache a document and rebuild it only when a protocol changed its routes. `@typei
 | [`@typeix/resty-graphql`](../resty-graphql) | GraphQL endpoint |
 | [`@typeix/resty-ai`](../resty-ai) | AI SDK endpoints: models, tools, streaming |
 | [`@typeix/resty-caching`](../resty-caching) | method level caching, Redis or in-process |
-| [`@typeix/resty-observe`](../resty-observe) | OpenTelemetry adapter for route and AI spans |
+| [`@typeix/resty-observe`](../resty-observe) | `@Traced` route spans and the OpenTelemetry adapter for route and AI spans |
 | [`@typeix/resty-security`](../resty-security) | identity and access rules |
 | [`@typeix/resty-aws-lambda`](../resty-aws-lambda) | Lambda handler |
 

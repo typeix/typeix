@@ -129,7 +129,8 @@ constrained by what metadata can express. See [decorator metadata](#decorator-me
 | [`@typeix/resty-ai`](../packages/resty-ai/README.md) | AI SDK endpoints: models, tools, streaming | `await pipeAI(server, Application)` |
 | [`@typeix/resty-security`](../packages/resty-security/README.md) | identity and access rules | `@SecurityConfiguration({guards})` |
 | [`@typeix/resty-caching`](../packages/resty-caching/README.md) | method level caching, Redis or in-process | `@CachingConfiguration({stores, policies})` |
-| [`@typeix/resty-observe`](../packages/resty-observe/README.md) | OpenTelemetry adapter for route, AI and tool spans | `@ObserveConfiguration({serviceName})` |
+| [`@typeix/resty-observe`](../packages/resty-observe/README.md) | `@Traced` route spans and the OpenTelemetry adapter for route, AI and tool spans | `@ObserveConfiguration({serviceName})` |
+| [`@typeix/resty-bullmq`](../packages/resty-bullmq/README.md) | BullMQ queue controllers, producer and job-scoped injectors | `await pipeBullMQ(Application)` |
 | [`@typeix/resty-aws-lambda`](../packages/resty-aws-lambda/README.md) | Lambda handler for a resty app | `export const handler = lambdaServer(Application)` |
 
 ### Tooling

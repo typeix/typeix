@@ -112,7 +112,8 @@ on its own.
 | [`@typeix/resty-ai`](packages/resty-ai) | AI SDK endpoints: models, tools, streaming, AI route descriptors. |
 | [`@typeix/resty-security`](packages/resty-security) | Identity, grants, a declarative rule chain, `@Guard`. |
 | [`@typeix/resty-caching`](packages/resty-caching) | Declarative caching as method interceptors, Redis or in-process. |
-| [`@typeix/resty-observe`](packages/resty-observe) | OpenTelemetry adapter for route, AI and tool spans. |
+| [`@typeix/resty-observe`](packages/resty-observe) | `@Traced` route spans and the OpenTelemetry adapter for route, AI and tool spans. |
+| [`@typeix/resty-bullmq`](packages/resty-bullmq) | BullMQ queue controllers, producer and per-job injector scope. |
 | [`@typeix/resty-aws-lambda`](packages/resty-aws-lambda) | Runs a resty application as a Lambda handler. |
 | [`@typeix/cli`](packages/cli) | Scaffolding and project maintenance. |
 | [`@typeix/schematics`](packages/schematics) | Angular-style generators used by the CLI. |
@@ -173,9 +174,10 @@ Every package ships its own README with the API reference, options and limitatio
 * [`@typeix/resty-ai`](packages/resty-ai) — AI SDK endpoints, tools and streaming for resty
 * [`@typeix/resty-security`](packages/resty-security) — identity and access control for resty
 * [`@typeix/resty-caching`](packages/resty-caching) — method level caching on Redis or in-process
-* [`@typeix/resty-observe`](packages/resty-observe) — OpenTelemetry tracing for resty routes and AI calls
+* [`@typeix/resty-observe`](packages/resty-observe) — `@Traced` annotations and OpenTelemetry tracing for resty routes and AI calls
 * [`@typeix/resty-grpc`](packages/resty-grpc) — gRPC services from a `.proto`, one injector per call
 * [`@typeix/resty-kafka`](packages/resty-kafka) — Kafka consumers and producer, one worker per partition
+* [`@typeix/resty-bullmq`](packages/resty-bullmq) — BullMQ queue workers, producer and job-scoped injectors
 * [`@typeix/resty-aws-lambda`](packages/resty-aws-lambda) — aws lambda adapter
 * [`@typeix/cli`](packages/cli) — command line tools
 * [`@typeix/schematics`](packages/schematics) — generators used by the cli
