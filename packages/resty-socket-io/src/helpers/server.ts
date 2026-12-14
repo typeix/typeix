@@ -10,7 +10,11 @@ import {
   Logger,
   isFalsy,
   isTruthy,
-  isObject
+  isObject,
+  getTelemetry,
+  runInTelemetrySpan,
+  TelemetryContext,
+  TelemetrySpan
 } from "@typeix/resty";
 import {IModuleMetadata, SocketDefinition} from "../interfaces";
 import {ISocketControllerOptions, SocketIOController, Subscribe} from "../decorators";
@@ -160,6 +164,25 @@ function applySocketConnection(
       await Injector.createAndResolveChild(<Injector>socketInjector, socketDefinition.controller.provider, providers);
     const controllerRef = injector.get(socketDefinition.controller.provider.provide);
     const logger = injector.get(Logger);
+    const telemetry = getTelemetry(injector) ?? getTelemetry(socketInjector);
+    const controllerName = socketDefinition.controller.provider?.provide?.name;
+    let connectionSpan: TelemetrySpan | undefined;
+    let connectionContext: TelemetryContext | undefined;
+    if (telemetry !== undefined) {
+      try {
+        connectionSpan = telemetry.startSpan("socket.io connection", {
+          kind: "server",
+          attributes: {
+            "network.protocol.name": "socket.io",
+            "typeix.socket.controller": controllerName
+          }
+        });
+        connectionContext = connectionSpan?.context?.() ?? {value: connectionSpan};
+      } catch {
+        connectionSpan = undefined;
+        connectionContext = undefined;
+      }
+    }
     socket.on("error", err => logger.error({message: "websocket error occurred", error: err}));
     socket.on("pong", () => Reflect.set(socket, KEEP_ALIVE, true));
     socket.on("disconnect", () => {
@@ -167,19 +190,42 @@ function applySocketConnection(
       socket.removeAllListeners();
       injector.destroy();
       Reflect.set(socket, KEEP_ALIVE, false);
+      try {
+        connectionSpan?.setStatus({code: "ok"});
+        connectionSpan?.end();
+      } catch {
+        /** telemetry must never change the socket lifecycle */
+      }
     });
     for (const event of events) {
+      const eventName = String(event.args.name);
       socket.on(event.args.name, async (...args: any[]) => {
-        const actionParams = getSocketHandlerParams(injector, socketDefinition, event, args);
-        const result = await Reflect.get(controllerRef, event.propertyKey).apply(
-          controllerRef,
-          actionParams
+        const run = async (): Promise<void> => {
+          const actionParams = getSocketHandlerParams(injector, socketDefinition, event, args);
+          const result = await Reflect.get(controllerRef, event.propertyKey).apply(
+            controllerRef,
+            actionParams
+          );
+          if (isTruthy(result) && Buffer.isBuffer(result)) {
+            socket.emit(event.args.name, result);
+          } else if (isTruthy(result) && isObject(result)) {
+            socket.emit(event.args.name, JSON.stringify(result));
+          }
+        };
+        await runInTelemetrySpan(
+          telemetry,
+          `socket.io.event ${eventName}`,
+          {
+            kind: "internal",
+            ...(connectionContext === undefined ? {} : {parent: connectionContext}),
+            attributes: {
+              "network.protocol.name": "socket.io",
+              "typeix.socket.event": eventName,
+              "typeix.socket.controller": controllerName
+            }
+          },
+          run
         );
-        if (isTruthy(result) && Buffer.isBuffer(result)) {
-          socket.emit(event.args.name, result);
-        } else if (isTruthy(result) && isObject(result)) {
-          socket.emit(event.args.name, JSON.stringify(result));
-        }
       });
     }
   };
@@ -250,7 +296,32 @@ export async function createSocketHandler(
         const injector = config?.useSyncInjector ?
           Injector.Sync.createAndResolveChild(<SyncInjector>socketInjector, Middleware, providers) :
           await Injector.createAndResolveChild(<Injector>socketInjector, Middleware, providers);
-        injector.get(Middleware).use(socket, next);
+        const telemetry = getTelemetry(socketInjector) ?? getTelemetry(injector);
+        const run = (): Promise<void> => new Promise<void>((resolve, reject) => {
+          try {
+            injector.get(Middleware).use(socket, (error?: any) => error ? reject(error) : resolve());
+          } catch (error) {
+            reject(error);
+          }
+        });
+        try {
+          await runInTelemetrySpan(
+            telemetry,
+            `socket.io.middleware ${Middleware.name}`,
+            {
+              kind: "internal",
+              attributes: {
+                "network.protocol.name": "socket.io",
+                "typeix.middleware": Middleware.name,
+                "typeix.middleware.kind": "socket.io"
+              }
+            },
+            run
+          );
+          next();
+        } catch (error) {
+          next(error);
+        }
       });
     }
   }

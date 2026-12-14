@@ -10,7 +10,11 @@ import {
   Logger,
   isFalsy,
   isTruthy,
-  isObject
+  isObject,
+  getTelemetry,
+  runInTelemetrySpan,
+  TelemetryContext,
+  TelemetrySpan
 } from "@typeix/resty";
 import {IModuleMetadata, SocketDefinition} from "../interfaces";
 import {ISocketControllerOptions, WebSocketController, Subscribe} from "../decorators";
@@ -161,6 +165,25 @@ export async function createSocketHandler(
       await Injector.createAndResolveChild(<Injector>socketInjector, socketDefinition.controller.provider, providers);
     const controllerRef = injector.get(socketDefinition.controller.provider.provide);
     const logger = injector.get(Logger);
+    const telemetry = getTelemetry(injector) ?? getTelemetry(socketInjector);
+    const controllerName = socketDefinition.controller.provider?.provide?.name;
+    let connectionSpan: TelemetrySpan | undefined;
+    let connectionContext: TelemetryContext | undefined;
+    if (telemetry !== undefined) {
+      try {
+        connectionSpan = telemetry.startSpan("ws connection", {
+          kind: "server",
+          attributes: {
+            "network.protocol.name": "ws",
+            "typeix.socket.controller": controllerName
+          }
+        });
+        connectionContext = connectionSpan?.context?.() ?? {value: connectionSpan};
+      } catch {
+        connectionSpan = undefined;
+        connectionContext = undefined;
+      }
+    }
     socket.on("error", err => logger.error({message: "websocket error occurred", error: err}));
     socket.on("pong", () => Reflect.set(socket, KEEP_ALIVE, true));
     socket.on("close", () => {
@@ -168,19 +191,42 @@ export async function createSocketHandler(
       socket.removeAllListeners();
       injector.destroy();
       Reflect.set(socket, KEEP_ALIVE, false);
+      try {
+        connectionSpan?.setStatus({code: "ok"});
+        connectionSpan?.end();
+      } catch {
+        /** telemetry must never change the socket lifecycle */
+      }
     });
     for (const event of socketDefinition.events) {
+      const eventName = String(event.args.name);
       socket.on(event.args.name, async (...args: any[]) => {
-        const actionParams = getSocketHandlerParams(injector, socketDefinition, event, args);
-        const result = await Reflect.get(controllerRef, event.propertyKey).apply(
-          controllerRef,
-          actionParams
+        const run = async (): Promise<void> => {
+          const actionParams = getSocketHandlerParams(injector, socketDefinition, event, args);
+          const result = await Reflect.get(controllerRef, event.propertyKey).apply(
+            controllerRef,
+            actionParams
+          );
+          if (isTruthy(result) && Buffer.isBuffer(result)) {
+            socket.send(result);
+          } else if (isTruthy(result) && isObject(result)) {
+            socket.send(JSON.stringify(result));
+          }
+        };
+        await runInTelemetrySpan(
+          telemetry,
+          `ws.event ${eventName}`,
+          {
+            kind: "internal",
+            ...(connectionContext === undefined ? {} : {parent: connectionContext}),
+            attributes: {
+              "network.protocol.name": "ws",
+              "typeix.socket.event": eventName,
+              "typeix.socket.controller": controllerName
+            }
+          },
+          run
         );
-        if (isTruthy(result) && Buffer.isBuffer(result)) {
-          socket.send(result);
-        } else if (isTruthy(result) && isObject(result)) {
-          socket.send(JSON.stringify(result));
-        }
       });
     }
   });

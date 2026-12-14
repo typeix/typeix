@@ -14,10 +14,14 @@ export {
   ROUTE_INFO,
   RouteInfo,
   Telemetry,
+  TelemetryContext,
   TelemetrySpan,
   TelemetrySpanOptions,
   getTelemetry,
-  getRouteInfo
+  getRouteInfo,
+  runInTelemetrySpan,
+  currentTelemetry,
+  currentTelemetryContext
 } from "./telemetry";
 export * from "@typeix/di";
 export * from "@typeix/metadata";

@@ -166,6 +166,19 @@ The Socket.IO types you normally need are re-exported, so a single import works:
 
 `Socket`, `DisconnectReason`, `ServerOptions`, `Namespace`, `BroadcastOperator`, `RemoteSocket`.
 
+## Telemetry
+
+When a telemetry provider is published under the `TELEMETRY` token, Socket.IO traffic produces nested spans:
+
+| Span | Kind | Attributes |
+|---|---|---|
+| `socket.io connection` | `server` | `network.protocol.name: "socket.io"`, `typeix.socket.controller` |
+| `socket.io.middleware <ClassName>` | `internal` | `network.protocol.name`, `typeix.middleware`, `typeix.middleware.kind: "socket.io"` |
+| `socket.io.event <event>` | `internal`, child of the connection span | `network.protocol.name`, `typeix.socket.event`, `typeix.socket.controller` |
+
+The connection span is started on connection and ended on `disconnect`; every registered middleware `use(...)` is
+wrapped in a span and `next(err)` still reaches Socket.IO unchanged. Without a provider no span is created.
+
 [actions-url]: https://github.com/typeix/typeix/actions/workflows/ci.yml
 [actions-img]: https://github.com/typeix/typeix/actions/workflows/ci.yml/badge.svg
 [npm-version-img]: https://img.shields.io/npm/v/@typeix/resty-socket-io

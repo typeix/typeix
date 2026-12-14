@@ -1,4 +1,5 @@
 import {Injector, verifyProviders} from "@typeix/di";
+import {getTelemetry, runInTelemetrySpan} from "@typeix/resty";
 import {CommitStrategy, KafkaConfig, RetryPolicy} from "../decorators/configuration";
 import {KafkaContext} from "../decorators/params";
 import {KafkaDefinition, KafkaHandler} from "../helpers/discovery";
@@ -566,13 +567,33 @@ export class KafkaGroup implements KafkaHealthSource {
     handler: KafkaHandler,
     scope: RecordScope
   ): Promise<void> {
-    const interceptors = this.interceptorsOf(definition);
-    if (interceptors.length === 0) {
-      await this.invoke(instance, handler, scope);
-      return;
-    }
-    await applyInterceptors(interceptors, interceptorContextOf(scope.message), () =>
-      this.invoke(instance, handler, scope));
+    const telemetry = getTelemetry(instance.injector) ?? getTelemetry(this.dependencies.moduleInjector);
+    return await runInTelemetrySpan(
+      telemetry,
+      `kafka.process ${scope.message.topic}`,
+      {
+        kind: "internal",
+        attributes: {
+          "messaging.system": "kafka",
+          "messaging.destination.name": scope.message.topic,
+          "messaging.kafka.partition": scope.message.partition,
+          "messaging.kafka.offset": scope.message.offset,
+          "messaging.kafka.consumer.group": this.groupId,
+          "messaging.kafka.message.attempt": scope.message.attempt ?? 1,
+          "messaging.batch.message_count": scope.batch === undefined ? 1 : scope.batch.messages.length,
+          "typeix.kafka.controller": definition.prototype?.name
+        }
+      },
+      async () => {
+        const interceptors = this.interceptorsOf(definition);
+        if (interceptors.length === 0) {
+          await this.invoke(instance, handler, scope);
+          return;
+        }
+        await applyInterceptors(interceptors, interceptorContextOf(scope.message), () =>
+          this.invoke(instance, handler, scope));
+      }
+    );
   }
 
   /**

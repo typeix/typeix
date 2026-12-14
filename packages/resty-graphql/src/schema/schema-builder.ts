@@ -1,4 +1,5 @@
 import {GraphQLFieldConfigMap, GraphQLFieldResolver, GraphQLObjectType, GraphQLOutputType, GraphQLSchema} from "graphql";
+import {getTelemetry, runInTelemetrySpan} from "@typeix/resty";
 import {isFunction, isObject, isString} from "@typeix/utils";
 import {Diagnostics, IDiagnostic} from "../diagnostics";
 import {getClassMetadataSafe} from "../helpers/decorator-safe";
@@ -89,14 +90,31 @@ function createFieldResolver(
     const resolved = options.instanceFor ?
       await options.instanceFor(definition, context) :
       defaultInstance(definition, context);
-    const bound = bindArguments(plan, {
-      args,
-      parent,
-      context,
-      info,
-      injector: resolved.injector
-    });
-    return await Reflect.get(resolved.instance, propertyKey).apply(resolved.instance, bound);
+    const resolverName = definition.resolverClass?.name ?? "Resolver";
+    const fieldName = String(info?.fieldName ?? propertyKey);
+    const typeName = String(info?.parentType?.name ?? resolverName);
+    return await runInTelemetrySpan(
+      getTelemetry(resolved.injector) ?? getTelemetry(context?.injector),
+      `graphql ${typeName}.${fieldName}`,
+      {
+        kind: "internal",
+        attributes: {
+          "graphql.type.name": typeName,
+          "graphql.field.name": fieldName,
+          "typeix.graphql.resolver": resolverName
+        }
+      },
+      async () => {
+        const bound = bindArguments(plan, {
+          args,
+          parent,
+          context,
+          info,
+          injector: resolved.injector
+        });
+        return await Reflect.get(resolved.instance, propertyKey).apply(resolved.instance, bound);
+      }
+    );
   };
 }
 

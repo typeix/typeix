@@ -907,6 +907,19 @@ guard(): boolean {
 }
 ```
 
+## Telemetry
+
+When a telemetry provider is published under the `TELEMETRY` token, STOMP traffic produces nested spans:
+
+| Span | Kind | Attributes |
+|---|---|---|
+| `stomp connection` | `server` | `network.protocol.name: "stomp"`, `typeix.stomp.controller` |
+| `stomp <COMMAND>` / `stomp <COMMAND> <destination>` | `internal`, child of the connection span | `network.protocol.name`, `messaging.system: "stomp"`, `stomp.command`, `messaging.destination.name` when present, `typeix.stomp.handler`, `typeix.stomp.controller` |
+
+The connection span ends when the connection closes. Every handler and lifecycle frame runs inside `runInTelemetrySpan`
+from `@typeix/resty`, so handler errors are recorded on the frame span and rethrown unchanged. No provider means no
+spans.
+
 ## Protocol behaviour
 
 | Situation | Result |

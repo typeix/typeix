@@ -3,6 +3,25 @@
   "version": "9.8.0-rc.0",
   "description": "Node js router for typescript projects",
   "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./internal": {
+      "types": "./dist/internal/index.d.ts",
+      "default": "./dist/internal/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "typesVersions": {
+    "*": {
+      "internal": [
+        "dist/internal/index.d.ts"
+      ]
+    }
+  },
   "scripts": {
     "prebuild": "rimraf dist",
     "build": "tsc --project tsconfig.json",

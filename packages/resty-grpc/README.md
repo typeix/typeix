@@ -639,6 +639,17 @@ vault.VaultService.Purge has no handler; implement it, or set partialServices: t
 @GrpcConfiguration: credentials mode "tls" needs key and cert
 ```
 
+## Telemetry
+
+When a telemetry provider is published under the `TELEMETRY` token, each RPC produces a span:
+
+| Span | Kind | Attributes |
+|---|---|---|
+| `grpc <service>/<method>` | `server` | `rpc.system: "grpc"`, `rpc.service`, `rpc.method`, `typeix.grpc.controller` |
+
+The span wraps the interceptor chain, the per-call child injector and the handler. Handler and interceptor errors are
+recorded and rethrown unchanged; the span always ends. No provider means no spans.
+
 ## Operations
 
 Health, ready for a Kubernetes probe, is on by default. It speaks real protobuf from the

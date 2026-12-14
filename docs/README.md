@@ -122,14 +122,14 @@ constrained by what metadata can express. See [decorator metadata](#decorator-me
 
 | Package | Adds | Mount with |
 |---|---|---|
-| [`@typeix/resty-ws`](../packages/resty-ws/README.md) | websocket controllers | `await pipeWebSocket(server, Application)` |
-| [`@typeix/resty-socket-io`](../packages/resty-socket-io/README.md) | Socket.IO controllers | `await pipeWebSocket(server, Application)` |
+| [`@typeix/resty-ws`](../packages/resty-ws/README.md) | websocket controllers, connection/event spans | `await pipeWebSocket(server, Application)` |
+| [`@typeix/resty-socket-io`](../packages/resty-socket-io/README.md) | Socket.IO controllers, connection/middleware/event spans | `await pipeWebSocket(server, Application)` |
 | [`@typeix/resty-swagger`](../packages/resty-swagger/README.md) | OpenAPI 3.1 document and docs UI | `await pipeSwagger(server, Application, {path: "/docs"})` |
-| [`@typeix/resty-graphql`](../packages/resty-graphql/README.md) | code-first GraphQL endpoint | `await pipeGraphQL(server, Application, {path: "/graphql"})` |
-| [`@typeix/resty-ai`](../packages/resty-ai/README.md) | AI SDK endpoints: models, tools, streaming | `await pipeAI(server, Application)` |
+| [`@typeix/resty-graphql`](../packages/resty-graphql/README.md) | code-first GraphQL endpoint, operation/field spans | `await pipeGraphQL(server, Application, {path: "/graphql"})` |
+| [`@typeix/resty-ai`](../packages/resty-ai/README.md) | AI SDK endpoints: models, tools, streaming, AI/tool spans | `await pipeAI(server, Application)` |
 | [`@typeix/resty-security`](../packages/resty-security/README.md) | identity and access rules | `@SecurityConfiguration({guards})` |
-| [`@typeix/resty-caching`](../packages/resty-caching/README.md) | method level caching, Redis or in-process | `@CachingConfiguration({stores, policies})` |
-| [`@typeix/resty-observe`](../packages/resty-observe/README.md) | `@Traced` route spans and the OpenTelemetry adapter for route, AI and tool spans | `@ObserveConfiguration({serviceName})` |
+| [`@typeix/resty-caching`](../packages/resty-caching/README.md) | method level caching, Redis or in-process, cache spans | `@CachingConfiguration({stores, policies})` |
+| [`@typeix/resty-observe`](../packages/resty-observe/README.md) | `@TracedRequest` / `@TracedMethod` spans and the OpenTelemetry adapter for route, AI, tool, cache and transport spans | `@ObserveConfiguration({serviceName})` |
 | [`@typeix/resty-bullmq`](../packages/resty-bullmq/README.md) | BullMQ queue controllers, producer and job-scoped injectors | `await pipeBullMQ(Application)` |
 | [`@typeix/resty-aws-lambda`](../packages/resty-aws-lambda/README.md) | Lambda handler for a resty app | `export const handler = lambdaServer(Application)` |
 
@@ -247,6 +247,26 @@ export const handler = lambdaServer(Application);
 There is no dedicated package. Use `@typeix/metadata` to declare field metadata and read it in your own interceptor,
 or validate inside the controller. See [`resty` interceptors](../packages/resty/README.md#interceptors).
 
+**Tracing every transport**
+
+Publish a telemetry provider once on the shared injector; every package emits spans through `TELEMETRY`
+with no provider installed, spans are a no-op.
+
+```ts
+import {ObserveConfiguration} from "@typeix/resty-observe";
+
+@ObserveConfiguration({serviceName: "orders-api"})
+@RootModule({shared_providers: [], controllers: [OrdersController]})
+class Application {}
+```
+
+HTTP requests get an `HTTP <METHOD> <path>` server span (including 404s and preflights), AI routes `ai.<kind> <path>`
+and `tool <name>`, GraphQL `graphql.operation` / `graphql <Type>.<field>`, gRPC `grpc <service>/<method>`, Kafka
+`kafka.process <topic>`, BullMQ `bullmq.process <queue>`, STOMP `stomp connection` / `stomp <COMMAND>`, Socket.IO
+connection/middleware/event spans and WS connection/event spans. Caching adds `cache.read|write|drop <policy>` spans,
+and `@TracedRequest` adds a span to a route handler while `@TracedMethod` adds a span to any injector-built method. Spans nest under the active parent; see each package README for its
+attribute table, and [`resty-observe`](../packages/resty-observe/README.md) for the OpenTelemetry adapter.
+
 ---
 
 ## Core concepts
@@ -314,6 +334,11 @@ await pipeServer(server, Application, {interceptors: [AuthInterceptor]});
 ```
 
 `ServerConfig` is published on the root module injector under `SERVER_CONFIG`, so extension packages reuse it.
+
+Telemetry is the one server-wide middleware, and it is internal to typeix: it runs before route matching so 404s and
+preflights are covered, and application code cannot register middleware of its own. Use the declarative telemetry
+API (`@ObserveConfiguration`, `@TracedRequest`, `@TracedMethod`) instead. Every transport package wraps its own dispatch in
+`runInTelemetrySpan`, so spans from jobs, records, RPCs, frames and socket events share the trace.
 
 → [`resty` interceptors](../packages/resty/README.md#interceptors) ·
 [`resty` application wide interceptors](../packages/resty/README.md#application-wide-interceptors)

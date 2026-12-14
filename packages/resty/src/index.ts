@@ -31,10 +31,14 @@ export {
   ROUTE_INFO,
   RouteInfo,
   Telemetry,
+  TelemetryContext,
   TelemetrySpan,
   TelemetrySpanOptions,
   getTelemetry,
-  getRouteInfo
+  getRouteInfo,
+  runInTelemetrySpan,
+  currentTelemetry,
+  currentTelemetryContext
 } from "@typeix/router";
 export {
   ModuleInjector,

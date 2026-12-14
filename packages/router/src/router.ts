@@ -7,7 +7,12 @@ import {IncomingMessage, ServerResponse} from "http";
 import {Http2ServerResponse, Http2ServerRequest} from "http2";
 import {Server} from "net";
 import {URLSearchParams} from "url";
-import {getRouteInfo, getTelemetry, TelemetrySpan} from "./telemetry";
+import {currentTelemetry, getRouteInfo, getTelemetry, TelemetrySpan} from "./telemetry";
+import {
+  GlobalMiddlewareContext,
+  getRegisteredGlobalMiddleware,
+  runGlobalMiddleware
+} from "./internal/global-middleware";
 
 /**
  * Proxy Protocol Headers
@@ -344,7 +349,26 @@ export class Router {
       response.on("finish", () => injector.destroy());
       injector.set(request.constructor, request);
       injector.set(response.constructor, response);
-      await this.requestHandler(request, response, injector);
+      /**
+       * Internal global middleware chain: no application code can register here, only typeix core
+       * packages through `@typeix/router/internal`. The chain wraps routing so a global middleware
+       * also covers unmatched routes and preflights.
+       */
+      const context: GlobalMiddlewareContext = {request, response, injector};
+      try {
+        await runGlobalMiddleware(getRegisteredGlobalMiddleware(this), context, async () => {
+          await this.handleRequest(request, response, injector, undefined, context);
+        });
+      } catch (middlewareError) {
+        if (!response.writableEnded) {
+          const status = middlewareError instanceof RouterError ? middlewareError.getCode() : 500;
+          const message = middlewareError instanceof RouterError ?
+            middlewareError.getMessage() :
+            (middlewareError instanceof Error ? middlewareError.message : String(middlewareError));
+          response.statusCode = status;
+          response.end(JSON.stringify({message, statusCode: status}));
+        }
+      }
     });
     return server;
   }
@@ -362,109 +386,7 @@ export class Router {
     injector: Injector,
     error?: RouterError
   ): Promise<any> {
-    try {
-      let route: IResolvedRoute = await this.parseRequest(injector, request.url, !!error ? Router.ERROR : request.method, request.headers);
-      if (!injector.has(ResolvedRoute)) {
-        injector.set(ResolvedRoute, route);
-      }
-      const span = this.startRequestSpan(injector, route, request);
-      try {
-        let result = await route.handler(injector, route);
-        if (isWebResponse(result)) {
-          await writeWebResponse(response, result);
-        } else if (isWebReadableStream(result)) {
-          await writeWebStream(response, result, "application/octet-stream");
-        } else if (!response.writableEnded && Buffer.isBuffer(result)) {
-          response.end(result);
-        } else if (!response.writableEnded && isDefined(result)) {
-          response.end(isObject(result) ? JSON.stringify(result) : result);
-        } else if (!response.writableEnded) {
-          response.end();
-        }
-        if (span !== undefined) {
-          safely(() => {
-            const info = (route as any).__typeixRouteInfo ?? getRouteInfo(injector);
-            if (info !== undefined) {
-              span.setAttribute("typeix.controller", info.controller);
-              span.setAttribute("typeix.handler", info.handler);
-            }
-            span.setAttribute("http.response.status_code", response.statusCode);
-            span.setStatus({code: response.statusCode >= 500 ? "error" : "ok"});
-          });
-        }
-        return result;
-      } catch (handlerError) {
-        if (span !== undefined) {
-          safely(() => {
-            span.recordException(handlerError);
-            span.setStatus({
-              code: "error",
-              message: handlerError instanceof Error ? handlerError.message : String(handlerError)
-            });
-          });
-        }
-        throw handlerError;
-      } finally {
-        if (span !== undefined) {
-          safely(() => span.end());
-        }
-      }
-    } catch (e) {
-      if (e instanceof RouterError) {
-        response.statusCode = e.getCode();
-      }
-      if (!error) {
-        if (!injector.has(RouterError)) {
-          injector.set(RouterError, e);
-        }
-        return await this.requestHandler(request, response, injector, RouterError.from(e, 500));
-      }
-      let result = JSON.stringify({
-        message: error.getMessage(),
-        stack: error.stack.split("\n"),
-        request: {
-          method: request.method,
-          url: request.url,
-          headers: request.headers
-        },
-        statusCode: response.statusCode
-      });
-      if (!response.writableEnded) {
-        response.end(result);
-      }
-      return result;
-    }
-  }
-
-
-  /**
-   * Start the request span when a telemetry provider is published.
-   *
-   * Telemetry failures are swallowed: a broken exporter or tracer must never change the response
-   * or the exception a handler produced.
-   */
-  private startRequestSpan(injector: Injector, route: IResolvedRoute, request: IncomingMessage | Http2ServerRequest): TelemetrySpan | undefined {
-    const telemetry = getTelemetry(injector);
-    if (telemetry === undefined) {
-      return undefined;
-    }
-    let span: TelemetrySpan | undefined;
-    safely(() => {
-      const info = getRouteInfo(injector);
-      const name = `HTTP ${route.method ?? request.method} ${route.path ?? route.url?.pathname ?? ""}`.trim();
-      span = telemetry.startSpan(name, {
-        kind: "server",
-        attributes: {
-          "http.request.method": route.method ?? request.method,
-          "http.route": route.path,
-          "url.path": route.url?.pathname,
-          "typeix.controller": info?.controller,
-          "typeix.handler": info?.handler
-        }
-        /** controller/handler are also set after the handler publishes ROUTE_INFO */
-      });
-    });
-    return span;
+    return await this.handleRequest(request, response, injector, error);
   }
 
   /**
@@ -627,6 +549,142 @@ export class Router {
       method: Router.ERROR
     });
     return this;
+  }
+
+  /**
+   * Request handling with the optional internal global middleware context.
+   *
+   * The public `requestHandler` keeps its signature; `pipe` passes the context so global
+   * middleware can read the matched route and any handler error after the terminal operation.
+   */
+  private async handleRequest(
+    request: IncomingMessage | Http2ServerRequest,
+    response: ServerResponse | Http2ServerResponse,
+    injector: Injector,
+    error?: RouterError,
+    context?: GlobalMiddlewareContext
+  ): Promise<any> {
+    try {
+      let route: IResolvedRoute = await this.parseRequest(injector, request.url, !!error ? Router.ERROR : request.method, request.headers);
+      if (!injector.has(ResolvedRoute)) {
+        injector.set(ResolvedRoute, route);
+      }
+      if (context !== undefined) {
+        context.route = route;
+      }
+      /**
+       * With telemetry global middleware active the server span already exists in the async
+       * context; the request-level fallback only serves direct `requestHandler` calls.
+       */
+      const span = currentTelemetry() === undefined ? this.startRequestSpan(injector, route, request) : undefined;
+      try {
+        let result = await route.handler(injector, route);
+        if (isWebResponse(result)) {
+          await writeWebResponse(response, result);
+        } else if (isWebReadableStream(result)) {
+          await writeWebStream(response, result, "application/octet-stream");
+        } else if (!response.writableEnded && Buffer.isBuffer(result)) {
+          response.end(result);
+        } else if (!response.writableEnded && isDefined(result)) {
+          response.end(isObject(result) ? JSON.stringify(result) : result);
+        } else if (!response.writableEnded) {
+          response.end();
+        }
+        if (span !== undefined) {
+          safely(() => {
+            const info = (route as any).__typeixRouteInfo ?? getRouteInfo(injector);
+            if (info !== undefined) {
+              span.setAttribute("typeix.controller", info.controller);
+              span.setAttribute("typeix.handler", info.handler);
+            }
+            span.setAttribute("http.response.status_code", response.statusCode);
+            span.setStatus({code: response.statusCode >= 500 ? "error" : "ok"});
+          });
+        }
+        return result;
+      } catch (handlerError) {
+        if (context !== undefined && context.error === undefined) {
+          context.error = handlerError;
+        }
+        if (span !== undefined) {
+          safely(() => {
+            span.recordException(handlerError);
+            span.setStatus({
+              code: "error",
+              message: handlerError instanceof Error ? handlerError.message : String(handlerError)
+            });
+          });
+        }
+        throw handlerError;
+      } finally {
+        if (span !== undefined) {
+          safely(() => span.end());
+        }
+      }
+    } catch (e) {
+      if (context !== undefined && context.error === undefined &&
+        !(e instanceof RouterError && e.getCode() === 404)) {
+        context.error = e;
+      }
+      if (e instanceof RouterError) {
+        response.statusCode = e.getCode();
+      }
+      if (!error) {
+        if (!injector.has(RouterError)) {
+          injector.set(RouterError, e);
+        }
+        return await this.handleRequest(request, response, injector, RouterError.from(e, 500), context);
+      }
+      let result = JSON.stringify({
+        message: error.getMessage(),
+        stack: error.stack.split("\n"),
+        request: {
+          method: request.method,
+          url: request.url,
+          headers: request.headers
+        },
+        statusCode: response.statusCode
+      });
+      if (!response.writableEnded) {
+        response.end(result);
+      }
+      return result;
+    }
+  }
+
+
+  /**
+   * Start the request span when a telemetry provider is published.
+   *
+   * Telemetry failures are swallowed: a broken exporter or tracer must never change the response
+   * or the exception a handler produced.
+   */
+  private startRequestSpan(
+    injector: Injector,
+    route: IResolvedRoute,
+    request: IncomingMessage | Http2ServerRequest
+  ): TelemetrySpan | undefined {
+    const telemetry = getTelemetry(injector);
+    if (telemetry === undefined) {
+      return undefined;
+    }
+    let span: TelemetrySpan | undefined;
+    safely(() => {
+      const info = getRouteInfo(injector);
+      const name = `HTTP ${route.method ?? request.method} ${route.path ?? route.url?.pathname ?? ""}`.trim();
+      span = telemetry.startSpan(name, {
+        kind: "server",
+        attributes: {
+          "http.request.method": route.method ?? request.method,
+          "http.route": route.path,
+          "url.path": route.url?.pathname,
+          "typeix.controller": info?.controller,
+          "typeix.handler": info?.handler
+        }
+        /** controller/handler are also set after the handler publishes ROUTE_INFO */
+      });
+    });
+    return span;
   }
 
   /**

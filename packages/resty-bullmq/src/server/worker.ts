@@ -1,4 +1,5 @@
 import {Injector, verifyProviders} from "@typeix/di";
+import {getTelemetry, runInTelemetrySpan} from "@typeix/resty";
 import {BullMQConfig} from "../decorators/configuration";
 import {BullMQJobContext} from "../decorators/params";
 import {BullMQDefinition, BullMQHandler} from "../helpers/discovery";
@@ -177,10 +178,28 @@ export class BullMQWorker implements BullMQHealthSource {
         const args = resolveArguments(instance.injector, definition.allMetadata, handler.propertyKey, scope);
         return await Reflect.get(instance.controller, handler.propertyKey).apply(instance.controller, args);
       };
-      if (interceptors.length === 0) {
-        return await run();
-      }
-      return await applyInterceptors(interceptors, interceptorContextOf(job), run);
+      const execute = async (): Promise<unknown> => {
+        if (interceptors.length === 0) {
+          return await run();
+        }
+        return await applyInterceptors(interceptors, interceptorContextOf(job), run);
+      };
+      return await runInTelemetrySpan(
+        getTelemetry(instance.injector) ?? getTelemetry(this.dependencies.moduleInjector),
+        `bullmq.process ${this.queue}`,
+        {
+          kind: "internal",
+          attributes: {
+            "messaging.system": "bullmq",
+            "messaging.destination.name": this.queue,
+            "bullmq.job.name": job.name,
+            "bullmq.job.id": job.id,
+            "bullmq.attempt": job.attempt,
+            "typeix.bullmq.controller": definition.prototype?.name
+          }
+        },
+        execute
+      );
     } catch (error) {
       if (this.isFinalAttempt(job, error)) {
         await this.notifyFailure(definition, instance, {job, context, failure: error});

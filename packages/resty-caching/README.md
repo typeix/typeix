@@ -362,6 +362,22 @@ Every mistake worth catching fails at class definition or at the first use, neve
 | a decorator naming an undeclared policy | `is not declared in @CachingConfiguration.policies` |
 | a key longer than `maxKeyLength` | `shorten the key function of this policy` |
 
+## Telemetry
+
+When a telemetry provider is published under the `TELEMETRY` token on the shared injector, each
+caching interceptor runs inside a child span of the active request, message, job or RPC span:
+
+| Span | Attributes |
+|---|---|
+| `cache.read <policy>` | `cache.policy`, `cache.operation: "read"`, `cache.operation.method`, `cache.hit`, and `cache.negative: true` for a remembered `null` |
+| `cache.write <policy>` | `cache.policy`, `cache.operation: "write"`, `cache.operation.method`, `cache.written: true` when a value was stored |
+| `cache.drop <policy>` | `cache.policy`, `cache.operation: "drop"`, `cache.operation.method`, `cache.before` |
+
+Telemetry is optional: without a provider no span is created, a throwing span setter never changes
+the cached value or masks an error, and the span always ends. The parent span comes from
+`@typeix/router`'s `runInTelemetrySpan`, so a cached call inside an HTTP route, a gRPC call, a Kafka
+record or a BullMQ job nests in that operation's trace.
+
 ## Statistics
 
 ```ts
@@ -424,6 +440,7 @@ store changes the lifetime, not the semantics.
 | Node | `^26.0.0` |
 | `@typeix/di` | `^9.6.3` |
 | `@typeix/modules` | `^9.6.3` |
+| `@typeix/router` | `^9.8.0-rc.0`, for the telemetry span contract |
 | Redis | 6.2 or later for `UNLINK`; a cluster needs the same |
 
 `@typeix/resty` is **not** a runtime dependency. Nothing in `src` outside `src/transports/` touches

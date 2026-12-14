@@ -1,4 +1,5 @@
 import {Injector, verifyProviders} from "@typeix/di";
+import {getTelemetry, runInTelemetrySpan} from "@typeix/resty";
 import {Metadata, ServerUnaryCall, ServerWritableStream, ServerDuplexStream} from "@grpc/grpc-js";
 import {GrpcDefinition, GrpcHandler} from "../interfaces";
 import {ErrorMasking, MaskedStatus, toStatus} from "./status";
@@ -130,20 +131,35 @@ async function run(
     call: scope.call,
     rpc: handler.rpc
   };
-  return applyInterceptors(interceptors, context, async () => {
-    const injector = await Injector.createAndResolveChild(
-      parentInjectorOf(dependencies, definition),
-      definition.provider,
-      [...scopeProviders(scope), ...providers]
-    );
-    try {
-      const controller = injector.get(definition.provider.provide);
-      const args = resolveArguments(injector, definition.allMetadata, handler.propertyKey);
-      return await invoke(controller, args);
-    } finally {
-      injector.destroy();
-    }
-  });
+  const parentInjector = parentInjectorOf(dependencies, definition);
+  const telemetry = getTelemetry(parentInjector) ?? getTelemetry(dependencies.moduleInjector);
+  return runInTelemetrySpan(
+    telemetry,
+    `grpc ${definition.service}/${handler.rpc ?? String(handler.propertyKey)}`,
+    {
+      kind: "server",
+      attributes: {
+        "rpc.system": "grpc",
+        "rpc.service": definition.service,
+        "rpc.method": handler.rpc ?? String(handler.propertyKey),
+        "typeix.grpc.controller": definition.prototype?.name
+      }
+    },
+    async () => applyInterceptors(interceptors, context, async () => {
+      const injector = await Injector.createAndResolveChild(
+        parentInjector,
+        definition.provider,
+        [...scopeProviders(scope), ...providers]
+      );
+      try {
+        const controller = injector.get(definition.provider.provide);
+        const args = resolveArguments(injector, definition.allMetadata, handler.propertyKey);
+        return await invoke(controller, args);
+      } finally {
+        injector.destroy();
+      }
+    })
+  );
 }
 
 /**

@@ -1,4 +1,5 @@
 import {AsyncInterceptor, Injectable, Interceptor, Method} from "@typeix/di";
+import {getTelemetry, runInTelemetrySpan} from "@typeix/router";
 import {CacheHub} from "../hub";
 import {CacheOperation} from "./types";
 import {finish} from "./read";
@@ -27,24 +28,43 @@ export class CacheWriteInterceptor implements Interceptor {
   async invoke(method: Method): Promise<any> {
     const hub: CacheHub = method.injector.get(CacheHub);
     const operation: CacheOperation = method.decoratorArgs;
-    let value: any;
-    try {
-      value = await method.invoke();
-    } catch (error) {
-      if (operation.dropOnError !== false) {
-        await hub.drop(operation.policy, {key: operation.key}, method.methodArgs);
+    return await runInTelemetrySpan(
+      getTelemetry(method.injector),
+      `cache.write ${operation.policy}`,
+      {
+        kind: "internal",
+        attributes: {
+          "cache.policy": operation.policy,
+          "cache.operation": "write",
+          "cache.operation.method": operation.method
+        }
+      },
+      async span => {
+        let value: any;
+        try {
+          value = await method.invoke();
+        } catch (error) {
+          if (operation.dropOnError !== false) {
+            await hub.drop(operation.policy, {key: operation.key}, method.methodArgs);
+          }
+          throw error;
+        }
+        if (value !== undefined) {
+          await hub.write(
+            operation.policy,
+            operation,
+            method.methodArgs,
+            value
+          );
+          try {
+            span?.setAttribute("cache.written", true);
+          } catch {
+            /** telemetry must never change a cache outcome */
+          }
+        }
+        return finish(method, value);
       }
-      throw error;
-    }
-    if (value !== undefined) {
-      await hub.write(
-        operation.policy,
-        operation,
-        method.methodArgs,
-        value
-      );
-    }
-    return finish(method, value);
+    );
   }
 }
 
@@ -69,13 +89,28 @@ export class CacheDropInterceptor implements Interceptor {
   async invoke(method: Method): Promise<any> {
     const hub: CacheHub = method.injector.get(CacheHub);
     const operation: CacheOperation = method.decoratorArgs;
-    if (operation.before === true) {
-      await hub.drop(operation.policy, operation, method.methodArgs);
-    }
-    const value = await method.invoke();
-    if (operation.before !== true) {
-      await hub.drop(operation.policy, operation, method.methodArgs);
-    }
-    return finish(method, value);
+    return await runInTelemetrySpan(
+      getTelemetry(method.injector),
+      `cache.drop ${operation.policy}`,
+      {
+        kind: "internal",
+        attributes: {
+          "cache.policy": operation.policy,
+          "cache.operation": "drop",
+          "cache.operation.method": operation.method,
+          "cache.before": operation.before === true
+        }
+      },
+      async () => {
+        if (operation.before === true) {
+          await hub.drop(operation.policy, operation, method.methodArgs);
+        }
+        const value = await method.invoke();
+        if (operation.before !== true) {
+          await hub.drop(operation.policy, operation, method.methodArgs);
+        }
+        return finish(method, value);
+      }
+    );
   }
 }

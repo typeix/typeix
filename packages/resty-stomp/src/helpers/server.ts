@@ -7,7 +7,11 @@ import {
   SyncInjector,
   SyncModuleInjector,
   verifyProvider,
-  verifyProviders
+  verifyProviders,
+  getTelemetry,
+  runInTelemetrySpan,
+  TelemetryContext,
+  TelemetrySpan
 } from "@typeix/resty";
 import {IMetadata} from "@typeix/metadata";
 import {IncomingMessage} from "http";
@@ -409,6 +413,25 @@ export async function createStompHandler(
       await Injector.createAndResolveChild(<Injector>socketInjector, definition.controller.provider, providers);
     const controller = injector.get(definition.controller.provider.provide);
     const logger = injector.get(Logger);
+    const telemetry = getTelemetry(injector) ?? getTelemetry(socketInjector);
+    const controllerName = definition.controller.provider?.provide?.name;
+    let connectionSpan: TelemetrySpan | undefined;
+    let connectionContext: TelemetryContext | undefined;
+    if (telemetry !== undefined) {
+      try {
+        connectionSpan = telemetry.startSpan("stomp connection", {
+          kind: "server",
+          attributes: {
+            "network.protocol.name": "stomp",
+            "typeix.stomp.controller": controllerName
+          }
+        });
+        connectionContext = connectionSpan?.context?.() ?? {value: connectionSpan};
+      } catch {
+        connectionSpan = undefined;
+        connectionContext = undefined;
+      }
+    }
     const buffer = new FrameBuffer({maxFrameSize: options.maxFrameSize ?? config.maxFrameSize});
     let connected = false;
     let closed = false;
@@ -421,6 +444,12 @@ export async function createStompHandler(
       router.closeSession(sessionId);
       socket.removeAllListeners();
       injector.destroy();
+      try {
+        connectionSpan?.setStatus({code: "ok"});
+        connectionSpan?.end();
+      } catch {
+        /** telemetry must never change the connection lifecycle */
+      }
     };
 
     /**
@@ -436,15 +465,34 @@ export async function createStompHandler(
       params: Record<string, string> = {},
       extra: Array<IProvider> = []
     ): Promise<any> => {
-      const scoped = frameProviders(frame, params).concat(extra);
-      const child = config.useSyncInjector ?
-        Injector.Sync.createAndResolveChild(<SyncInjector>injector, FrameScope, scoped) :
-        await Injector.createAndResolveChild(<Injector>injector, FrameScope, scoped);
-      try {
-        return await invokeHandler(child, definition, handler, controller);
-      } finally {
-        child.destroy();
-      }
+      const destination = frame.headers?.destination;
+      return await runInTelemetrySpan(
+        telemetry,
+        `stomp ${frame.command}${destination === undefined ? "" : " " + destination}`,
+        {
+          kind: "internal",
+          ...(connectionContext === undefined ? {} : {parent: connectionContext}),
+          attributes: {
+            "network.protocol.name": "stomp",
+            "messaging.system": "stomp",
+            "stomp.command": frame.command,
+            ...(destination === undefined ? {} : {"messaging.destination.name": destination}),
+            "typeix.stomp.handler": String(handler.propertyKey),
+            "typeix.stomp.controller": controllerName
+          }
+        },
+        async () => {
+          const scoped = frameProviders(frame, params).concat(extra);
+          const child = config.useSyncInjector ?
+            Injector.Sync.createAndResolveChild(<SyncInjector>injector, FrameScope, scoped) :
+            await Injector.createAndResolveChild(<Injector>injector, FrameScope, scoped);
+          try {
+            return await invokeHandler(child, definition, handler, controller);
+          } finally {
+            child.destroy();
+          }
+        }
+      );
     };
 
     /**

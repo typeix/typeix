@@ -1,19 +1,21 @@
-import {TELEMETRY} from "@typeix/resty";
+import {runInTelemetrySpan, TELEMETRY} from "@typeix/resty";
 import {collectBootstrapContributors, Module} from "@typeix/modules";
 import {
   createObserveTelemetry,
   ObserveConfiguration,
   OpenTelemetryProvider,
+  resolveObserveApi,
   resolveTracer
 } from "./telemetry";
 
 function fakeTracer(): {tracer: any; spans: Array<any>} {
   const spans: Array<any> = [];
   const tracer = {
-    startSpan(name: string, options: any): any {
+    startSpan(name: string, options: any, parent?: any): any {
       const span = {
         name,
         options,
+        parent,
         attributes: {...(options?.attributes ?? {})},
         status: undefined as any,
         exception: undefined as any,
@@ -59,6 +61,38 @@ describe("resty-observe", () => {
     expect(spans[0].attributes).toEqual({a: 1, c: "x"});
     expect(spans[0].status).toEqual({code: 1, message: undefined});
     expect(spans[0].ended).toBe(1);
+  });
+
+  it("should expose a span context and pass an explicit or active parent to the tracer", async () => {
+    const {tracer, spans} = fakeTracer();
+    const api = {
+      context: {active: (): any => ({active: true})},
+      trace: {setSpan: (context: any, span: any): any => ({context, span})}
+    };
+    const provider = new OpenTelemetryProvider(tracer, api);
+    const parent = {value: {parent: true}};
+    const span = provider.startSpan("child", {parent});
+    expect(spans[0].parent).toEqual({parent: true});
+    expect(span.context!()).toEqual({value: {context: {active: true}, span: spans[0]}});
+
+    await runInTelemetrySpan(provider, "outer", {}, async () => {
+      await runInTelemetrySpan(provider, "inner", {}, async () => undefined);
+    });
+    expect(spans).toHaveLength(3);
+    expect(spans[2].parent).toEqual({context: {active: true}, span: spans[1]});
+  });
+
+  it("should fall back to the tracer span when no OpenTelemetry api is present", () => {
+    const {tracer, spans} = fakeTracer();
+    const provider = new OpenTelemetryProvider(tracer);
+    const span = provider.startSpan("work");
+    expect(span.context!()).toEqual({value: spans[0]});
+  });
+
+  it("should resolve the explicit api or return undefined when the package is absent", () => {
+    const explicit = {trace: {}};
+    expect(resolveObserveApi({api: explicit})).toBe(explicit);
+    expect(resolveObserveApi()).toBeUndefined();
   });
 
   it("should map client and internal span kinds and record exceptions", () => {

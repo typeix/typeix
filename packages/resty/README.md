@@ -502,25 +502,32 @@ per package.
 ## Telemetry hooks
 
 Resty carries a dependency-free telemetry contract: a package or the application publishes a provider under the
-`TELEMETRY` token on the shared injector and the router starts one span per matched request. No OpenTelemetry
-dependency is required in the core.
+`TELEMETRY` token on the shared injector and one server span is started per request. No OpenTelemetry dependency is
+required in the core.
 
 ```ts
 export const TELEMETRY = "@typeix:telemetry"; // provider shape: {startSpan(name, {kind, attributes})}
 export const ROUTE_INFO = "@typeix:routeInfo"; // {controller, handler, method, path}
 ```
 
-The router publishes `ROUTE_INFO` on the request injector before the handler runs and starts a span named
-`HTTP <method> <route>` with `http.request.method`, `http.route`, `url.path`, `typeix.controller`, `typeix.handler` and
-`http.response.status_code`. A handler exception is recorded on the span with an error status; a failure that
-re-dispatches to `@OnError` produces a span for the error route as well. Telemetry failures — a throwing tracer or
-span setter — are swallowed and never change the response or the exception a handler produced.
+The span is opened before routing when `pipeServer` mounts the application, so an unmatched route and an `OPTIONS`
+preflight are covered as well as a handled route. It is named `HTTP <method> <path>` with `http.request.method`,
+`http.route`, `url.path`, `typeix.controller`, `typeix.handler` and `http.response.status_code`. The router publishes
+`ROUTE_INFO` on the request injector before the handler runs. A handler exception is recorded on the span with an
+error status. Telemetry failures — a throwing tracer or span setter — are swallowed and never change the response or
+the exception a handler produced.
+
+The server span context is active for the whole request, so spans started with `runInTelemetrySpan(...)` and
+`@TracedRequest(...)` / `@TracedMethod(...)` / AI route spans are children of it. `TelemetrySpanOptions.parent` sets an explicit parent,
+`TelemetrySpan.context()` exposes the provider context, and `currentTelemetry()` /
+`currentTelemetryContext()` read the active scope.
 
 `getTelemetry(injector)` and `getRouteInfo(injector)` look a token up along the injector parent chain. The telemetry
-span contract is `setAttribute`, `recordException`, `setStatus({code, message})` and `end()`.
+span contract is `setAttribute`, `recordException`, `setStatus({code, message})`, `end()` and optional `context()`.
+Server-wide middleware instrumentation is internal to typeix and not a public registration API.
 
 [`@typeix/resty-observe`](../resty-observe) implements the provider on OpenTelemetry, declares it with
-`@ObserveConfiguration`, and ships `@Traced(...)` for route-level spans.
+`@ObserveConfiguration`, and ships `@TracedRequest(...)` / `@TracedMethod(...)` for route-level spans.
 
 ## Protocol route registry
 
@@ -557,7 +564,7 @@ cache a document and rebuild it only when a protocol changed its routes. `@typei
 | [`@typeix/resty-graphql`](../resty-graphql) | GraphQL endpoint |
 | [`@typeix/resty-ai`](../resty-ai) | AI SDK endpoints: models, tools, streaming |
 | [`@typeix/resty-caching`](../resty-caching) | method level caching, Redis or in-process |
-| [`@typeix/resty-observe`](../resty-observe) | `@Traced` route spans and the OpenTelemetry adapter for route and AI spans |
+| [`@typeix/resty-observe`](../resty-observe) | `@TracedRequest` / `@TracedMethod` spans and the OpenTelemetry adapter for route and AI spans |
 | [`@typeix/resty-security`](../resty-security) | identity and access rules |
 | [`@typeix/resty-aws-lambda`](../resty-aws-lambda) | Lambda handler |
 

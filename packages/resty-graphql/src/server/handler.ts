@@ -9,7 +9,15 @@ import {
   specifiedRules,
   validate
 } from "graphql";
-import {getRequestBody, getRequest, getResponse, IRouteHandler, IResolvedRoute} from "@typeix/resty";
+import {
+  getRequestBody,
+  getRequest,
+  getResponse,
+  getTelemetry,
+  IRouteHandler,
+  IResolvedRoute,
+  runInTelemetrySpan
+} from "@typeix/resty";
 import {isArray, isObject, isString} from "@typeix/utils";
 import {renderPlayground} from "../ui/playground";
 import {RequestScope, REQUEST_SCOPE} from "../resolvers/request-scope";
@@ -165,13 +173,28 @@ export async function runOperation(
       };
     }
   }
-  const result: ExecutionResult = await execute({
-    schema,
-    document,
-    contextValue,
-    variableValues: isObject(variables) ? variables : undefined,
-    operationName: isString(payload.operationName) ? payload.operationName : undefined
-  });
+  const operationAst = getOperationAST(document, isString(payload.operationName) ? payload.operationName : undefined);
+  const operationName = isString(payload.operationName) ?
+    payload.operationName :
+    (operationAst?.name?.value ?? "anonymous");
+  const result: ExecutionResult = await runInTelemetrySpan(
+    getTelemetry(contextValue?.injector),
+    `graphql.operation ${operationName}`,
+    {
+      kind: "internal",
+      attributes: {
+        "graphql.operation.type": operationAst?.operation,
+        "graphql.operation.name": operationName
+      }
+    },
+    async () => await execute({
+      schema,
+      document,
+      contextValue,
+      variableValues: isObject(variables) ? variables : undefined,
+      operationName: isString(payload.operationName) ? payload.operationName : undefined
+    })
+  );
   return {status: 200, body: toResponseBody(result, errorOptions)};
 }
 

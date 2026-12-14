@@ -484,9 +484,11 @@ piping a stream result itself.
 When a telemetry provider is published under the `TELEMETRY` token on the shared injector — for
 example with `@ObserveConfiguration` from `@typeix/resty-observe` — the AI route wrapper starts one
 span per `@Chat`/`@Complete` route named `ai.<kind> <path>`, with `http.route`, `ai.route`, `ai.kind`,
-`ai.model`, `typeix.handler` and `http.response.status_code`. Tool executions start a `tool <name>`
-span with `gen_ai.tool.name` and `typeix.tool`. A thrown error or a failed tool is recorded on the
-span with an error status, and the span always ends with the route.
+`ai.model`, `typeix.handler` and `http.response.status_code`. The route span runs inside
+`runInTelemetrySpan`, so it nests under the HTTP server span and model or tool calls made during the
+route share its trace. Tool executions start a `tool <name>` span with `gen_ai.tool.name` and
+`typeix.tool`. A thrown error or a failed tool is recorded on the span with an error status, and the
+span always ends with the route.
 
 Telemetry is optional: without a published `TELEMETRY` provider no span is created, and a throwing
 telemetry provider is swallowed so it never changes a request or a generation. OpenTelemetry

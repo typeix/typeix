@@ -7,7 +7,8 @@ Tracing decorators and OpenTelemetry adapter for the dependency-free telemetry c
 attributes, and `@typeix/resty-ai` adds AI route spans (`ai.chat` / `ai.complete`) and tool spans.
 Both only run when a provider is published under the `TELEMETRY` token on the shared injector;
 otherwise the request path is a no-op. This package turns an OpenTelemetry tracer into that
-provider and ships `@Traced(...)` for route-level spans that work with any provider.
+provider and ships `@TracedRequest(...)` (route handlers, request interceptor) and `@TracedMethod(...)`
+(DI method interceptor) for spans that work with any provider.
 
 ## Installation
 
@@ -58,20 +59,20 @@ The decorator contributes the provider in the `after-graph` bootstrap phase. Whe
 resolved — no tracer supplied and `@opentelemetry/api` not installed — it publishes nothing and the
 application runs with telemetry disabled instead of failing to boot.
 
-## Annotated spans with `@Traced`
+## Route spans with `@TracedRequest`
 
-`@Traced(name, options)` adds a span around a route handler. It registers `TracedInterceptor` as a
+`@TracedRequest(name, options)` adds a span around a route handler. It registers `TracedInterceptor` as a
 resty request interceptor through `addRequestInterceptor`, so the span is declared on the route and
 the service layer stays free of telemetry code.
 
 ```ts
 import {Controller, GET, PathParam, POST, Body} from "@typeix/resty";
-import {Traced} from "@typeix/resty-observe";
+import {TracedRequest} from "@typeix/resty-observe";
 
 @Controller({path: "/orders"})
 export class OrdersController {
   @GET("/<id>")
-  @Traced("orders.find", {
+  @TracedRequest("orders.find", {
     attributes: request => ({"order.id": request.route.params.id}),
     resultAttributes: () => ({"order.found": true}),
     errorAttributes: () => ({"order.found": false})
@@ -81,7 +82,7 @@ export class OrdersController {
   }
 
   @POST()
-  @Traced("orders.place", {
+  @TracedRequest("orders.place", {
     resultAttributes: order => ({"order.id": order.id, "order.total": order.total}),
     errorAttributes: error => ({"order.rejected": error instanceof RouterError ? "unknown-sku" : "payment-refused"})
   })
@@ -112,15 +113,52 @@ ends in `finally`.
   before the handler, after every interceptor. `attributes` can read path parameters, the URL query
   string and headers; values derived from the payload belong in `resultAttributes` or
   `errorAttributes`.
-- **One `@Traced` per method.** Calling `request.handler()` runs the final handler, and the first
-  request interceptor that returns a defined result ends the chain. A second `@Traced` on the same
+- **One `@TracedRequest` per method.** Calling `request.handler()` runs the final handler, and the first
+  request interceptor that returns a defined result ends the chain. A second `@TracedRequest` on the same
   method throws at definition time instead of silently dropping a span.
-- **A short-circuiting interceptor can hide `@Traced`.** A global interceptor that returns a result
-  (such as a security chain refusal) ends the chain before controller-level `@Traced` runs.
-- **Spans are root spans** unless the active trace context is propagated by the provider; the
-  server span and an annotated span are correlated by attributes.
-- `@Traced` decorates route handlers. A service method outside a route, an AI route or a GraphQL
-  resolver is not wrapped by it.
+- **A short-circuiting interceptor can hide `@TracedRequest`.** A global interceptor that returns a result
+  (such as a security chain refusal) ends the chain before controller-level `@TracedRequest` runs.
+- **Spans nest under the active server span.** `@TracedRequest` runs through `runInTelemetrySpan`, and
+  `OpenTelemetryProvider` passes the parent context explicitly to `tracer.startSpan(name, options,
+  parent)` — nesting works without calling `NodeTracerProvider.register()`.
+- `@TracedRequest` decorates route handlers. For a service method outside a route use
+  `@TracedMethod`.
+
+## Method spans with `@TracedMethod`
+
+`@TracedMethod(name, options)` is a `@typeix/di` **method interceptor**, not a request interceptor. It
+wraps any injector-built class method — a controller action or a service method resolved through the
+injector — and works outside HTTP (jobs, Kafka records, gRPC calls, background work).
+
+```ts
+import {Injectable} from "@typeix/resty";
+import {TracedMethod} from "@typeix/resty-observe";
+
+@Injectable()
+export class OrdersService {
+  @TracedMethod("orders.find", {
+    attributes: method => ({"order.id": method.methodArgs[0]}),
+    resultAttributes: order => ({"order.status": order.status})
+  })
+  async find(id: string): Promise<Order> {
+    return this.repo.find(id);
+  }
+}
+```
+
+| Option | Meaning |
+|---|---|
+| `name` | span name, e.g. `"orders.find"`; an empty or missing name throws at definition time |
+| `kind` | `"internal"` (default), `"client"` or `"server"` |
+| `attributes` | static record, or `(method: Method) => record`, applied when the span starts |
+| `resultAttributes` | `(result, method) => record`, applied after the method returned |
+| `errorAttributes` | `(error, method) => record`, applied when the method threw |
+
+`method` is the DI `Method` handle: `method.methodArgs` holds the call arguments, `method.injector`
+the injector the instance came from. The method must return a `Promise` — the DI executor does not
+await a synchronous chain, so a synchronous method is refused at decoration time. The span nests
+under the active request, job, record or RPC span when one exists; without a telemetry provider the
+method runs with no span.
 
 ## Span attributes
 
@@ -136,5 +174,6 @@ Telemetry failures are swallowed by the framework and never change a response or
 ## Exports
 
 - `@ObserveConfiguration(config)`, `ObserveConfig`, `ObserveTracerProvider`
-- `OpenTelemetryProvider`, `createObserveTelemetry`, `resolveTracer`
-- `@Traced(name, options)`, `TracedInterceptor`, `TracedKind`, `TracedAttributes`, `TracedOptions`
+- `OpenTelemetryProvider`, `createObserveTelemetry`, `resolveTracer`, `resolveObserveApi`
+- `@TracedRequest(name, options)`, `TracedInterceptor`, `TracedKind`, `TracedAttributes`, `TracedOptions`
+- `@TracedMethod(name, options)`, `TracedMethodInterceptor`, `TracedMethodAttributes`, `TracedMethodOptions`

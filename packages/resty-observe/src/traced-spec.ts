@@ -1,5 +1,5 @@
 import {getAllMetadataForTarget, Injector, InterceptedRequest, TELEMETRY} from "@typeix/resty";
-import {Traced, TracedInterceptor} from "./traced";
+import {TracedRequest, TracedInterceptor} from "./traced";
 
 function collector(): {telemetry: any; spans: Array<any>} {
   const spans: Array<any> = [];
@@ -212,7 +212,7 @@ describe("TracedInterceptor", () => {
   });
 });
 
-describe("Traced decorator", () => {
+describe("TracedRequest decorator", () => {
 
   it("should register the interceptor metadata with the name, kind and options", () => {
     class SampleController {
@@ -223,7 +223,7 @@ describe("Traced decorator", () => {
     const descriptor = Object.getOwnPropertyDescriptor(SampleController.prototype, "find");
     const attributes = (): Record<string, any> => ({"order.id": "ORD-1"});
 
-    Traced("orders.find", {kind: "client", attributes})(SampleController.prototype, "find", descriptor);
+    TracedRequest("orders.find", {kind: "client", attributes})(SampleController.prototype, "find", descriptor);
 
     const record = getAllMetadataForTarget(SampleController.prototype as any)
       .find(item => item.decorator === TracedInterceptor);
@@ -232,7 +232,7 @@ describe("Traced decorator", () => {
   });
 
   it("should refuse an empty span name", () => {
-    expect(() => Traced("")).toThrow("@Traced: a span name is required");
+    expect(() => TracedRequest("")).toThrow("@TracedRequest: a span name is required");
   });
 
   it("should refuse a target that is not a method", () => {
@@ -241,11 +241,11 @@ describe("Traced decorator", () => {
     }
     const descriptor = Object.getOwnPropertyDescriptor(SampleController.prototype, "value");
 
-    expect(() => Traced("orders.find")(SampleController.prototype, "value", descriptor))
+    expect(() => TracedRequest("orders.find")(SampleController.prototype, "value", descriptor))
       .toThrow("is not a method");
   });
 
-  it("should refuse a second @Traced on the same method", () => {
+  it("should refuse a second @TracedRequest on the same method", () => {
     class SampleController {
       find(): string {
         return "ok";
@@ -253,8 +253,8 @@ describe("Traced decorator", () => {
     }
     const descriptor = Object.getOwnPropertyDescriptor(SampleController.prototype, "find");
 
-    Traced("orders.find")(SampleController.prototype, "find", descriptor);
-    expect(() => Traced("orders.find.again")(SampleController.prototype, "find", descriptor))
+    TracedRequest("orders.find")(SampleController.prototype, "find", descriptor);
+    expect(() => TracedRequest("orders.find.again")(SampleController.prototype, "find", descriptor))
       .toThrow("is declared more than once");
   });
 });

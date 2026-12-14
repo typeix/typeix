@@ -527,6 +527,18 @@ docker run -p 9092:9092 apache/kafka:latest
 KAFKA_BROKERS=localhost:9092 npm test
 ```
 
+## Telemetry
+
+When a telemetry provider is published under the `TELEMETRY` token, each record or batch dispatch runs inside a span:
+
+| Span | Kind | Attributes |
+|---|---|---|
+| `kafka.process <topic>` | `internal` | `messaging.system: "kafka"`, `messaging.destination.name`, `messaging.kafka.partition`, `messaging.kafka.offset`, `messaging.kafka.consumer.group`, `messaging.kafka.message.attempt`, `messaging.batch.message_count`, `typeix.kafka.controller` |
+
+The span wraps the interceptor chain and the handler, runs again on each retry attempt, records handler errors and
+ends with the dispatch. It is a child of the active HTTP or background span when one exists. No provider means no
+spans.
+
 ## Operations
 
 ```ts

@@ -1,3 +1,5 @@
+import {AsyncLocalStorage} from "node:async_hooks";
+
 /**
  * Injector key of the optional telemetry provider.
  *
@@ -20,11 +22,24 @@ export const ROUTE_INFO = "@typeix:routeInfo";
  * @name RouteInfo
  */
 export interface RouteInfo {
+  [key: string]: any;
   controller?: string;
   handler?: string;
   method?: string;
   path?: string;
-  [key: string]: any;
+}
+
+/**
+ * @since 9.8.0
+ * @interface
+ * @name TelemetryContext
+ *
+ * @description
+ * An opaque parent handle owned by the telemetry provider. The provider decides what `value`
+ * carries (an OpenTelemetry context, a parent span, ...); core only passes it back.
+ */
+export interface TelemetryContext {
+  value?: unknown;
 }
 
 /**
@@ -35,6 +50,8 @@ export interface RouteInfo {
 export interface TelemetrySpanOptions {
   kind?: "server" | "client" | "internal";
   attributes?: Record<string, any>;
+  /** explicit parent span context; defaults to the context active in the current async chain */
+  parent?: TelemetryContext;
 }
 
 /**
@@ -47,6 +64,8 @@ export interface TelemetrySpan {
   recordException(error: unknown): void;
   setStatus(status: {code: "ok" | "error"; message?: string}): void;
   end(): void;
+  /** context handle of this span, for starting children explicitly */
+  context?(): TelemetryContext;
 }
 
 /**
@@ -56,6 +75,106 @@ export interface TelemetrySpan {
  */
 export interface Telemetry {
   startSpan(name: string, options?: TelemetrySpanOptions): TelemetrySpan;
+}
+
+interface TelemetryScope {
+  telemetry?: Telemetry;
+  context?: TelemetryContext;
+}
+
+/**
+ * Framework-owned async context.
+ *
+ * Kept here instead of relying on OpenTelemetry's global context manager: a provider passed as a
+ * `tracerProvider` without `provider.register()` leaves `@opentelemetry/api` on its no-op context
+ * manager, so `context.with` would silently not propagate. Core controls propagation itself and
+ * passes an explicit parent to the provider.
+ */
+const telemetryStorage = new AsyncLocalStorage<TelemetryScope>();
+
+/**
+ * Run a unit of work inside a telemetry span.
+ *
+ * When a telemetry provider is available a span is started, the callback runs with that span's
+ * context active for nested calls, and the span is ended in `finally`. A provider failure, a
+ * throwing `startSpan` or a throwing span method never changes the callback's result or error.
+ * The span status is not set on success, so a caller can still classify the outcome.
+ *
+ * @param telemetry the provider, when one is published
+ * @param name span name
+ * @param options span kind, attributes and optional explicit parent
+ * @param fn the work to run inside the span
+ * @since 9.8.0
+ */
+export async function runInTelemetrySpan<T>(
+  telemetry: Telemetry | undefined,
+  name: string,
+  options: TelemetrySpanOptions,
+  fn: (workSpan: TelemetrySpan | undefined) => Promise<T> | T
+): Promise<T> {
+  const parent = options.parent ?? telemetryStorage.getStore()?.context;
+  let span: TelemetrySpan | undefined;
+  if (telemetry !== undefined) {
+    try {
+      span = telemetry.startSpan(name, {...options, ...(parent === undefined ? {} : {parent})});
+    } catch {
+      span = undefined;
+    }
+  }
+  let context: TelemetryContext | undefined;
+  try {
+    context = span?.context?.();
+  } catch {
+    context = undefined;
+  }
+  if (context === undefined && span !== undefined) {
+    context = {value: span};
+  }
+  if (context === undefined) {
+    context = parent;
+  }
+  const run = async (): Promise<T> => {
+    try {
+      return await fn(span);
+    } catch (error) {
+      try {
+        span?.recordException(error);
+        span?.setStatus({
+          code: "error",
+          message: error instanceof Error ? error.message : String(error)
+        });
+      } catch {
+        /** telemetry must never change the outcome */
+      }
+      throw error;
+    } finally {
+      try {
+        span?.end();
+      } catch {
+        /** telemetry must never change the outcome */
+      }
+    }
+  };
+  if (telemetry === undefined && context === undefined) {
+    return await run();
+  }
+  return await telemetryStorage.run({telemetry, context}, run);
+}
+
+/**
+ * The telemetry provider active in the current async chain, if any.
+ * @since 9.8.0
+ */
+export function currentTelemetry(): Telemetry | undefined {
+  return telemetryStorage.getStore()?.telemetry;
+}
+
+/**
+ * The context active in the current async chain, if any.
+ * @since 9.8.0
+ */
+export function currentTelemetryContext(): TelemetryContext | undefined {
+  return telemetryStorage.getStore()?.context;
 }
 
 /**

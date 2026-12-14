@@ -337,6 +337,17 @@ Each queue entry in the snapshot has its `queue` name, `running`, `handlers` and
 root module logs a warning and returns the existing handle, so a duplicate mount cannot double-start
 workers.
 
+## Telemetry
+
+When a telemetry provider is published under the `TELEMETRY` token, each job produces a span:
+
+| Span | Kind | Attributes |
+|---|---|---|
+| `bullmq.process <queue>` | `internal` | `messaging.system: "bullmq"`, `messaging.destination.name`, `bullmq.job.name`, `bullmq.job.id`, `bullmq.attempt`, `typeix.bullmq.controller` |
+
+The span wraps the interceptor chain and the handler; a thrown error is recorded and rethrown unchanged, and the span
+always ends. It is a child of any active span. No provider means no spans.
+
 ## Testing with the in-memory transport
 
 `MemoryQueueTransport` implements the client seam in-process: waiting, active, completed and failed

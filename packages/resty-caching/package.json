@@ -41,6 +41,7 @@
     "@typeix/di": "^9.8.0-rc.0",
     "@typeix/metadata": "^9.8.0-rc.0",
     "@typeix/modules": "^9.8.0-rc.0",
+    "@typeix/router": "^9.8.0-rc.0",
     "@typeix/utils": "^9.8.0-rc.0"
   },
   "devDependencies": {

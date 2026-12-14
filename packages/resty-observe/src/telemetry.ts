@@ -1,4 +1,11 @@
-import {Telemetry, TelemetrySpan, TelemetrySpanOptions, TELEMETRY} from "@typeix/resty";
+import {
+  currentTelemetryContext,
+  Telemetry,
+  TelemetryContext,
+  TelemetrySpan,
+  TelemetrySpanOptions,
+  TELEMETRY
+} from "@typeix/resty";
 import {createClassDecorator} from "@typeix/metadata";
 import {addBootstrapContributors, IBootstrapContribution} from "@typeix/modules";
 
@@ -62,20 +69,28 @@ function definedAttributes(attributes?: Record<string, any>): Record<string, any
  * Wraps an OpenTelemetry tracer as the typeix {@link Telemetry} contract.
  */
 export class OpenTelemetryProvider implements Telemetry {
-  constructor(private readonly tracer: any) {
+  constructor(private readonly tracer: any, private readonly api?: any) {
   }
 
   /**
    * Start a span. Span kinds are mapped onto OTel's numeric enum: internal 0, server 1, client 2.
+   *
+   * A parent context is passed explicitly as OTel's third argument, so nesting works even when
+   * `NodeTracerProvider.register()` was not called and the global context manager is a no-op.
+   *
    * @param name span name
-   * @param options kind and attributes
+   * @param options kind, attributes and optional parent
    */
   startSpan(name: string, options: TelemetrySpanOptions = {}): TelemetrySpan {
     const kind = options.kind === "server" ? 1 : options.kind === "client" ? 2 : 0;
-    const span = this.tracer.startSpan(name, {
+    const spanOptions = {
       kind,
       attributes: definedAttributes(options.attributes)
-    });
+    };
+    const parent = options.parent ?? currentTelemetryContext();
+    const span = parent?.value === undefined ?
+      this.tracer.startSpan(name, spanOptions) :
+      this.tracer.startSpan(name, spanOptions, parent.value);
     let ended = false;
     return {
       setAttribute: (key: string, value: any): void => {
@@ -92,6 +107,15 @@ export class OpenTelemetryProvider implements Telemetry {
           message: status.message
         });
       },
+      context: (): TelemetryContext => {
+        if (this.api?.trace?.setSpan !== undefined && this.api?.context !== undefined) {
+          const base = typeof this.api.context.active === "function" ?
+            this.api.context.active() :
+            this.api.ROOT_CONTEXT;
+          return {value: this.api.trace.setSpan(base, span)};
+        }
+        return {value: span};
+      },
       end: (): void => {
         if (!ended) {
           ended = true;
@@ -99,6 +123,25 @@ export class OpenTelemetryProvider implements Telemetry {
         }
       }
     };
+  }
+}
+
+/**
+ * Find the OpenTelemetry API object: the explicit one, or the lazily required
+ * `@opentelemetry/api` package when installed.
+ *
+ * @param config the observe configuration
+ * @since 9.8.0
+ */
+export function resolveObserveApi(config: ObserveConfig = {}): any {
+  if (config.api !== undefined && config.api !== null) {
+    return config.api;
+  }
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    return require("@opentelemetry/api");
+  } catch {
+    return undefined;
   }
 }
 
@@ -120,15 +163,7 @@ export function resolveTracer(config: ObserveConfig = {}): any {
     typeof config.tracerProvider.getTracer === "function") {
     return config.tracerProvider.getTracer(name, config.version);
   }
-  let api: any = config.api;
-  if (api === undefined) {
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-var-requires
-      api = require("@opentelemetry/api");
-    } catch {
-      api = undefined;
-    }
-  }
+  const api = resolveObserveApi(config);
   if (api !== undefined && api !== null && api.trace !== undefined && typeof api.trace.getTracer === "function") {
     return api.trace.getTracer(name, config.version);
   }
@@ -141,8 +176,9 @@ export function resolveTracer(config: ObserveConfig = {}): any {
  * @since 9.8.0
  */
 export function createObserveTelemetry(config: ObserveConfig = {}): Telemetry | undefined {
-  const tracer = resolveTracer(config);
-  return tracer === undefined ? undefined : new OpenTelemetryProvider(tracer);
+  const api = resolveObserveApi(config);
+  const tracer = resolveTracer({...config, api});
+  return tracer === undefined ? undefined : new OpenTelemetryProvider(tracer, api);
 }
 
 /**

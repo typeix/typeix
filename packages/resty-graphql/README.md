@@ -336,6 +336,18 @@ Authentication belongs at that layer — it runs once per request, before the gr
 request never reaches query parsing or resolvers. Field level rules use `@typeix/di` method interceptors on resolver
 methods, and denials flow through `maskErrors` / `onError` like any other execution error.
 
+## Telemetry
+
+When a telemetry provider is published under the `TELEMETRY` token, GraphQL execution produces nested spans:
+
+| Span | Kind | Attributes |
+|---|---|---|
+| `graphql.operation <name>` | `internal`, under the HTTP server span | `graphql.operation.type`, `graphql.operation.name` (`"anonymous"` when unnamed) |
+| `graphql <Type>.<field>` | `internal`, child of the operation span | `graphql.type.name`, `graphql.field.name`, `typeix.graphql.resolver` |
+
+Every field resolver is wrapped, including nested fields. Resolver errors are recorded on the field span and rethrown
+unchanged. No provider means no spans.
+
 ## Limits and error masking
 
 Both exist because the default `graphql` behaviour trusts the client.

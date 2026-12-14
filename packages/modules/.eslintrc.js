@@ -26,6 +26,17 @@ module.exports = {
     "@typescript-eslint"
   ],
   "rules": {
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "@typeix/router/internal",
+            "message": "Global middleware is an internal typeix API; only typeix core telemetry may import it"
+          }
+        ]
+      }
+    ],
     "@typescript-eslint/dot-notation": "error",
     "@typescript-eslint/explicit-member-accessibility": [
       "off",

@@ -38,6 +38,11 @@ function collector(): {telemetry: any; spans: Array<any>} {
 
 const okCollector = collector();
 
+/** The fake server resolves on `finish`; the global middleware closes the span just after that. */
+function settle(): Promise<void> {
+  return new Promise(resolve => setImmediate(resolve));
+}
+
 @Controller({path: "/telemetry"})
 class TelemetryController {
   @GET("/ok")
@@ -94,12 +99,15 @@ describe("request telemetry", () => {
 
   it("should start and end one span per request with route attributes", async () => {
     const response = await app.GET("/telemetry/ok");
+    await settle();
     expect(response.getStatusCode()).toBe(200);
     expect(okCollector.spans).toHaveLength(1);
     const span = okCollector.spans[0];
     expect(span.name).toContain("/telemetry/ok");
     expect(span.options.kind).toBe("server");
     expect(span.attributes["http.request.method"]).toBe("GET");
+    expect(span.attributes["url.path"]).toBe("/telemetry/ok");
+    expect(span.attributes["http.route"]).toBe("/telemetry/ok");
     expect(span.attributes["typeix.controller"]).toBe("TelemetryController");
     expect(span.attributes["typeix.handler"]).toBe("ok");
     expect(span.attributes["http.response.status_code"]).toBe(200);
@@ -117,9 +125,34 @@ describe("request telemetry", () => {
 
   it("should record the exception and error status when the handler throws", async () => {
     await app.GET("/telemetry/fail");
+    await settle();
     expect(okCollector.spans).toHaveLength(1);
     expect(okCollector.spans[0].exception).toBeInstanceOf(Error);
     expect(okCollector.spans[0].status.code).toBe("error");
+    expect(okCollector.spans[0].ended).toBe(true);
+  });
+
+  it("should create the server span for an unmatched route", async () => {
+    const response = await app.GET("/telemetry/missing");
+    await settle();
+    expect(response.getStatusCode()).toBe(404);
+    expect(okCollector.spans).toHaveLength(1);
+    const span = okCollector.spans[0];
+    expect(span.name).toContain("/telemetry/missing");
+    expect(span.attributes["http.request.method"]).toBe("GET");
+    expect(span.attributes["url.path"]).toBe("/telemetry/missing");
+    expect(span.attributes["http.response.status_code"]).toBe(404);
+    expect(span.attributes["typeix.controller"]).toBeUndefined();
+    expect(span.status).toEqual({code: "ok"});
+    expect(span.ended).toBe(true);
+  });
+
+  it("should cover a preflight OPTIONS in the server span", async () => {
+    const response = await app.OPTIONS("/telemetry/ok");
+    await settle();
+    expect(response.getStatusCode()).toBe(404);
+    expect(okCollector.spans).toHaveLength(1);
+    expect(okCollector.spans[0].attributes["http.request.method"]).toBe("OPTIONS");
     expect(okCollector.spans[0].ended).toBe(true);
   });
 

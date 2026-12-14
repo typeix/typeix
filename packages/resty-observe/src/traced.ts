@@ -4,6 +4,7 @@ import {
   getTelemetry,
   InterceptedRequest,
   RequestInterceptor,
+  runInTelemetrySpan,
   TelemetrySpan
 } from "@typeix/resty";
 
@@ -19,7 +20,7 @@ export type TracedAttributes =
   Record<string, any> | ((request: InterceptedRequest) => Record<string, any>);
 
 /**
- * Options of the `@Traced` decorator.
+ * Options of the `@TracedRequest` decorator.
  */
 export interface TracedOptions {
   /** span kind, default `internal` */
@@ -123,7 +124,7 @@ function applyAttributes(span: TelemetrySpan | undefined, attributes: Record<str
  * Wrap a route handler in a span.
  *
  * This is a **request interceptor**, the same hook `@BodyAsBufferInterceptor` and the security
- * package use. The `@Traced` decorator records it on the controller method with
+ * package use. The `@TracedRequest` decorator records it on the controller method with
  * `addRequestInterceptor`, so the span is declared where the route is declared rather than inside
  * the service — the service keeps no telemetry code and no injector.
  *
@@ -150,16 +151,6 @@ export class TracedInterceptor implements RequestInterceptor {
   async invoke(request: InterceptedRequest): Promise<any> {
     const config: TracedArgs = (request.args ?? {}) as TracedArgs;
     const name = typeof config.name === "string" && config.name.length > 0 ? config.name : "route";
-    let span: TelemetrySpan | undefined;
-    try {
-      const attributes = safeAttributes(config.attributes, request);
-      span = getTelemetry(request.injector)?.startSpan(name, {
-        kind: config.kind ?? "internal",
-        attributes
-      });
-    } catch {
-      span = undefined;
-    }
     const safely = (action: () => void): void => {
       try {
         action();
@@ -167,27 +158,30 @@ export class TracedInterceptor implements RequestInterceptor {
         /** telemetry must never change the outcome of the work it observes */
       }
     };
-    try {
-      const result = await request.handler();
-      safely(() => applyAttributes(span, safeResultAttributes(config.resultAttributes, result, request)));
-      safely(() => span?.setStatus({code: "ok"}));
-      return result;
-    } catch (error) {
-      safely(() => applyAttributes(span, safeErrorAttributes(config.errorAttributes, error, request)));
-      safely(() => span?.recordException(error));
-      safely(() => span?.setStatus({
-        code: "error",
-        message: error instanceof Error ? error.message : String(error)
-      }));
-      throw error;
-    } finally {
-      safely(() => span?.end());
-    }
+    return await runInTelemetrySpan(
+      getTelemetry(request.injector),
+      name,
+      {
+        kind: config.kind ?? "internal",
+        attributes: safeAttributes(config.attributes, request)
+      },
+      async (span) => {
+        try {
+          const result = await request.handler();
+          safely(() => applyAttributes(span, safeResultAttributes(config.resultAttributes, result, request)));
+          safely(() => span?.setStatus({code: "ok"}));
+          return result;
+        } catch (error) {
+          safely(() => applyAttributes(span, safeErrorAttributes(config.errorAttributes, error, request)));
+          throw error;
+        }
+      }
+    );
   }
 }
 
 /**
- * One `@Traced` decoration per method.
+ * One `@TracedRequest` decoration per method.
  *
  * `InterceptedRequest.handler` is the executor's `invoke`, which runs the final handler directly.
  * Once an interceptor calls it and returns a defined result the executor stops walking the steps,
@@ -200,7 +194,7 @@ const decorated: WeakMap<object, Set<string | symbol>> = new WeakMap();
  * @since 9.8.0
  * @decorator
  * @function
- * @name Traced
+ * @name TracedRequest
  *
  * @description
  * Annotate a route handler with a span.
@@ -216,34 +210,34 @@ const decorated: WeakMap<object, Set<string | symbol>> = new WeakMap();
  * - `attributes` runs before `@Body()` / `@Query()` are resolved, so it cannot read the parsed body;
  *   use `resultAttributes` or `errorAttributes` for values derived from the payload.
  * - Calling `request.handler()` runs the final handler and a defined return ends the interceptor
- *   chain, so a global interceptor that returns a result can prevent controller-level `@Traced`
+ *   chain, so a global interceptor that returns a result can prevent controller-level `@TracedRequest`
  *   spans from running.
- * - One `@Traced` per method: a second decoration on the same method throws at definition time.
- * - Spans are root spans unless the active trace context is propagated by the provider.
+ * - One `@TracedRequest` per method: a second decoration on the same method throws at definition time.
+ * - Spans nest under the active server span through `runInTelemetrySpan`.
  *
  * @param name span name, e.g. `"orders.place"`
  * @param options kind, start attributes, result attributes and error attributes
  *
  * @example
  * \@GET("orders/<id>")
- * \@Traced("orders.find", {attributes: request => ({"order.id": request.route.params.id})})
+ * \@TracedRequest("orders.find", {attributes: request => ({"order.id": request.route.params.id})})
  * async find(\@PathParam("id") id: string): Promise<Order> { ... }
  */
-export function Traced(name: string, options: TracedOptions = {}): MethodDecorator {
+export function TracedRequest(name: string, options: TracedOptions = {}): MethodDecorator {
   if (typeof name !== "string" || name.length === 0) {
-    throw new Error("@Traced: a span name is required");
+    throw new Error("@TracedRequest: a span name is required");
   }
   return (target: any, propertyKey: string | symbol, descriptor: PropertyDescriptor): void => {
     if (descriptor === undefined || typeof descriptor.value !== "function") {
       throw new Error(
-        `@Traced on ${target.constructor.name}#${String(propertyKey)} is not a method - ` +
+        `@TracedRequest on ${target.constructor.name}#${String(propertyKey)} is not a method - ` +
         "a getter, a setter and a field cannot be intercepted"
       );
     }
     const seen = decorated.get(target) ?? new Set<string | symbol>();
     if (seen.has(propertyKey)) {
       throw new Error(
-        `@Traced on ${target.constructor.name}#${String(propertyKey)} is declared more than once - ` +
+        `@TracedRequest on ${target.constructor.name}#${String(propertyKey)} is declared more than once - ` +
         "resty stops at the first request interceptor that returns a result, so the second span would never run"
       );
     }

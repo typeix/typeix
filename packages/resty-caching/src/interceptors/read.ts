@@ -1,4 +1,5 @@
 import {Injectable, Interceptor, Method, AsyncInterceptor} from "@typeix/di";
+import {getTelemetry, runInTelemetrySpan} from "@typeix/router";
 import {CacheHub} from "../hub";
 import {CacheOperation} from "./types";
 
@@ -26,21 +27,43 @@ export class CacheReadInterceptor implements Interceptor {
   async invoke(method: Method): Promise<any> {
     const hub: CacheHub = method.injector.get(CacheHub);
     const operation: CacheOperation = method.decoratorArgs;
-    const result = await hub.read(
-      operation.policy,
-      operation,
-      method.methodArgs
+    return await runInTelemetrySpan(
+      getTelemetry(method.injector),
+      `cache.read ${operation.policy}`,
+      {
+        kind: "internal",
+        attributes: {
+          "cache.policy": operation.policy,
+          "cache.operation": "read",
+          "cache.operation.method": operation.method
+        }
+      },
+      async span => {
+        const result = await hub.read(
+          operation.policy,
+          operation,
+          method.methodArgs
+        );
+        try {
+          span?.setAttribute("cache.hit", result.hit);
+          if (result.hit && result.negative === true) {
+            span?.setAttribute("cache.negative", true);
+          }
+        } catch {
+          /** telemetry must never change a cache outcome */
+        }
+        if (result.hit) {
+          return method.transform(result.value);
+        }
+        const outcome = await hub.remember(
+          operation.policy,
+          operation,
+          method.methodArgs,
+          () => method.invoke()
+        );
+        return finish(method, outcome.value);
+      }
     );
-    if (result.hit) {
-      return method.transform(result.value);
-    }
-    const outcome = await hub.remember(
-      operation.policy,
-      operation,
-      method.methodArgs,
-      () => method.invoke()
-    );
-    return finish(method, outcome.value);
   }
 }
 

@@ -150,6 +150,19 @@ the two configurations are not interchangeable.
 
 The package re-exports the `ws` `WebSocket` type so a single import is enough.
 
+## Telemetry
+
+When a telemetry provider is published under the `TELEMETRY` token, WebSocket traffic produces nested spans:
+
+| Span | Kind | Attributes |
+|---|---|---|
+| `ws connection` | `server` | `network.protocol.name: "ws"`, `typeix.socket.controller` |
+| `ws.event <event>` | `internal`, child of the connection span | `network.protocol.name`, `typeix.socket.event`, `typeix.socket.controller` |
+
+The connection span is started when the connection handler runs and ended on `close`; each subscribed event is wrapped
+in `runInTelemetrySpan` from `@typeix/resty`, so errors from the handler are recorded on the event span and rethrown
+unchanged. Without a provider no span is created and the handler runs as before.
+
 [actions-url]: https://github.com/typeix/typeix/actions/workflows/ci.yml
 [actions-img]: https://github.com/typeix/typeix/actions/workflows/ci.yml/badge.svg
 [npm-version-img]: https://img.shields.io/npm/v/@typeix/resty-ws

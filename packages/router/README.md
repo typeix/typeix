@@ -143,15 +143,22 @@ export const TELEMETRY = "@typeix:telemetry";
 export const ROUTE_INFO = "@typeix:routeInfo";
 ```
 
-`requestHandler` starts one server span per matched request named `HTTP <method> <route>` and records
-`http.request.method`, `http.route`, `url.path`, `http.response.status_code`, and — once the handler has published
-them — `typeix.controller` and `typeix.handler`. A thrown handler error is recorded on the span with an error status;
-the error route re-dispatch starts its own span. When no provider is published nothing is created. All telemetry calls
-are wrapped so a throwing tracer or setter never changes the response or the exception.
+A server span is named `HTTP <method> <route>` and records `http.request.method`, `http.route`, `url.path`,
+`http.response.status_code`, and — once the handler has published them — `typeix.controller` and `typeix.handler`.
+Through `@typeix/resty` the span is opened before routing, so an unmatched route and a preflight request are covered
+too; a direct `requestHandler` call keeps a route-level fallback span. A thrown handler error is recorded on the span
+with an error status. When no provider is published nothing is created. All telemetry calls are wrapped so a throwing
+tracer or setter never changes the response or the exception.
+
+`runInTelemetrySpan(telemetry, name, options, fn)` runs work inside a span and publishes its context through an
+`AsyncLocalStorage`, so nested spans receive the parent without `NodeTracerProvider.register()`. The span may expose
+`context(): TelemetryContext`; `TelemetrySpanOptions.parent` overrides the active parent.
+`currentTelemetry()` and `currentTelemetryContext()` read the active scope. The error status and `recordException`
+are applied when the callback throws and the span always ends in `finally`.
 
 `getTelemetry(injector)` and `getRouteInfo(injector)` walk the injector parent chain to read the tokens. The interface
-types `Telemetry`, `TelemetrySpan`, `TelemetrySpanOptions` and `RouteInfo` are exported. `@typeix/resty-observe`
-provides an OpenTelemetry implementation.
+types `Telemetry`, `TelemetryContext`, `TelemetrySpan`, `TelemetrySpanOptions` and `RouteInfo` are exported.
+`@typeix/resty-observe` provides an OpenTelemetry implementation.
 
 ## Supported Servers
 Router supports all implemented servers in Node.js however http2 is implemented via http2 compatibility API

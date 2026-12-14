@@ -10,6 +10,7 @@ import {Server} from "net";
 import {IProvider, verifyProvider, verifyProviders} from "@typeix/di";
 import {getRouteDefinitions, getRoutePath, createRouteHandler} from "../helpers";
 import {ROUTE_REGISTRY, RouteRegistry} from "../routes/registry";
+import {registerTelemetryGlobalMiddleware} from "./telemetry-middleware";
 
 /**
  * Provider token holding the {@link ServerConfig} of a running application.
@@ -197,6 +198,11 @@ export async function pipeServer(server: Server, Class: Function, config?: Serve
   const injector = moduleInjector.getInjector(Class);
   const router = injector.get(Router);
   const logger = injector.get(Logger);
+  /**
+   * Internal telemetry global middleware runs before routing, so unmatched routes and preflights
+   * are covered by the server span too. It is not exposed as a public API.
+   */
+  registerTelemetryGlobalMiddleware(router, moduleInjector);
   /**
    * Per route logging dominated boot time at info level and flooded the log with one line per
    * route. The level is checked once instead of per route, the message is not built when off.
