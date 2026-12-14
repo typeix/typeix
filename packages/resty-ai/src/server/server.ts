@@ -6,6 +6,7 @@ import {
   getClassMetadata,
   Logger,
   ModuleInjector,
+  registerRouteDescriptors,
   Router,
   SERVER_CONFIG,
   SyncModuleInjector
@@ -22,6 +23,7 @@ import {verifyRouteCapabilities, AiRouteCheck} from "../models/capabilities";
 import {AiModelRegistry, buildModelRegistry} from "../models/registry";
 import {AiUsageTracker} from "../session/usage";
 import {scanTools} from "../tools/scanner";
+import {getAIRouteDefinitions} from "./document";
 import {AIRouteServices, createAIRouteHandler} from "./handler";
 import {getAIRoutePath} from "./path";
 
@@ -219,6 +221,11 @@ export async function pipeAI(
     );
   }
 
+  /**
+   * Publish the same routes as protocol descriptors, so a document builder that reads the shared
+   * route registry can include them without the application merging them by hand.
+   */
+  registerRouteDescriptors(moduleInjector, "ai", getAIRouteDefinitions(moduleInjector, Class));
   logger?.info(`[resty-ai] ${routes} route(s), ${tools.length} tool(s), ${registry.providerNames().length} provider(s)`);
   return moduleInjector;
 }

@@ -1,4 +1,5 @@
-import {Injector} from "@typeix/di";
+import {Injector, IProvider, verifyProvider} from "@typeix/di";
+import {TELEMETRY} from "@typeix/resty";
 import {isDefined} from "@typeix/utils";
 import {AiToolDefinition} from "../interfaces";
 
@@ -40,7 +41,8 @@ export class AiToolScope {
   constructor(
     private readonly moduleInjector: any,
     private readonly request: any,
-    private readonly response: any
+    private readonly response: any,
+    private readonly contextProviders: Array<IProvider | Function> = []
   ) {
   }
 
@@ -59,7 +61,7 @@ export class AiToolScope {
         `${definition.toolClass.name} cannot be used`
       );
     }
-    const injector = this.injectorFor(definition.module);
+    const injector = await this.injectorFor(definition.module);
     const instance = await injector.createAndResolve(definition.provider, []);
     return {instance, injector};
   }
@@ -70,6 +72,15 @@ export class AiToolScope {
    */
   has(module: Function): boolean {
     return this.injectors.has(module);
+  }
+
+  /**
+   * The application telemetry provider, when one was published.
+   * @since 9.8.0
+   */
+  telemetry(): any {
+    const shared: any = this.moduleInjector?.getSharedInjector?.();
+    return shared !== undefined && shared !== null && shared.has(TELEMETRY) ? shared.get(TELEMETRY) : undefined;
   }
 
   /**
@@ -93,7 +104,7 @@ export class AiToolScope {
    * Get or create the child injector of a module.
    * @param module the module that declares the toolset
    */
-  private injectorFor(module: Function): Injector {
+  private async injectorFor(module: Function): Promise<Injector> {
     const existing = this.injectors.get(module);
     if (existing) {
       return existing;
@@ -119,6 +130,9 @@ export class AiToolScope {
     }
     if (isDefined(this.response?.constructor) && !injector.has(this.response.constructor)) {
       injector.set(this.response.constructor, this.response);
+    }
+    for (const provider of this.contextProviders) {
+      await injector.createAndResolve(verifyProvider(provider), []);
     }
     this.injectors.set(module, injector);
     return injector;

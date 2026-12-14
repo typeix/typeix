@@ -170,6 +170,11 @@ class ModuleInjector {
     ): Promise<Injector>;
     createAndResolve(Class: Function | IProvider, sharedInjector: Injector, mutableKeys?: Array<any>): Promise<Injector>;
     runBootstrapPhase(phase: "before-graph" | "after-graph", Class?: Function | IProvider, options?: {config?: unknown}): Promise<void>;
+    createScope(providers?: Array<Function | IProvider>): ModuleScope;
+    runInScope<T>(
+      providers: Array<Function | IProvider>,
+      work: (scope: ModuleScope) => Promise<T> | T
+    ): Promise<T>;
 }
 ```
 
@@ -203,6 +208,8 @@ class SyncModuleInjector {
     ): SyncInjector;
     createAndResolve(Class: Function | IProvider, sharedInjector: SyncInjector, mutableKeys?: Array<any>): SyncInjector;
     runBootstrapPhase(phase: "before-graph" | "after-graph", Class?: Function | IProvider, options?: {config?: unknown}): void;
+    createScope(providers?: Array<Function | IProvider>): SyncModuleScope;
+    runInScope<T>(providers: Array<Function | IProvider>, work: (scope: SyncModuleScope) => T): T;
 }
 ```
 
@@ -308,6 +315,46 @@ Rules that matter:
 - **A contributor is per class and per phase.** `addBootstrapContributors` accumulates, so a decorator applied twice
   adds to the list rather than replacing it.
 
+## Scoped execution outside a request
+
+A request gets a child injector per controller invocation. Background work — jobs, queue consumers, scheduled tasks —
+needs the same wiring without an HTTP request. `createScope` and `runInScope` give it the same shape: one child
+injector per module, created lazily, carrying context values such as a tenant, and always disposed:
+
+```ts
+await moduleInjector.runInScope(
+  [{provide: TenantContext, useValue: {id: "tenant-a"}}],
+  async scope => {
+    const worker = await scope.resolve(InvoiceWorker);
+    await worker.run();
+  }
+);
+```
+
+`runInScope` wraps `createScope` and disposes the scope in `finally`. A scope exposes:
+
+| Method | Behaviour |
+|---|---|
+| `resolve(Class, moduleClass?)` | build the provider in the scoped child injector of the module declaring it; a shared provider resolves to its existing singleton |
+| `get(token, moduleClass?)` | read a token from the scoped child (context values included), its module injector or the shared injector |
+| `has(token)` | whether the token is visible from the scope |
+| `injectorFor(moduleClass)` | the child injector of a module, created and populated with the context providers on first use |
+| `dispose()` | destroy and detach every child injector; idempotent |
+
+`moduleClass` can be omitted: `resolve`, `get` and `has` look up which module declares the token from the graph
+metadata.
+
+**What the scope can see.** Context providers are installed on the scoped child injectors, so classes built through
+`scope.resolve` — and their `@Inject()` dependencies — see them. Module `providers` are still built eagerly at boot on
+the module injector; a scope does not rebuild or re-scope an already-built module singleton. Put the context token on a
+class that is created in the scope, or inject it into a provider the scope builds. Concurrent scopes do not share
+children, so a tenant value written in one scope is not visible in another.
+
+`SyncModuleInjector` has the synchronous twin `SyncModuleScope`. Its `runInScope` calls the callback synchronously and
+returns its value; when the callback returns a Promise the scope is disposed after that Promise settles and the Promise
+is returned. The standalone helpers `runAsyncScope(moduleInjector, providers, work)` and
+`runSyncScope(moduleInjector, providers, work)` do the same without the method form.
+
 ## Injector API
 
 Both `ModuleInjector` and `ModuleInjector.Sync` extend the same base and expose:
@@ -323,6 +370,8 @@ Both `ModuleInjector` and `ModuleInjector.Sync` extend the same base and expose:
 | `getAllMetadata()` | `Map<moduleClass, IModuleMetadata>` of every initialised module |
 | `createAndResolve(Class, sharedInjector, mutableKeys?)` | initialise a module |
 | `createAndResolveSharedProviders(providers, Class?, options?)` | build the shared injector from the graph declarations and an explicit list |
+| `createScope(providers?)` | create a `ModuleScope` (or `SyncModuleScope`) with context providers for work outside a request |
+| `runInScope(providers, work)` | run `work(scope)` and dispose the scope afterwards |
 | `ModuleInjector.createAndResolve(Class, sharedProviders, mutableKeys?, options?)` | build a whole graph and run both bootstrap phases |
 
 Two details that matter:

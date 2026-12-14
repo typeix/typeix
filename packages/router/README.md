@@ -90,6 +90,22 @@ router.get("/favicon.ico", (injector: Injector, route: IResolvedRoute) => {
 });
 ```
 
+### Route return values
+
+When a handler does not end the response itself, the router writes the returned value:
+
+| Return value | Written as |
+|---|---|
+| plain object | `JSON.stringify(value)` with the existing status and headers |
+| `Buffer` or string | sent as is |
+| `undefined` | response ended with no body |
+| native `Response` | its status, headers (including multiple `Set-Cookie`) and body stream |
+| native `ReadableStream` | streamed body; `200` with `application/octet-stream` when no content type is set yet |
+
+A web `Response` body is pumped with backpressure and cancelled when the client disconnects. A `Response` without a
+body (`204`, `304`, ...) ends with no body. The helpers `isWebResponse`, `isWebReadableStream`, `writeWebResponse` and
+`writeWebStream` are exported for use outside the router.
+
 ## Error Handling
 If any errors is thrown in route handler, router will forward exception to internal route handler.
 ```ts
@@ -115,6 +131,27 @@ router.onError("(.*)", (injector: Injector, route: IResolvedRoute) => {
 const server = router.pipe(createServer());
 server.listen(4000);
 ```
+
+## Telemetry
+
+The router has an optional, dependency-free telemetry hook. Publish an object under the `TELEMETRY` token on an
+injector (normally the shared injector) with a `startSpan(name, options)` method returning a span with
+`setAttribute`, `recordException`, `setStatus` and `end`:
+
+```ts
+export const TELEMETRY = "@typeix:telemetry";
+export const ROUTE_INFO = "@typeix:routeInfo";
+```
+
+`requestHandler` starts one server span per matched request named `HTTP <method> <route>` and records
+`http.request.method`, `http.route`, `url.path`, `http.response.status_code`, and — once the handler has published
+them — `typeix.controller` and `typeix.handler`. A thrown handler error is recorded on the span with an error status;
+the error route re-dispatch starts its own span. When no provider is published nothing is created. All telemetry calls
+are wrapped so a throwing tracer or setter never changes the response or the exception.
+
+`getTelemetry(injector)` and `getRouteInfo(injector)` walk the injector parent chain to read the tokens. The interface
+types `Telemetry`, `TelemetrySpan`, `TelemetrySpanOptions` and `RouteInfo` are exported. `@typeix/resty-observe`
+provides an OpenTelemetry implementation.
 
 ## Supported Servers
 Router supports all implemented servers in Node.js however http2 is implemented via http2 compatibility API

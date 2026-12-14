@@ -4,6 +4,7 @@ import {
   createRouteHandler,
   getRequest,
   getResponse,
+  getTelemetry,
   IRouteHandler,
   IResolvedRoute,
   RouteDefinition,
@@ -166,6 +167,25 @@ export function createAIRouteHandler(input: AIRouteInput, services: AIRouteServi
     response.once("finish", cleanup);
     response.once("close", cleanup);
 
+    let span: any;
+    try {
+      const telemetry: any = getTelemetry(injector);
+      if (telemetry !== undefined && typeof telemetry.startSpan === "function") {
+        span = telemetry.startSpan(`ai.${input.kind} ${input.path}`, {
+          kind: "server",
+          attributes: {
+            "http.route": input.path,
+            "ai.route": routeLabel,
+            "ai.kind": input.kind,
+            "ai.model": model,
+            "typeix.handler": String(methodKey)
+          }
+        });
+      }
+    } catch {
+      /** telemetry must never block a request */
+    }
+
     try {
       const result = await inner(injector, route);
       if (isStreamResult(result)) {
@@ -187,8 +207,20 @@ export function createAIRouteHandler(input: AIRouteInput, services: AIRouteServi
         await pipeStream(aiSdk(), call, response, pipeOptions(services, wire, context));
         return undefined;
       }
+      try {
+        span?.setAttribute?.("http.response.status_code", response.statusCode);
+        span?.setStatus?.({code: "ok"});
+      } catch {
+        /** ignore telemetry failures */
+      }
       return result;
     } catch (error) {
+      try {
+        span?.recordException?.(error);
+        span?.setStatus?.({code: "error", message: error instanceof Error ? error.message : String(error)});
+      } catch {
+        /** ignore telemetry failures */
+      }
       const report = reportError(error, {
         masking: services.config.errorMasking,
         maskedMessage: services.config.maskedMessage,
@@ -206,6 +238,11 @@ export function createAIRouteHandler(input: AIRouteInput, services: AIRouteServi
       response.statusCode = report.status;
       return {message: report.message, statusCode: report.status, correlationId: report.correlationId};
     } finally {
+      try {
+        span?.end?.();
+      } catch {
+        /** ignore telemetry failures */
+      }
       response.removeListener("close", onClose);
       scope.destroy();
     }

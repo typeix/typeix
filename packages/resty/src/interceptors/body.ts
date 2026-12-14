@@ -1,6 +1,7 @@
 import {Injector} from "@typeix/di";
 import {RouterError} from "@typeix/router";
 import {BodyOptions} from "../decorators/body-param";
+import {validateStandardSchema} from "../schema";
 import {RestyRequest, RestyResponse} from "../interfaces";
 import {getRequestBody} from "../helpers/server";
 
@@ -66,14 +67,23 @@ export async function resolveBodyParams(
   const contentType = contentTypeOf(request);
   try {
     for (const param of params) {
-      injector.set(param.token, decodeParam(raw, param.options ?? {}, contentType, param.type));
+      const options = param.options ?? {};
+      let value = decodeParam(raw, options, contentType, param.type);
+      if (options.schema !== undefined) {
+        value = await validateStandardSchema(options.schema, value, "Body");
+      }
+      injector.set(param.token, value);
     }
     return undefined;
   } catch (error) {
     const status = error instanceof RouterError ? error.getCode() : 400;
     const message = error instanceof RouterError ? error.getMessage() : messageOf(error);
     response.statusCode = status;
-    return {message, statusCode: status};
+    const refusal: any = {message, statusCode: status};
+    if (Array.isArray((error as any)?.issues)) {
+      refusal.issues = (error as any).issues;
+    }
+    return refusal;
   }
 }
 

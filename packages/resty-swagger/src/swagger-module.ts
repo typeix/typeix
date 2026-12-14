@@ -12,6 +12,7 @@ import {buildDocument} from "./document/document-builder";
 import {RouteLike} from "./document/operation-builder";
 import {DocumentOptions} from "./document/options";
 import {scanRoutes} from "./document/route-scanner";
+import {collectRouteDefinitions} from "./document/protocol-routes";
 import {toYaml} from "./document/yaml";
 import {getSwaggerDocument} from "./servers/server";
 import {normalizeBase, registerSwaggerRoutes, UiOptions} from "./ui/serve";
@@ -60,7 +61,7 @@ export class SwaggerModule {
     moduleInjector: SyncModuleInjector | ModuleInjector,
     options?: DocumentOptions
   ): OpenApiDocument {
-    return buildDocument(getRouteDefinitions(moduleInjector), options);
+    return buildDocument(collectRouteDefinitions(moduleInjector, options ?? {}), options);
   }
 
   /**

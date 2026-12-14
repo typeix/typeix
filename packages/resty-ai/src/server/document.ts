@@ -1,7 +1,7 @@
 import {verifyProviders} from "@typeix/di";
 import {getClassMetadata, IMetadata} from "@typeix/metadata";
 import {Module} from "@typeix/modules";
-import {POST} from "@typeix/resty";
+import {POST, RouteDescriptor} from "@typeix/resty";
 import {isDefined} from "@typeix/utils";
 import {scanAIControllers} from "../decorators/controller";
 import {getAIRoutePath} from "./path";
@@ -19,7 +19,7 @@ import {getAIRoutePath} from "./path";
  * here structurally instead. TypeScript checks the assignment at the call site, which is where a
  * mismatch would show up.
  */
-export interface AIRouteDefinition {
+export interface AIRouteDefinition extends RouteDescriptor {
   /** module that declares the controller */
   module?: {provider: any; metadata: any};
   /** provider of the controller, and the `@Controller` record `@AIController` also applies */
@@ -75,14 +75,18 @@ export function getAIRouteDefinitions(
   const definitions: Array<AIRouteDefinition> = [];
   for (const definition of scanAIControllers(moduleInjector)) {
     const moduleProvider = verifyProviders([definition.module])[0];
-    for (const {record} of definition.methods) {
+    for (const {kind, record} of definition.methods) {
       const options = record.args ?? {};
       definitions.push({
         module: {provider: moduleProvider, metadata: definition.moduleMetadata},
         controller: {provider: definition.provider, metadata: definition.controllerMetadata},
         allControllerMetadata: definition.metadata,
         method: {...record, decorator: POST},
-        path: getAIRoutePath(modulePath, definition.controllerMetadata.path, options.path ?? String(record.propertyKey))
+        path: getAIRoutePath(modulePath, definition.controllerMetadata.path, options.path ?? String(record.propertyKey)),
+        protocol: "ai",
+        documentation: {
+          produces: [kind === "chat" ? "text/event-stream" : "application/json"]
+        }
       });
     }
   }

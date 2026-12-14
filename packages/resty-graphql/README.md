@@ -242,6 +242,13 @@ Status codes follow the GraphQL-over-HTTP specification for the behaviours imple
 
 Batching is **disabled by default**; enable it with `maxBatchSize`.
 
+`pipeGraphQL` also registers the HTTP endpoints it mounts (`POST` and `GET` on `path`, plus
+`GET {path}/schema.graphql` when `sdl: true`) on the shared route registry as `protocol: "graphql"`
+descriptors. `@typeix/resty-swagger` includes them when built with `includeProtocolRoutes: true`
+(tag `graphql`, `application/json` for the endpoint and `application/graphql` for the SDL); resolver
+fields are not expanded into REST operations. The registry is populated when `pipeGraphQL` runs, and
+a `pipeSwagger` mount rebuilds its served document on the next request after that.
+
 ## Configuration on the root module
 
 Endpoint configuration is declared on the root module with `@GraphQLConfiguration`, the same way

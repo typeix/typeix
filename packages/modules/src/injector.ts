@@ -10,6 +10,7 @@ import {isArray} from "@typeix/utils";
 import {IModuleMetadata} from "./imodule";
 import {AbstractModuleInjector} from "./abstract-module-injector";
 import {SyncModuleInjector} from "./sync-injector";
+import {ModuleScope, runAsyncScope} from "./scope";
 import {cycleError, moduleMetadataOf, moduleTokenOf} from "./module-graph";
 import {collectSharedProviders} from "./shared-providers";
 import {
@@ -53,6 +54,30 @@ export class ModuleInjector extends AbstractModuleInjector<Injector> {
     await injector.createAndResolve(Class, sharedInjector, mutableKeys);
     await injector.runBootstrapPhase("after-graph", Class, options);
     return injector;
+  }
+
+  /**
+   * Create a short lived scope with context providers for work outside a request.
+   *
+   * @param providers context providers visible inside the scope
+   * @since 9.8.0
+   */
+  createScope(providers: Array<Function | IProvider> = []): ModuleScope {
+    return new ModuleScope(this, providers);
+  }
+
+  /**
+   * Run work in a scope and always dispose it.
+   *
+   * @param providers context providers visible inside the scope
+   * @param work callback receiving the scope
+   * @since 9.8.0
+   */
+  runInScope<T>(
+    providers: Array<Function | IProvider>,
+    work: (scope: ModuleScope) => Promise<T> | T
+  ): Promise<T> {
+    return runAsyncScope(this, providers, work);
   }
 
   /**

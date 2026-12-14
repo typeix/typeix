@@ -52,8 +52,43 @@ export function buildToolSet(sdk: any, options: AiToolSetOptions): Record<string
       description: definition.description,
       inputSchema: definition.inputSchema,
       execute: async (input: any, execution: any): Promise<any> => {
-        const {instance} = await options.scope.instanceOf(definition);
-        return instance[definition.method](input, execution);
+        let span: any;
+        try {
+          const telemetry: any = options.scope.telemetry?.();
+          span = telemetry?.startSpan?.(`tool ${definition.name}`, {
+            kind: "internal",
+            attributes: {
+              "gen_ai.tool.name": definition.name,
+              "typeix.tool": definition.name
+            }
+          });
+        } catch {
+          span = undefined;
+        }
+        try {
+          const {instance} = await options.scope.instanceOf(definition);
+          const result = await instance[definition.method](input, execution);
+          try {
+            span?.setStatus?.({code: "ok"});
+          } catch {
+            /** ignore telemetry failures */
+          }
+          return result;
+        } catch (error) {
+          try {
+            span?.recordException?.(error);
+            span?.setStatus?.({code: "error", message: error instanceof Error ? error.message : String(error)});
+          } catch {
+            /** ignore telemetry failures */
+          }
+          throw error;
+        } finally {
+          try {
+            span?.end?.();
+          } catch {
+            /** ignore telemetry failures */
+          }
+        }
       }
     });
   }

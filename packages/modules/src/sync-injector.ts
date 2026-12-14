@@ -11,6 +11,7 @@ import {isArray} from "@typeix/utils";
 import {IModuleMetadata} from "./imodule";
 import {AbstractModuleInjector} from "./abstract-module-injector";
 import {ModuleInjector} from "./injector";
+import {runSyncScope, SyncModuleScope} from "./scope";
 import {cycleError, moduleMetadataOf, moduleTokenOf} from "./module-graph";
 import {collectSharedProviders} from "./shared-providers";
 import {
@@ -52,6 +53,30 @@ export class SyncModuleInjector extends AbstractModuleInjector<SyncInjector> {
     injector.createAndResolve(Class, sharedInjector, mutableKeys);
     injector.runBootstrapPhase("after-graph", Class, options);
     return injector;
+  }
+
+  /**
+   * Create a short lived synchronous scope with context providers.
+   *
+   * @param providers context providers visible inside the scope
+   * @since 9.8.0
+   */
+  createScope(providers: Array<Function | IProvider> = []): SyncModuleScope {
+    return new SyncModuleScope(this, providers);
+  }
+
+  /**
+   * Run work in a synchronous scope and always dispose it.
+   *
+   * @param providers context providers visible inside the scope
+   * @param work callback receiving the scope
+   * @since 9.8.0
+   */
+  runInScope<T>(
+    providers: Array<Function | IProvider>,
+    work: (scope: SyncModuleScope) => T
+  ): T {
+    return runSyncScope(this, providers, work);
   }
 
   /**

@@ -25,13 +25,17 @@ import {
 } from "../interfaces";
 import {IncomingMessage, ServerResponse} from "http";
 import {Http2ServerRequest, Http2ServerResponse} from "http2";
-import {IResolvedRoute, IRouteHandler, RouterError} from "@typeix/router";
+import {IResolvedRoute, IRouteHandler, isWebReadableStream, isWebResponse, ROUTE_INFO, RouterError} from "@typeix/router";
 import {FakeIncomingMessage, FakeServerResponse} from "./mocks";
 import {ServerConfig} from "../servers/server";
 import {PATH_PARAM} from "../decorators/path-param";
 import {Body} from "../decorators/body-param";
+import {Query} from "../decorators/query-param";
+import {ResponseSchema} from "../decorators/response-schema";
 import {REQUEST_INTERCEPTORS} from "../interceptors/request";
 import {resolveBodyParams} from "../interceptors/body";
+import {resolveQueryParams} from "../interceptors/query";
+import {validateStandardSchema} from "../schema";
 
 const REST_DECORATORS = [GET, HEAD, POST, PUT, DELETE, CONNECT, OPTIONS, TRACE, PATCH, OnError];
 
@@ -487,6 +491,20 @@ export function createRouteHandler(routeDefinition: RouteDefinition, config?: Se
     )[item.paramIndex as number],
     options: item.args.options
   }));
+  const queryParams = routeDefinition.allControllerMetadata.filter(item =>
+    item.decorator === Query && item.propertyKey === routeDefinition.method.propertyKey
+  );
+  const queryParamsOfRoute = queryParams.length === 0 ? undefined : queryParams.map(item => ({
+    token: item.args.token,
+    type: getDeclaredParamTypes(
+      routeDefinition.allControllerMetadata,
+      routeDefinition.method.propertyKey
+    )[item.paramIndex as number],
+    options: item.args.options
+  }));
+  const responseSchemaRecord = routeDefinition.allControllerMetadata.find(item =>
+    item.decorator === ResponseSchema && item.propertyKey === routeDefinition.method.propertyKey
+  );
   return async (handlerInjector: Injector, route: IResolvedRoute) => {
     let providers: Array<IProvider> = await applyServerInjectables(handlerInjector, route, config);
     const request = getRequest(handlerInjector);
@@ -495,14 +513,39 @@ export function createRouteHandler(routeDefinition: RouteDefinition, config?: Se
       routeDefinition.controller.provider,
       shiftLeft(providers, controllerProviders)
     );
+    const routeInfo = {
+      controller: routeDefinition.controller.provider?.provide?.name,
+      handler: String(routeDefinition.method.propertyKey),
+      method: String(routeDefinition.method.decorator?.name ?? "").toUpperCase(),
+      path: route.path
+    };
+    /**
+     * Kept on the resolved route too: the response can finish and destroy the request injector
+     * before the router reads route attributes for telemetry.
+     */
+    (route as any).__typeixRouteInfo = routeInfo;
+    if (!handlerInjector.has(ROUTE_INFO)) {
+      handlerInjector.set(ROUTE_INFO, routeInfo);
+    }
     const executor = new Executor(actionParams, handlerInjector, async (...handlerArgs: any[]) =>
       await Reflect.get(instance, routeDefinition.method.propertyKey).apply(
         instance,
         handlerArgs
       )
     );
-    if (bodyParamsOfRoute !== undefined) {
-      executor.setPrepare(() => resolveBodyParams(handlerInjector, request, response, bodyParamsOfRoute));
+    if (bodyParamsOfRoute !== undefined || queryParamsOfRoute !== undefined) {
+      executor.setPrepare(async () => {
+        if (bodyParamsOfRoute !== undefined) {
+          const refusal = await resolveBodyParams(handlerInjector, request, response, bodyParamsOfRoute);
+          if (isDefined(refusal)) {
+            return refusal;
+          }
+        }
+        if (queryParamsOfRoute !== undefined) {
+          return await resolveQueryParams(handlerInjector, route, response, queryParamsOfRoute);
+        }
+        return undefined;
+      });
     }
     for (const item of interceptors) {
       executor.addInterceptor(() => {
@@ -524,7 +567,32 @@ export function createRouteHandler(routeDefinition: RouteDefinition, config?: Se
         );
       });
     }
-    return await executor.execute(response);
+    const result = await executor.execute(response);
+    if (
+      responseSchemaRecord !== undefined &&
+      responseSchemaRecord.args?.enabled !== false &&
+      isDefined(result) &&
+      !Buffer.isBuffer(result) &&
+      !isWebResponse(result) &&
+      !isWebReadableStream(result) &&
+      !response.writableEnded
+    ) {
+      try {
+        return await validateStandardSchema(responseSchemaRecord.args.schema, result, "Response", 500);
+      } catch (error) {
+        const status = error instanceof RouterError ? error.getCode() : 500;
+        const message = error instanceof RouterError ?
+          error.getMessage() :
+          (error instanceof Error ? error.message : String(error));
+        response.statusCode = status;
+        const refusal: any = {message, statusCode: status};
+        if (Array.isArray((error as any)?.issues)) {
+          refusal.issues = (error as any).issues;
+        }
+        return refusal;
+      }
+    }
+    return result;
   };
 }
 

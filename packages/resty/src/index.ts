@@ -4,6 +4,14 @@ export * from "./interceptors/index";
 export * from "./decorators/index";
 export * from "./servers/index";
 export * from "./helpers/index";
+export * from "./routes/index";
+export {
+  StandardSchema,
+  StandardSchemaIssue,
+  StandardSchemaResult,
+  isStandardSchema,
+  validateStandardSchema
+} from "./schema";
 export {
   Router,
   RouteParser,
@@ -14,9 +22,29 @@ export {
   IRouteConfig,
   IResolvedRoute,
   IRouteHandler,
-  RouterError
+  RouterError,
+  isWebResponse,
+  isWebReadableStream,
+  writeWebResponse,
+  writeWebStream,
+  TELEMETRY,
+  ROUTE_INFO,
+  RouteInfo,
+  Telemetry,
+  TelemetrySpan,
+  TelemetrySpanOptions,
+  getTelemetry,
+  getRouteInfo
 } from "@typeix/router";
-export {ModuleInjector, SyncModuleInjector, IModuleMetadata} from "@typeix/modules";
+export {
+  ModuleInjector,
+  SyncModuleInjector,
+  IModuleMetadata,
+  ModuleScope,
+  SyncModuleScope,
+  runAsyncScope,
+  runSyncScope
+} from "@typeix/modules";
 export * from "@typeix/di";
 export * from "@typeix/utils";
 export * from "@typeix/logger";

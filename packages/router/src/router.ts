@@ -7,6 +7,7 @@ import {IncomingMessage, ServerResponse} from "http";
 import {Http2ServerResponse, Http2ServerRequest} from "http2";
 import {Server} from "net";
 import {URLSearchParams} from "url";
+import {getRouteInfo, getTelemetry, TelemetrySpan} from "./telemetry";
 
 /**
  * Proxy Protocol Headers
@@ -25,6 +26,155 @@ const protoMS = "x-forwarded-protocol";
  * GROUP 9 (fragment)
  */
 const URL_RE = /^(([^:\/\s]+):\/?\/?([^\/\s@]*@)?([^\/@:]*)?:?(\d+)?)?(\/[^?]*)?(\?([^#]*))?(#[\s\S]*)?$/;
+
+/**
+ * Whether a handler result is a native web `Response`.
+ *
+ * Read from `globalThis` so this package never needs the DOM lib types and a missing global
+ * simply answers false.
+ *
+ * @param value what a handler returned
+ * @since 9.8.0
+ */
+export function isWebResponse(value: any): boolean {
+  const Constructor = (globalThis as any).Response;
+  return typeof Constructor === "function" && value instanceof Constructor;
+}
+
+/**
+ * Whether a handler result is a native web `ReadableStream`.
+ * @param value what a handler returned
+ * @since 9.8.0
+ */
+export function isWebReadableStream(value: any): boolean {
+  const Constructor = (globalThis as any).ReadableStream;
+  return typeof Constructor === "function" && value instanceof Constructor;
+}
+
+/**
+ * Write a native web `Response` to a node response.
+ *
+ * Headers are copied once; repeated `set-cookie` values are preserved through `getSetCookie()`
+ * when the runtime supports it. The body stream is pumped with backpressure and cancelled when the
+ * client disconnects, so an aborted stream does not keep producing chunks.
+ *
+ * @param target node response
+ * @param source web response
+ * @since 9.8.0
+ */
+export async function writeWebResponse(target: any, source: any): Promise<void> {
+  if (target.writableEnded) {
+    await cancelWebStream(source.body);
+    return;
+  }
+  target.statusCode = source.status;
+  const setCookies = typeof source.headers?.getSetCookie === "function" ?
+    source.headers.getSetCookie() :
+    [];
+  if (Array.isArray(setCookies) && setCookies.length > 0) {
+    target.setHeader("set-cookie", setCookies);
+  }
+  source.headers?.forEach?.((value: string, key: string) => {
+    if (key.toLowerCase() === "set-cookie") {
+      return;
+    }
+    target.setHeader(key, value);
+  });
+  if (source.body === null || source.body === undefined) {
+    if (!target.writableEnded) {
+      target.end();
+    }
+    return;
+  }
+  await writeWebStream(target, source.body);
+}
+
+/**
+ * Pump a web `ReadableStream` to a node response.
+ *
+ * @param target node response
+ * @param stream web readable stream
+ * @param contentType content type set when the response has none yet
+ * @since 9.8.0
+ */
+export async function writeWebStream(target: any, stream: any, contentType?: string): Promise<void> {
+  if (target.writableEnded) {
+    await cancelWebStream(stream);
+    return;
+  }
+  if (contentType !== undefined && typeof target.getHeader === "function" && !target.getHeader("content-type")) {
+    target.setHeader("content-type", contentType);
+  }
+  const reader = stream.getReader();
+  const cancel = (): void => {
+    reader.cancel().catch(() => undefined);
+  };
+  target.once("close", cancel);
+  try {
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done || target.writableEnded) {
+        break;
+      }
+      const chunk = typeof value === "string" ? value : Buffer.from(value);
+      if (!target.write(chunk)) {
+        await drainOrClose(target);
+      }
+    }
+    if (!target.writableEnded) {
+      target.end();
+    }
+  } finally {
+    target.removeListener("close", cancel);
+    try {
+      reader.releaseLock();
+    } catch {
+      /** the lock was already released while cancelling */
+    }
+  }
+}
+
+/**
+ * Cancel a web stream body, ignoring a cancellation failure.
+ * @param body the stream, when present
+ */
+async function cancelWebStream(body: any): Promise<void> {
+  if (body !== null && body !== undefined && typeof body.cancel === "function") {
+    await body.cancel().catch(() => undefined);
+  }
+}
+
+/**
+ * Run a telemetry operation, ignoring any failure it produces.
+ * @param action the operation
+ */
+function safely(action: () => void): void {
+  try {
+    action();
+  } catch {
+    /** telemetry must never change request behaviour */
+  }
+}
+
+/**
+ * Resolve when the response can accept more data or has closed.
+ * @param target node response
+ */
+function drainOrClose(target: any): Promise<void> {
+  return new Promise(resolve => {
+    if (target.writableEnded || target.destroyed) {
+      resolve();
+      return;
+    }
+    const done = (): void => {
+      target.removeListener("drain", done);
+      target.removeListener("close", done);
+      resolve();
+    };
+    target.once("drain", done);
+    target.once("close", done);
+  });
+}
 
 /**
  * @since 1.0.0
@@ -217,15 +367,48 @@ export class Router {
       if (!injector.has(ResolvedRoute)) {
         injector.set(ResolvedRoute, route);
       }
-      let result = await route.handler(injector, route);
-      if (!response.writableEnded && Buffer.isBuffer(result)) {
-        response.end(result);
-      } else if (!response.writableEnded && isDefined(result)) {
-        response.end(isObject(result) ? JSON.stringify(result) : result);
-      } else if (!response.writableEnded) {
-        response.end();
+      const span = this.startRequestSpan(injector, route, request);
+      try {
+        let result = await route.handler(injector, route);
+        if (isWebResponse(result)) {
+          await writeWebResponse(response, result);
+        } else if (isWebReadableStream(result)) {
+          await writeWebStream(response, result, "application/octet-stream");
+        } else if (!response.writableEnded && Buffer.isBuffer(result)) {
+          response.end(result);
+        } else if (!response.writableEnded && isDefined(result)) {
+          response.end(isObject(result) ? JSON.stringify(result) : result);
+        } else if (!response.writableEnded) {
+          response.end();
+        }
+        if (span !== undefined) {
+          safely(() => {
+            const info = (route as any).__typeixRouteInfo ?? getRouteInfo(injector);
+            if (info !== undefined) {
+              span.setAttribute("typeix.controller", info.controller);
+              span.setAttribute("typeix.handler", info.handler);
+            }
+            span.setAttribute("http.response.status_code", response.statusCode);
+            span.setStatus({code: response.statusCode >= 500 ? "error" : "ok"});
+          });
+        }
+        return result;
+      } catch (handlerError) {
+        if (span !== undefined) {
+          safely(() => {
+            span.recordException(handlerError);
+            span.setStatus({
+              code: "error",
+              message: handlerError instanceof Error ? handlerError.message : String(handlerError)
+            });
+          });
+        }
+        throw handlerError;
+      } finally {
+        if (span !== undefined) {
+          safely(() => span.end());
+        }
       }
-      return result;
     } catch (e) {
       if (e instanceof RouterError) {
         response.statusCode = e.getCode();
@@ -253,6 +436,36 @@ export class Router {
     }
   }
 
+
+  /**
+   * Start the request span when a telemetry provider is published.
+   *
+   * Telemetry failures are swallowed: a broken exporter or tracer must never change the response
+   * or the exception a handler produced.
+   */
+  private startRequestSpan(injector: Injector, route: IResolvedRoute, request: IncomingMessage | Http2ServerRequest): TelemetrySpan | undefined {
+    const telemetry = getTelemetry(injector);
+    if (telemetry === undefined) {
+      return undefined;
+    }
+    let span: TelemetrySpan | undefined;
+    safely(() => {
+      const info = getRouteInfo(injector);
+      const name = `HTTP ${route.method ?? request.method} ${route.path ?? route.url?.pathname ?? ""}`.trim();
+      span = telemetry.startSpan(name, {
+        kind: "server",
+        attributes: {
+          "http.request.method": route.method ?? request.method,
+          "http.route": route.path,
+          "url.path": route.url?.pathname,
+          "typeix.controller": info?.controller,
+          "typeix.handler": info?.handler
+        }
+        /** controller/handler are also set after the handler publishes ROUTE_INFO */
+      });
+    });
+    return span;
+  }
 
   /**
    * Get route

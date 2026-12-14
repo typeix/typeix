@@ -42,4 +42,10 @@ export interface DocumentOptions {
   operationIdFactory?: (controller: string, method: string, path: string) => string;
   /** throw when the document has diagnostics instead of only reporting them */
   strict?: boolean;
+  /**
+   * Include routes registered by protocol pipes (`@typeix/resty-ai`, `@typeix/resty-graphql`).
+   *
+   * Off by default so an existing document does not gain paths until the application opts in.
+   */
+  includeProtocolRoutes?: boolean;
 }

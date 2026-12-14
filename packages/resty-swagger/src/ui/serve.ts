@@ -104,7 +104,8 @@ export function registerSwaggerRoutes(
   document: OpenApiDocument,
   options: UiOptions = {},
   logger?: Logger,
-  injector?: Injector | SyncInjector
+  injector?: Injector | SyncInjector,
+  documentSource?: () => OpenApiDocument
 ): void {
   /** reuse the application configuration so global interceptors cover the docs routes */
   const serverConfig: ServerConfig | undefined = injector?.has(SERVER_CONFIG) ?
@@ -124,7 +125,8 @@ export function registerSwaggerRoutes(
       cdn
     }),
     yaml: options.yaml === true ? toYaml(document) : undefined,
-    assetsDir: !cdn && kind === "swagger" ? resolveAssetsDir(options.assets) : undefined
+    assetsDir: !cdn && kind === "swagger" ? resolveAssetsDir(options.assets) : undefined,
+    documentSource
   };
 
   const add = (endpoint: "spec" | "yaml" | "page" | "asset", routePath: string): void => {

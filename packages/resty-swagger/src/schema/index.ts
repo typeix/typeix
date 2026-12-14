@@ -21,3 +21,4 @@ export {
   TypeResolveContext
 } from "./type-resolver";
 export {SchemaRegistry} from "./schema-registry";
+export {schemaToJsonSchema} from "./standard-schema";

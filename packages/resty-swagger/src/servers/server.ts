@@ -1,4 +1,5 @@
-import {getRouteDefinitions, Logger, ModuleInjector, Router, SyncModuleInjector} from "@typeix/resty";
+import {getRouteRegistry, Logger, ModuleInjector, Router, SyncModuleInjector} from "@typeix/resty";
+import {collectRouteDefinitions} from "../document/protocol-routes";
 import {Server} from "net";
 import {buildDocument} from "../document/document-builder";
 import {DocumentOptions} from "../document/options";
@@ -80,12 +81,33 @@ export async function pipeSwagger(
   piped.add(base);
   PIPE_STATE.set(Class, piped);
 
-  const document = buildDocument(getRouteDefinitions(moduleInjector), config);
+  const registry = getRouteRegistry(moduleInjector);
+  let builtVersion = registry?.version ?? -1;
+  const buildCurrent = (): OpenApiDocument => buildDocument(
+    collectRouteDefinitions(moduleInjector, config),
+    config
+  );
+  const document = buildCurrent();
   const documents = DOCUMENTS.get(Class) ?? new Map<string, OpenApiDocument>();
   documents.set(base, document);
   DOCUMENTS.set(Class, documents);
+  /**
+   * The served document follows protocol registrations: a package piped after `pipeSwagger` bumps
+   * the registry version, and the next request rebuilds the document instead of serving the boot
+   * snapshot. Without such a change the cached document is returned unchanged.
+   */
+  const documentSource = (): OpenApiDocument => {
+    const current = registry?.version ?? -1;
+    if (current !== builtVersion) {
+      builtVersion = current;
+      const next = buildCurrent();
+      documents.set(base, next);
+      return next;
+    }
+    return documents.get(base) as OpenApiDocument;
+  };
 
-  registerSwaggerRoutes(router, document, {...config, path: base}, logger, injector);
+  registerSwaggerRoutes(router, document, {...config, path: base}, logger, injector, documentSource);
 
   const logUrl = () => {
     const address = server.address();

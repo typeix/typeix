@@ -1,7 +1,10 @@
 import {
   Body,
   getRoutePath,
-  Produces
+  Produces,
+  Query,
+  ResponseSchema,
+  RouteDocumentation
 } from "@typeix/resty";
 import {IMetadata} from "@typeix/metadata";
 import {isArray, isDefined, isFunction, isNumber, isObject, isString} from "@typeix/utils";
@@ -30,6 +33,7 @@ import {
   ResponseObject
 } from "../schema/openapi-types";
 import {SchemaRegistry} from "../schema/schema-registry";
+import {schemaToJsonSchema} from "../schema/standard-schema";
 import {enumValues, resolveSchema, resolveTypeArg} from "../schema/type-resolver";
 import {findAllDecorators, findDecorator, getDesignParamTypes, getDesignReturnType, getProviderClass} from "../helpers/metadata";
 import {convertPath, ConvertedPath, matchesPathPrefix, stripPathPrefix} from "./path-converter";
@@ -64,6 +68,10 @@ export interface RouteLike {
   allControllerMetadata: Array<IMetadata>;
   method: IMetadata;
   path?: string;
+  /** protocol that owns the route, when it came from a protocol pipe descriptor */
+  protocol?: string;
+  /** optional hints a protocol pipe attached to the descriptor */
+  documentation?: RouteDocumentation;
 }
 
 export interface OperationContext {
@@ -187,6 +195,9 @@ export function buildOperation(definition: RouteLike, context: OperationContext)
   if (findDecorator(records, ApiExcludeController) || findDecorator(methodRecords, ApiExcludeEndpoint)) {
     return undefined;
   }
+  if (definition.documentation?.hidden === true) {
+    return undefined;
+  }
   let routePath = isString(definition.path) ?
     definition.path :
     getRoutePath(definition as any, definition.module?.metadata?.path);
@@ -209,21 +220,28 @@ export function buildOperation(definition: RouteLike, context: OperationContext)
     return undefined;
   }
   const operationMeta = findDecorator(methodRecords, ApiOperation)?.args as ApiOperationOptions | undefined;
+  const descriptorDocs = definition.documentation;
   const operation: OperationObject = {
     tags: buildTags(records, controllerName),
     responses: {}
   };
   if (isString(operationMeta?.summary)) {
     operation.summary = operationMeta.summary;
+  } else if (isString(descriptorDocs?.summary)) {
+    operation.summary = descriptorDocs.summary;
   }
   if (isString(operationMeta?.description)) {
     operation.description = operationMeta.description;
+  } else if (isString(descriptorDocs?.description)) {
+    operation.description = descriptorDocs.description;
   }
   if (operationMeta?.deprecated === true) {
     operation.deprecated = true;
   }
   if (isArray(operationMeta?.tags) && operationMeta.tags.length > 0) {
     operation.tags = operationMeta.tags.slice();
+  } else if (isArray(descriptorDocs?.tags) && descriptorDocs.tags.length > 0) {
+    operation.tags = descriptorDocs.tags.slice();
   }
   operation.operationId = uniqueOperationId(
     resolveOperationId(controllerName, methodKey, converted.path, operationMeta, context),
@@ -237,7 +255,7 @@ export function buildOperation(definition: RouteLike, context: OperationContext)
   if (requestBody) {
     operation.requestBody = requestBody;
   }
-  operation.responses = buildResponses(definition, methodRecords, context);
+  operation.responses = buildResponses(definition, methodRecords, context, descriptorDocs?.produces?.[0]);
   const security = findAllDecorators(methodRecords, ApiSecurity)
     .map(record => ({[record.args.name]: isArray(record.args.scopes) ? record.args.scopes : []}));
   if (security.length > 0) {
@@ -318,6 +336,13 @@ function buildParameters(
       parameters.push(parameter);
     }
   }
+  const declaredQuery = buildDeclaredQuery(definition, methodRecords, context);
+  const existingNames = new Set(parameters.filter(item => item.in === "query").map(item => item.name));
+  for (const parameter of declaredQuery) {
+    if (!existingNames.has(parameter.name)) {
+      parameters.push(parameter);
+    }
+  }
   for (const record of findAllDecorators(methodRecords, ApiHeader)) {
     const parameter = queryOrHeaderParameter(record.args as ApiParamOptions, "header", controllerName, methodKey, context);
     if (parameter) {
@@ -380,6 +405,64 @@ function parameterSchema(
     schema.pattern = paramPattern;
   }
   return schema;
+}
+
+/**
+ * Query parameters inferred from `@Query()` / `@QuerySchema()`.
+ *
+ * An object schema is expanded into one OpenAPI query parameter per property; a schema or type
+ * that yields no object properties produces no parameters and warns.
+ *
+ * @param definition the route
+ * @param methodRecords metadata of this method
+ * @param context registry and diagnostics
+ */
+function buildDeclaredQuery(
+  definition: RouteLike,
+  methodRecords: Array<IMetadata>,
+  context: OperationContext
+): Array<ParameterObject> {
+  const controllerName = getProviderClass(definition.controller.provider)?.name ?? "Controller";
+  const methodKey = String(definition.method.propertyKey);
+  const declaredTypes = getDesignParamTypes(definition.allControllerMetadata, methodKey);
+  const parameters: Array<ParameterObject> = [];
+  for (const record of methodRecords.filter(item => item.decorator === Query && item.type === "parameter")) {
+    const options = isObject(record.args?.options) ? record.args.options : {};
+    let schema: SchemaObject | undefined;
+    if (options.schema !== undefined) {
+      schema = schemaToJsonSchema(options.schema);
+      if (schema === undefined) {
+        context.diagnostics.warn(
+          "query",
+          `${controllerName}.${methodKey}: @Query() schema could not be converted to JSON Schema, query is not documented`
+        );
+        continue;
+      }
+    } else {
+      const type = options.type ?? declaredTypes[record.paramIndex as number];
+      if (type !== undefined && type !== Object && type !== Array) {
+        schema = resolveSchema(resolveTypeArg(type), context.registry);
+      }
+    }
+    if (schema === undefined || !isObject(schema.properties)) {
+      context.diagnostics.warn(
+        "query",
+        `${controllerName}.${methodKey}: @Query() declares no object properties, query is not documented`
+      );
+      continue;
+    }
+    const required = new Set(isArray(schema.required) ? schema.required : []);
+    for (const name of Object.keys(schema.properties)) {
+      const property = schema.properties[name] as SchemaObject;
+      parameters.push({
+        name,
+        in: "query",
+        required: required.has(name),
+        schema: property
+      });
+    }
+  }
+  return parameters;
 }
 
 function buildRequestBody(
@@ -469,6 +552,8 @@ interface DeclaredBody {
   required: boolean;
   /** the parameter takes the bytes untouched */
   raw: boolean;
+  /** a Standard Schema declared by `@BodySchema()` or `@Body({schema})` */
+  schema?: any;
 }
 
 /**
@@ -500,7 +585,8 @@ function declaredBodyOf(definition: RouteLike): DeclaredBody | undefined {
     declaredType: declaredTypes[record.paramIndex as number],
     /** OpenAPI treats a body as required unless told otherwise, and so does `@ApiBody` */
     required: options.required !== false,
-    raw: options.raw === true
+    raw: options.raw === true,
+    schema: options.schema
   };
 }
 
@@ -530,6 +616,16 @@ function declaredBodySchema(
   if (declared.raw) {
     /** the handler takes bytes, so the document says octet-stream rather than a JSON object */
     return {type: "string", format: "binary"};
+  }
+  if (declared.schema !== undefined) {
+    const converted = schemaToJsonSchema(declared.schema);
+    if (converted !== undefined) {
+      return converted;
+    }
+    context.diagnostics.warn(
+      "body",
+      `${where}: @BodySchema() schema could not be converted to JSON Schema, falling back to the declared type`
+    );
   }
   const type = declared.type ?? declared.declaredType;
   if (type === undefined) {
@@ -590,17 +686,26 @@ function inferBodyType(definition: RouteLike, context: OperationContext): Functi
 function buildResponses(
   definition: RouteLike,
   methodRecords: Array<IMetadata>,
-  context: OperationContext
+  context: OperationContext,
+  descriptorProduces?: string
 ): Record<string, ResponseObject> {
   const records = findAllDecorators(methodRecords, ApiResponse);
-  const contentType = resolveContentType(methodRecords);
+  const contentType = resolveContentType(methodRecords, descriptorProduces);
   const returnType = getDesignReturnType(definition.allControllerMetadata, definition.method.propertyKey);
   const responses: Record<string, ResponseObject> = {};
   if (records.length === 0) {
-    const schema = responseSchema(returnType, context);
+    const declaredResponse = definition.allControllerMetadata.find(item =>
+      item.decorator === ResponseSchema && item.propertyKey === definition.method.propertyKey
+    );
+    const declaredSchema = declaredResponse !== undefined ?
+      schemaToJsonSchema(declaredResponse.args?.schema) :
+      undefined;
+    const schema = declaredSchema !== undefined ? declaredSchema : responseSchema(returnType, context);
     const response: ResponseObject = {description: defaultDescription("200")};
     if (hasContent(schema)) {
       response.content = {[contentType]: {schema}};
+    } else if (isString(descriptorProduces)) {
+      response.content = {[descriptorProduces]: {schema: {}}};
     }
     responses["200"] = response;
     return responses;
@@ -654,7 +759,7 @@ function responseSchema(type: any, context: OperationContext): SchemaObject {
   return resolveSchema(type, context.registry);
 }
 
-function resolveContentType(methodRecords: Array<IMetadata>): string {
+function resolveContentType(methodRecords: Array<IMetadata>, descriptorProduces?: string): string {
   const apiProduces = findDecorator(methodRecords, ApiProduces)?.args?.value;
   if (isString(apiProduces)) {
     return apiProduces;
@@ -663,6 +768,9 @@ function resolveContentType(methodRecords: Array<IMetadata>): string {
   const value = produces?.value ?? produces?.args?.value;
   if (isString(value)) {
     return value;
+  }
+  if (isString(descriptorProduces)) {
+    return descriptorProduces;
   }
   return "application/json";
 }

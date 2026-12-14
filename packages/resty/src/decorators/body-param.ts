@@ -1,4 +1,5 @@
 import {createParameterDecorator} from "@typeix/metadata";
+import {StandardSchema} from "../schema";
 
 /**
  * Prefix of every token a `@Body()` parameter resolves from.
@@ -64,6 +65,13 @@ export interface BodyOptions {
    * value the handler would get.
    */
   validate?: (value: any) => void;
+  /**
+   * Validate the decoded value with a Standard Schema (Zod, Valibot, ArkType, ...).
+   *
+   * Runs after `transform`/parse and the schema's parsed output is what the handler receives.
+   * Validation may be asynchronous; a failure becomes a 400 carrying the issues.
+   */
+  schema?: StandardSchema;
 }
 
 /**
@@ -113,4 +121,26 @@ export function Body(options: BodyOptions = {}): ParameterDecorator {
       options
     })(target, propertyKey, parameterIndex);
   };
+}
+
+/**
+ * @since 9.8.0
+ * @decorator
+ * @function
+ * @name BodySchema
+ *
+ * @description
+ * Deliver the request body validated by a Standard Schema.
+ *
+ * Equivalent to `@Body({schema})`; the schema's parsed output is delivered and a failure becomes a
+ * 400 with the issues. Accepts the same decoding options as `@Body()` besides the schema.
+ *
+ * @param schema the Standard Schema validating the body
+ * @param options extra body options
+ */
+export function BodySchema(
+  schema: StandardSchema,
+  options: Omit<BodyOptions, "schema"> = {}
+): ParameterDecorator {
+  return Body({...options, schema});
 }

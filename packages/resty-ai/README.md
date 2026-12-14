@@ -39,6 +39,7 @@ server.listen(8080);
 - [Parameters](#parameters)
 - [Tools](#tools)
 - [Streaming](#streaming)
+- [Observability](#observability)
 - [Errors](#errors)
 - [Usage and the injector](#usage-and-the-injector)
 - [Calling a model outside a route](#calling-a-model-outside-a-route)
@@ -321,15 +322,36 @@ async support(@Messages() messages: Array<any>, @AiContext() ctx: AiRequestConte
 
 ## Documenting the AI routes
 
-`pipeAI` registers each route with `router.post`, so neither document builder of
-`@typeix/resty-swagger` finds them. `scanRoutes` - what `SwaggerModule.createDocument` walks - keeps
-only controllers carrying a REST verb, and `getRouteDefinitions` - what `createDocumentFromInjector`
-reads - reads that same metadata. Both see an `@AIController` as a controller with no routes on it,
-and the `/agent/*` endpoints are simply absent from the document. The routes still work and still
-pass the guard chain; only the document misses them.
+`@Chat` and `@Complete` are not REST verb decorators, so `@typeix/resty-swagger` does not discover AI
+routes from controller metadata alone. `pipeAI` therefore registers every AI route as a protocol
+route descriptor on the shared route registry (`protocol: "ai"`), with a `produces` hint:
+`text/event-stream` for a streamed `@Chat` and `application/json` for a buffered `@Complete`.
 
-`getAIRouteDefinitions` returns the AI routes in the shape `createDocumentFromDefinitions` accepts,
-so one document carries both halves:
+To include them in a document, enable protocol routes on `@typeix/resty-swagger`:
+
+```ts
+await pipeServer(server, Application);
+await pipeAI(server, Application);
+await pipeSwagger(server, Application, {
+  path: "/docs",
+  includeProtocolRoutes: true
+});
+```
+
+The option is **off by default**, so existing documents do not gain AI paths until the application
+opts in. With it enabled, the document carries the `/agent/*` routes with their `POST` operations
+and stream content type; `SwaggerModule.createDocumentFromInjector(moduleInjector, {includeProtocolRoutes: true})`
+does the same programmatically. A descriptor at the same verb and path as an application controller
+route is skipped, and explicit `@ApiOperation`, `@ApiBody`, `@ApiProduces`, `@ApiExcludeEndpoint` and
+other swagger decorators on the method still win over the descriptor hints.
+
+Pipe order does not matter for a `pipeSwagger` mount: the served document follows the route registry
+version, so a `pipeAI` call that runs after `pipeSwagger` is reflected on the next request without
+re-mounting `/docs`. `SwaggerModule.createDocument` (the static walk without a booted graph) cannot
+see protocol descriptors; use `createDocumentFromInjector` or the served document.
+
+`getAIRouteDefinitions(moduleInjector, Application)` still returns the AI routes in the shape
+`createDocumentFromDefinitions` accepts, for a fully manual or offline document:
 
 ```ts
 import {getRouteDefinitions} from "@typeix/resty";
@@ -345,13 +367,11 @@ const document = SwaggerModule.createDocumentFromDefinitions([
 Pass the root module. `pipeAI` composes every AI path against the **root** module path and never
 reads the path of a module that only holds the controller, so that is the basis the document has to
 use as well; omit the argument and the paths are composed from the controller and the method alone,
-which is what is served when the root declares no `path`.
-
-Each definition carries a `POST` decorator in place of the `@Chat` or `@Complete` one, because the
-document builder takes the HTTP verb from the decorator name and skips anything that is not a REST
-verb. Everything else it reads comes from `allControllerMetadata`, which is passed through untouched
-- so `@ApiOperation`, `@ApiBody`, `@ApiExcludeEndpoint`, a `@Body()` parameter and the declared
-parameter and return types all still apply.
+which is what is served when the root declares no `path`. Each returned definition is a resty
+`RouteDescriptor` — a `POST` decorator in place of `@Chat`/`@Complete`, plus optional `protocol` and
+`documentation` fields — and everything else it reads comes from `allControllerMetadata`, passed
+through untouched — so `@ApiOperation`, `@ApiBody`, `@ApiExcludeEndpoint`, a `@Body()` parameter and
+the declared parameter and return types all still apply.
 
 ## Parameters
 
@@ -453,6 +473,25 @@ protocol.
 is aborted, which stops the generation and every tool loop with it. The request scope is destroyed on
 `finish` and on `close`, so a toolset never outlives its request.
 
+**Native web responses.** A handler may return a native `Response` or `ReadableStream`; the resty
+router writes its status, headers and body stream directly. This is the escape hatch for an SDK
+helper that produces a response object (for example a UI message stream response) or for custom SSE
+headers: return it from the method and the package passes it through to the router instead of
+piping a stream result itself.
+
+## Observability
+
+When a telemetry provider is published under the `TELEMETRY` token on the shared injector — for
+example with `@ObserveConfiguration` from `@typeix/resty-observe` — the AI route wrapper starts one
+span per `@Chat`/`@Complete` route named `ai.<kind> <path>`, with `http.route`, `ai.route`, `ai.kind`,
+`ai.model`, `typeix.handler` and `http.response.status_code`. Tool executions start a `tool <name>`
+span with `gen_ai.tool.name` and `typeix.tool`. A thrown error or a failed tool is recorded on the
+span with an error status, and the span always ends with the route.
+
+Telemetry is optional: without a published `TELEMETRY` provider no span is created, and a throwing
+telemetry provider is swallowed so it never changes a request or a generation. OpenTelemetry
+support lives in `@typeix/resty-observe`.
+
 ## Errors
 
 A failure is framed by whether bytes have already been written:
@@ -529,6 +568,27 @@ class Summarizer {
 }
 ```
 
+### Tools in background work
+
+`AiToolScope` takes an optional fourth constructor argument of context providers installed on each
+tool's child injector, so a tool resolved outside an HTTP request can still inject a tenant or job
+context. Pass the scope to the engine and destroy it when the work is done:
+
+```ts
+const scope = new AiToolScope(moduleInjector, undefined, undefined, [
+  {provide: TenantContext, useValue: tenant}
+]);
+try {
+  const result = await engine.generate({prompt: transcript, scope});
+} finally {
+  scope.destroy();
+}
+```
+
+For background services that do not need a tool scope, `moduleInjector.runInScope(providers, work)`
+from `@typeix/modules` builds scoped module children with the same context providers and disposes
+them afterwards; see [`@typeix/modules`](../modules/README.md#scoped-execution-outside-a-request).
+
 ## Configuration reference
 
 `@AIConfiguration` declares them on the root module; `pipeAI(server, Class, config)` merges an
@@ -568,7 +628,8 @@ the shared injector; the other keys only need a new engine.
 
 **Interfaces** — `AIServerConfig`, `AiProviderDescriptor`, `AiCapabilities`, `AiLimits`,
 `AiChatOptions`, `AiRequestContext`, `AiToolDefinition`, `AiUsageRecord`, `AiDiagnostic`,
-`AiStreamInput`, `AIModuleRecord`, `AIRouteDefinition`
+`AiStreamInput`, `AIModuleRecord`, `AIRouteDefinition` (a resty `RouteDescriptor` with optional
+`protocol` and `documentation` fields)
 
 ## Notes for maintainers
 

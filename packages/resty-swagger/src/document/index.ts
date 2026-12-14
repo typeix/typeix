@@ -1,6 +1,7 @@
 export {buildDocument, getDiagnostics, SWAGGER_DIAGNOSTICS} from "./document-builder";
 export {buildOperation, OperationContext, RouteLike, BuiltOperation, ERROR_RESPONSE_SCHEMA} from "./operation-builder";
 export {scanRoutes} from "./route-scanner";
+export {collectRouteDefinitions} from "./protocol-routes";
 export {
   convertPath,
   ConvertedPath,

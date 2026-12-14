@@ -9,6 +9,7 @@ import {RequestInterceptorConstructor} from "../interfaces";
 import {Server} from "net";
 import {IProvider, verifyProvider, verifyProviders} from "@typeix/di";
 import {getRouteDefinitions, getRoutePath, createRouteHandler} from "../helpers";
+import {ROUTE_REGISTRY, RouteRegistry} from "../routes/registry";
 
 /**
  * Provider token holding the {@link ServerConfig} of a running application.
@@ -130,6 +131,14 @@ export async function createModuleInjector(
     ModuleInjector.Sync.createAndResolve(Class, sharedProviders, [], options) :
     await ModuleInjector.createAndResolve(Class, sharedProviders, [], options);
   const injector = moduleInjector.getInjector(Class);
+  /**
+   * Shared protocol route registry. Published once per graph, next to `Router` and `Logger`, so
+   * every pipe of the same application registers its descriptors on the same instance.
+   */
+  const sharedInjector: any = moduleInjector.getSharedInjector();
+  if (sharedInjector !== undefined && sharedInjector !== null && !sharedInjector.has(ROUTE_REGISTRY)) {
+    sharedInjector.set(ROUTE_REGISTRY, new RouteRegistry());
+  }
   /**
    * Bootstrap contributors run while the graph is being built, so by the time this line is reached
    * an `after-graph` contributor has already published - that is what a package uses to install an

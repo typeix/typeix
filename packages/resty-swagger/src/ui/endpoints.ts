@@ -10,6 +10,7 @@ import {
   ResolvedRoute
 } from "@typeix/resty";
 import {isString} from "@typeix/utils";
+import {toYaml} from "../document/yaml";
 import {OpenApiDocument} from "../schema/openapi-types";
 
 /**
@@ -41,6 +42,11 @@ export interface SwaggerMount {
   yaml?: string;
   /** self hosted assets directory, undefined when the ui is loaded from a cdn */
   assetsDir?: string;
+  /**
+   * Optional live document source. When present the spec (and YAML) endpoints ask it on every
+   * request, so a protocol piped after `pipeSwagger` is reflected without re-mounting.
+   */
+  documentSource?: () => OpenApiDocument;
 }
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -80,12 +86,15 @@ export class SwaggerEndpoints {
   @GET()
   spec(): OpenApiDocument {
     getResponse(this.injector).setHeader("Content-Type", "application/json; charset=utf-8");
-    return this.document;
+    return this.mount.documentSource !== undefined ? this.mount.documentSource() : this.document;
   }
 
   @GET()
   yaml(): string {
     getResponse(this.injector).setHeader("Content-Type", "application/yaml; charset=utf-8");
+    if (this.mount.documentSource !== undefined) {
+      return toYaml(this.mount.documentSource());
+    }
     return this.mount.yaml ?? "";
   }
 

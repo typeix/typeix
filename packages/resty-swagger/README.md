@@ -114,7 +114,36 @@ exception: `pipeSwagger` reads it when it builds the document.
 | `@ApiBody({type, required, description, example})` | request body |
 
 Path parameters are always documented, the name is taken from the route template.
-Query and header parameters must be declared, parameter names are erased at runtime.
+Header parameters must be declared with `@ApiHeader`: parameter names are erased at runtime.
+Query parameters are documented either with `@ApiQuery` or from resty's `@Query()` / `@QuerySchema()` declaration.
+
+### Query parameters from `@Query()`
+
+A handler that takes a query object through resty's `@Query()` or `@QuerySchema()` gets its query parameters derived
+from the declaration — no `@ApiQuery` needed:
+
+```ts
+const ListOrders = z.object({page: z.coerce.number().int(), q: z.string().optional()});
+
+@GET("/orders")
+list(@QuerySchema(ListOrders) query: z.infer<typeof ListOrders>): Promise<Order[]> {
+  return this.orders.list(query);
+}
+```
+
+An object schema is expanded into one OpenAPI query parameter per property, `required` taken from the schema's
+`required` list:
+
+| Declaration | Documented query parameters |
+|---|---|
+| `@QuerySchema(schema)` | one parameter per property of the schema |
+| `@Query({schema})` | same |
+| `@Query({type: FilterDto})` or `@Query() filter: FilterDto` | one parameter per property of the resolved model |
+
+A schema or type that declares no object properties produces no parameters and emits a diagnostic. Conversion uses an
+inline `~standard.jsonSchema.input` when the validator exposes one, otherwise the schema's `toJSONSchema()` or the
+optional `zod` package's `toJSONSchema`. When no conversion is available the query is not documented and a diagnostic
+explains why. `@ApiQuery` for the same name wins over an inferred parameter.
 
 ### Body from `@Body()`
 
@@ -136,8 +165,14 @@ create(@Body() user: CreateUserDto): UserDto {
 | `@Body() quantity: number` | `{type: "number"}` |
 | `@Body({raw: true}) bytes: Buffer` | `application/octet-stream`, `{type: "string", format: "binary"}` |
 | `@Body({required: false}) user: CreateUserDto` | `required: false` |
+| `@BodySchema(schema)` or `@Body({schema})` | JSON Schema converted from the Standard Schema |
 
 `@ApiBody` still wins when present, so an existing annotation is unaffected.
+
+A Standard Schema body is converted with an inline `~standard.jsonSchema.input` when the validator exposes one,
+otherwise the schema's `toJSONSchema()` or the optional `zod` package's `toJSONSchema`. When no conversion is available
+the generator warns and falls back to the declared type (or emits no body if there is none). `zod` is never a required
+dependency of the package.
 
 The same rule covers every body verb — `POST`, `PUT`, `PATCH` and `DELETE`, declared or inferred. A `@Body()` on a
 `GET`/`HEAD` is not documented, because OpenAPI has no request body there, and the generator reports why instead of
@@ -153,11 +188,13 @@ no decorated property cannot be reflected at runtime, and the generator reports
 |---|---|
 | `@ApiResponse({status, description, type, isArray, schema, example})` | repeatable per status code |
 | `@ApiProduces("application/xml")` | content type override |
+| `@ResponseSchema(schema)` (resty) | `200` response schema converted from a Standard Schema |
 
 A response without type and with a `4xx`/`5xx` status references the shared `ErrorResponse` schema, which
 mirrors the payload `Router#requestHandler` produces on failure.
 
-`@Produces(...)` from resty is also honoured for the content type.
+`@Produces(...)` from resty is also honoured for the content type. When no `@ApiResponse` is declared, a resty
+`@ResponseSchema()` on the method supplies the `200` schema; an explicit `@ApiResponse` still wins at the same status.
 
 ### Security
 
@@ -264,6 +301,7 @@ await pipeSwagger(server, Application, {info: {version: "2.0.0"}});
 | `stripPathPrefix` | – | remove a prefix from documented paths |
 | `operationIdFactory` | `controller.method` | operation id generator |
 | `strict` | `false` | throw when diagnostics were produced |
+| `includeProtocolRoutes` | `false` | include routes registered by protocol pipes, e.g. `resty-ai` and `resty-graphql` |
 | `path` | `"/docs"` | mount path |
 | `ui` | `"swagger"` | `"swagger"`, `"scalar"`, `"redoc"`, `"none"` |
 | `cdn` | `true` | load the ui from a CDN, `false` needs `swagger-ui-dist` |
@@ -303,6 +341,29 @@ SwaggerModule.setup("/api-docs", injector, document, {ui: "scalar"});
 
 `SwaggerModule.setup` registers through `createRouteHandler` as well, so a custom mount keeps the same interceptor and
 `@OnError` behaviour as `pipeSwagger`.
+
+### Routes from other protocols
+
+Routes mounted by protocol pipes are not controller REST routes, so they are excluded by default. Pass
+`includeProtocolRoutes: true` to include the descriptors those packages registered on the shared route registry:
+
+```ts
+await pipeServer(server, Application);
+await pipeAI(server, Application);
+await pipeGraphQL(server, Application);
+await pipeSwagger(server, Application, {path: "/docs", includeProtocolRoutes: true});
+```
+
+`@typeix/resty-ai` registers its `@Chat` and `@Complete` routes (`text/event-stream` for a streamed chat,
+`application/json` for a buffered completion) and `@typeix/resty-graphql` registers its HTTP endpoints. Explicit swagger
+decorators on the controller method (`@ApiOperation`, `@ApiExcludeEndpoint`, `@ApiProduces`, ...) still win over the
+descriptor's hints. A descriptor at the same verb and path as an application controller route is skipped, so the
+document never reports a duplicate.
+
+A document mounted by `pipeSwagger` is rebuilt on the next request when the registry version changed — for example
+when `pipeAI` or `pipeGraphQL` runs after `pipeSwagger` — without re-mounting the docs routes. The same option works
+with `SwaggerModule.createDocumentFromInjector(moduleInjector, {includeProtocolRoutes: true})`; a non-booted walk
+(`SwaggerModule.createDocument`) cannot see registered descriptors because no graph was built.
 
 A build time export can run in CI to keep a published spec under version control:
 
@@ -399,6 +460,8 @@ A route that cannot be represented is reported, never emitted half broken:
 [resty-swagger] warn: UsersController.create: route "*" skipped, wildcard segment is not expressible as an OpenAPI path
 [resty-swagger] warn: UserDto.meta: reflected type is not resolvable, annotate it with @ApiProperty({type})
 [resty-swagger] warn: duplicate route GET /dup, keeping the first definition
+[resty-swagger] warn: UsersController.list: @Query() schema could not be converted to JSON Schema, query is not documented
+[resty-swagger] warn: UsersController.create: @BodySchema() schema could not be converted to JSON Schema, falling back to the declared type
 ```
 
 Diagnostics are attached to the document under a symbol and read with `getDiagnostics(document)`, so they are
@@ -409,9 +472,14 @@ never serialized into the spec. `strict: true` turns them into an exception, whi
 - **Interfaces, type aliases, unions and generics are erased.** Annotate them explicitly, `design:type` is
   `Object` at runtime. This includes `import type` imports.
 - **Async return types are erased to `Promise`.** Use `@ApiResponse({type: UserDto})` for `Promise<UserDto>`.
-- **No query parameter inference.** Parameter names are not available at runtime, declare them with `@ApiQuery`.
-- **No parameter level swagger decorators.** Resty resolves handler arguments from the injector and reads
-  parameter tokens, a parameter decorator would change dependency injection at runtime.
+- **Query parameters need a declaration.** Parameter names are erased at runtime, so declare them with `@ApiQuery` or
+  with resty's `@Query()` / `@QuerySchema()`; an undecorated query parameter is not documented.
+- **Standard Schema conversion is optional.** An inline `~standard.jsonSchema.input`, a schema `toJSONSchema()` or an
+  installed `zod` package is needed to convert `@BodySchema` / `@QuerySchema` / `@ResponseSchema` to JSON Schema;
+  without one the generator warns rather than requiring a validator dependency.
+- **Parameter documentation comes from resty declarations or `@ApiParam` / `@ApiQuery` / `@ApiHeader`.** Resty
+  resolves handler arguments from the injector and reads parameter tokens, so there is no generic swagger parameter
+  decorator for arbitrary tokens.
 - **Regular expression and wildcard routes are skipped** with a diagnostic, they cannot be expressed as an
   OpenAPI path.
 

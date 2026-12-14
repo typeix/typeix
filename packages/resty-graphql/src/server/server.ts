@@ -8,6 +8,8 @@ import {
   Logger,
   ModuleInjector,
   POST,
+  registerRouteDescriptors,
+  RouteDescriptor,
   Router,
   SERVER_CONFIG,
   SyncModuleInjector
@@ -136,6 +138,7 @@ export async function pipeGraphQL(
     {provide: GRAPHQL_HANDLER, useValue: handler},
     {provide: GRAPHQL_SDL, useValue: sdl}
   ];
+  const descriptors: Array<RouteDescriptor> = [];
   const add = (propertyKey: "execute" | "read" | "schema", method: Function, path: string): void => {
     const definition = createRouteDefinition({name: propertyKey, decorator: method}, GraphQLEndpoints);
     definition.controller.metadata = {...definition.controller.metadata, providers};
@@ -144,12 +147,22 @@ export async function pipeGraphQL(
       createRouteHandler(definition, serverConfig),
       injector as Injector
     );
+    descriptors.push({
+      ...definition,
+      path,
+      protocol: "graphql",
+      documentation: {
+        tags: ["graphql"],
+        produces: [propertyKey === "schema" ? "application/graphql" : "application/json"]
+      }
+    });
   };
   add("execute", POST, base);
   add("read", GET, base);
   if (config.sdl === true) {
     add("schema", GET, `${base}/schema.graphql`);
   }
+  registerRouteDescriptors(moduleInjector, "graphql", descriptors);
   logger?.info(
     `GraphQL.add ${base} with ${result.queries} queries, ${result.mutations} mutations, ${result.fields} field resolvers`
   );

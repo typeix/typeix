@@ -84,6 +84,7 @@ on its own.
 ```text
       resty           resty-ws        resty-socket-io
       resty-swagger   resty-graphql   resty-aws-lambda     cli   schematics
+      resty-ai        resty-observe   resty-caching
            │               │                 │
            └───────────────┴─────────────────┘
                         router   modules   logger
@@ -100,16 +101,18 @@ on its own.
 | [`@typeix/utils`](packages/utils) | Type predicates, `uuid`, `flatten`, `isEqual`. Zero dependencies. |
 | [`@typeix/metadata`](packages/metadata) | Decorator plumbing with namespaced keys, plus a cached, revision-validated scan of a class. |
 | [`@typeix/di`](packages/di) | Dependency injection: `@Injectable`, `@Inject`, injector hierarchy, interceptors. |
-| [`@typeix/modules`](packages/modules) | `@Module` / imports / exports, graph-wide `shared_providers`, bootstrap contributors. |
-| [`@typeix/router`](packages/router) | http / https / http2 routing with `<param>` captures and per-route error handlers. |
+| [`@typeix/modules`](packages/modules) | `@Module` / imports / exports, graph-wide `shared_providers`, bootstrap contributors, scoped execution outside a request. |
+| [`@typeix/router`](packages/router) | http / https / http2 routing with `<param>` captures, per-route error handlers, web `Response` streaming and telemetry hooks. |
 | [`@typeix/logger`](packages/logger) | Pino wrapper with `debug` / `info` / … methods and `isLevelEnabled`. |
-| [`@typeix/resty`](packages/resty) | The framework itself: controllers, REST decorators, interceptors, `pipeServer`. |
+| [`@typeix/resty`](packages/resty) | The framework itself: controllers, REST and Standard Schema decorators, interceptors, `pipeServer`, protocol route registry. |
 | [`@typeix/resty-ws`](packages/resty-ws) | WebSocket controllers (`@WebSocketController`) on the same injector. |
 | [`@typeix/resty-socket-io`](packages/resty-socket-io) | Socket.IO adapter for resty. |
-| [`@typeix/resty-swagger`](packages/resty-swagger) | OpenAPI 3.1 document generation and a docs UI, generated from the live routes. |
+| [`@typeix/resty-swagger`](packages/resty-swagger) | OpenAPI 3.1 document generation and a docs UI, from live REST and protocol routes. |
 | [`@typeix/resty-graphql`](packages/resty-graphql) | Code-first GraphQL schema, `pipeGraphQL`, resolver scoping, query limits. |
+| [`@typeix/resty-ai`](packages/resty-ai) | AI SDK endpoints: models, tools, streaming, AI route descriptors. |
 | [`@typeix/resty-security`](packages/resty-security) | Identity, grants, a declarative rule chain, `@Guard`. |
 | [`@typeix/resty-caching`](packages/resty-caching) | Declarative caching as method interceptors, Redis or in-process. |
+| [`@typeix/resty-observe`](packages/resty-observe) | OpenTelemetry adapter for route, AI and tool spans. |
 | [`@typeix/resty-aws-lambda`](packages/resty-aws-lambda) | Runs a resty application as a Lambda handler. |
 | [`@typeix/cli`](packages/cli) | Scaffolding and project maintenance. |
 | [`@typeix/schematics`](packages/schematics) | Angular-style generators used by the CLI. |
@@ -167,8 +170,10 @@ Every package ships its own README with the API reference, options and limitatio
 * [`@typeix/resty-socket-io`](packages/resty-socket-io) — socket.io support for resty
 * [`@typeix/resty-swagger`](packages/resty-swagger) — openapi / swagger support for resty
 * [`@typeix/resty-graphql`](packages/resty-graphql) — graphql support for resty
+* [`@typeix/resty-ai`](packages/resty-ai) — AI SDK endpoints, tools and streaming for resty
 * [`@typeix/resty-security`](packages/resty-security) — identity and access control for resty
 * [`@typeix/resty-caching`](packages/resty-caching) — method level caching on Redis or in-process
+* [`@typeix/resty-observe`](packages/resty-observe) — OpenTelemetry tracing for resty routes and AI calls
 * [`@typeix/resty-grpc`](packages/resty-grpc) — gRPC services from a `.proto`, one injector per call
 * [`@typeix/resty-kafka`](packages/resty-kafka) — Kafka consumers and producer, one worker per partition
 * [`@typeix/resty-aws-lambda`](packages/resty-aws-lambda) — aws lambda adapter

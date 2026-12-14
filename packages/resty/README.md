@@ -46,14 +46,19 @@ read that key, so they must run **after** `pipeServer` and reuse the same server
 import {createServer} from "http";
 import {pipeServer} from "@typeix/resty";
 
-const server = createServer();
-await pipeServer(server, Application);
+// START SERVER
+async function bootstrap() {
+  const server = createServer();
+  const injector = await pipeServer(server, Application);
+  await pipeWebSocket(server, Application);              // @typeix/resty-ws
+  await pipeGraphQL(server, Application, {path: "/graphql"});   // @typeix/resty-graphql
+  await pipeSwagger(server, Application, {path: "/docs"});      // @typeix/resty-swagger
+  server.on("error", e => console.error(e));
+  server.listen(3000);
+  return injector;
+}
 
-await pipeWebSocket(server, Application);              // @typeix/resty-ws
-await pipeGraphQL(server, Application, {path: "/graphql"});   // @typeix/resty-graphql
-await pipeSwagger(server, Application, {path: "/docs"});      // @typeix/resty-swagger
-
-server.listen(3000);
+export default bootstrap();
 ```
 
 Things worth knowing:
@@ -198,7 +203,8 @@ declares.
 - **Handler arguments come from the injector**, not from parameter decorators. `getProviders` resolves them; a
   parameter decorated with `@Inject(TOKEN)` is injected, and the rest reflect their declared type.
 - **The return value is written directly**: an object is `JSON.stringify`-ed, a `Buffer` or string is sent as is, and
-  `undefined` ends the response with no body.
+  `undefined` ends the response with no body. A native web `Response` or `ReadableStream` is written as the HTTP
+  response itself — see [Web responses](#web-responses).
 
 ## Decorators
 
@@ -214,6 +220,10 @@ Resty re-exports everything from `@typeix/di`, `@typeix/modules`, `@typeix/metad
 | `@OnError(path?)` | method | error handler for the controller, `"*"` matches all routes |
 | `@PathParam(name)` | parameter | inject the named route parameter |
 | `@Body(options?)` | parameter | inject the decoded request payload — see [Request body](#request-body) |
+| `@BodySchema(schema, options?)` | parameter | inject the payload validated by a Standard Schema — see [Request body](#request-body) |
+| `@Query(options?)` | parameter | inject the query string as an object — see [Query parameters](#query-parameters) |
+| `@QuerySchema(schema, options?)` | parameter | inject the query string validated by a Standard Schema |
+| `@ResponseSchema(schema, options?)` | method | validate the return value against a Standard Schema — see [Response validation](#response-validation) |
 | `@ResolvedRoute()` | property/parameter | inject the resolved route |
 | `@Inject(token?)` | property/parameter | inject a provider |
 | `@Injectable()` | class | register a class as a provider |
@@ -256,6 +266,7 @@ create(@Body({type: OrderDto}) order: OrderDto): Promise<Order> {}
 | `type` | what to build, when the parameter is an interface or `any`; `[Dto]` for a list |
 | `transform` | `(raw: Buffer, contentType: string) => any`, wins over `type` |
 | `validate` | `(value) => void`, a throw becomes a 400 |
+| `schema` | a Standard Schema (Zod, Valibot, ArkType, ...) validating the decoded value; its parsed output replaces the value |
 | `required` | an empty body is a 400 instead of `undefined` |
 | `raw` | deliver the bytes untouched |
 | `contentType` | accepted types; anything else is a 415. Unset accepts anything, decoding JSON as JSON and anything else as a string |
@@ -265,6 +276,7 @@ create(@Body({type: OrderDto}) order: OrderDto): Promise<Order> {}
 |---|---|
 | payload is not valid JSON | **400** |
 | `transform` or `validate` threw | **400** |
+| `schema` reported issues | **400** |
 | empty body with `required: true` | **400** |
 | payload above `limit` | **400** |
 | list type declared, non-array payload | **400** |
@@ -272,6 +284,44 @@ create(@Body({type: OrderDto}) order: OrderDto): Promise<Order> {}
 
 A body failure is written on the response rather than thrown, so it does **not** reach `@OnError()` —
 re-dispatching would let an error route rewrite the 400, and with none registered, overwrite it with a 404.
+
+### Standard Schema validation
+
+`@BodySchema(schema)` is the typed shortcut for `@Body({schema})`. Any [Standard Schema v1](https://standardschema.dev)
+validator works without adding a validation library to resty: Zod, Valibot, ArkType and others expose `~standard.validate`.
+
+```ts
+import {z} from "zod";
+
+const CreateOrder = z.object({
+  id: z.string(),
+  total: z.number().positive()
+});
+
+@POST("/orders")
+create(@BodySchema(CreateOrder) order: z.infer<typeof CreateOrder>): Promise<Order> {
+  return this.orders.create(order);
+}
+```
+
+Validation may be asynchronous. The schema's parsed output — coerced values, defaults, stripped keys — is what the
+handler receives. A failure answers **400** with the refusal body and a structured `issues` array next to `message` and
+`statusCode`:
+
+```json
+{
+  "message": "@Body: id: Required; total: Expected number",
+  "statusCode": 400,
+  "issues": [
+    {"message": "Required", "path": ["id"]},
+    {"message": "Expected number", "path": ["total"]}
+  ]
+}
+```
+
+TypeScript cannot infer a parameter type from a decorator argument; declare the parameter with `z.infer<typeof Schema>`
+(or the equivalent of your validator). `validateStandardSchema(schema, value, source, status?)` is exported for
+programmatic use, and `isStandardSchema(candidate)` for feature detection.
 
 Content types, when `contentType` is not set: `application/json` and any `+json` are parsed, an absent
 `Content-Type` is treated as JSON (what `curl -d` sends), and any other type is delivered as a **string**
@@ -295,6 +345,85 @@ request body for those verbs.
 `@typeix/resty-swagger` reads the same declaration, so one `@Body()` produces the decoded value **and** the request
 body in the generated OpenAPI document: a `$ref` to the DTO for a class, an array for `[Dto]`, binary for `raw`, and
 the primitive type for `number`. See its *Body from `@Body()`* section.
+
+## Query parameters
+
+`@Query()` delivers the query string as a plain object:
+
+```ts
+@GET("/orders")
+list(@Query() filter: any): Promise<Order[]> {
+  return this.orders.list(filter);
+}
+```
+
+Without a schema, values are the raw strings from `URLSearchParams`. A key sent once is a string; a key sent twice is
+an array. When the parameter is typed as `Number` or `Boolean`, values are coerced (`"2"` becomes `2`, `"true"`
+becomes `true`; an unparseable number stays the raw string).
+
+| Form | Effect |
+|---|---|
+| `@Query()` | the query object as strings, coerced when the parameter is typed `Number` or `Boolean` |
+| `@Query() filter: FilterDto` | query object as strings; `@typeix/resty-swagger` documents one parameter per property of `FilterDto` |
+| `@QuerySchema(schema)` / `@Query({schema})` | validate with a Standard Schema; the parsed output is delivered |
+| `@Query({required: true})` | answer 400 when no query parameter was sent |
+
+```ts
+const ListOrders = z.object({page: z.coerce.number().int(), q: z.string().optional()});
+
+@GET("/orders")
+list(@QuerySchema(ListOrders) query: z.infer<typeof ListOrders>): Promise<Order[]> {
+  return this.orders.list(query);
+}
+```
+
+Query parameters are resolved immediately before the handler, next to the body, so a gating interceptor that refuses a
+request never reaches them. A validation failure answers **400** with the same refusal shape as `@Body()` — `message`,
+`statusCode` and `issues` — and like a body failure it is written on the response instead of reaching `@OnError()`.
+
+A schema-based query is also expanded into OpenAPI query parameters by `@typeix/resty-swagger`.
+
+## Response validation
+
+`@ResponseSchema(schema)` validates what a handler returns before the router serialises it:
+
+```ts
+@ResponseSchema(OrderSchema)
+@GET("/orders/<id>")
+get(@PathParam("id") id: string): Promise<Order> {
+  return this.orders.get(id);
+}
+```
+
+The schema's parsed output is what gets serialised. A violation is a server contract error: the response is **500** with
+the same refusal shape (`message`, `statusCode`, `issues`) written directly, not thrown into `@OnError()`.
+
+Validation is skipped for a native `Response`, a `ReadableStream`, a `Buffer`, and for a handler that already ended the
+response. Pass `@ResponseSchema(schema, {enabled: false})` to keep the documentation declaration while disabling the
+runtime check, or leave the decorator off entirely to opt out.
+
+## Web responses
+
+A handler may return a native web `Response` or `ReadableStream` instead of a value to serialise:
+
+```ts
+@GET("/events")
+events(): Response {
+  return new Response(stream, {
+    status: 200,
+    headers: {"content-type": "text/event-stream", "cache-control": "no-cache"}
+  });
+}
+```
+
+The router writes the response status, headers and body stream directly, preserving multiple `Set-Cookie` headers and
+applying backpressure; a client disconnect cancels the body stream. A bare `ReadableStream` is written as **200** with
+`application/octet-stream` unless a content type was already set by an interceptor or `@Produces()`. A `Response`
+without a body (`204`, `304`, ...) ends with no body. Existing Node request/response types are unchanged: `getRequest`
+and `getResponse` still deliver `IncomingMessage` / `ServerResponse`.
+
+The writer helpers are exported for adapters and tests: `isWebResponse(value)`, `isWebReadableStream(value)`,
+`writeWebResponse(target, response)` and `writeWebStream(target, stream, contentType?)`.
 
 ## Interceptors
 
@@ -370,6 +499,54 @@ is being built, which is what makes the root module injector available to them.
 against it; new code should use the contributor, which is one mechanism for every package instead of one metadata key
 per package.
 
+## Telemetry hooks
+
+Resty carries a dependency-free telemetry contract: a package or the application publishes a provider under the
+`TELEMETRY` token on the shared injector and the router starts one span per matched request. No OpenTelemetry
+dependency is required in the core.
+
+```ts
+export const TELEMETRY = "@typeix:telemetry"; // provider shape: {startSpan(name, {kind, attributes})}
+export const ROUTE_INFO = "@typeix:routeInfo"; // {controller, handler, method, path}
+```
+
+The router publishes `ROUTE_INFO` on the request injector before the handler runs and starts a span named
+`HTTP <method> <route>` with `http.request.method`, `http.route`, `url.path`, `typeix.controller`, `typeix.handler` and
+`http.response.status_code`. A handler exception is recorded on the span with an error status; a failure that
+re-dispatches to `@OnError` produces a span for the error route as well. Telemetry failures — a throwing tracer or
+span setter — are swallowed and never change the response or the exception a handler produced.
+
+`getTelemetry(injector)` and `getRouteInfo(injector)` look a token up along the injector parent chain. The telemetry
+span contract is `setAttribute`, `recordException`, `setStatus({code, message})` and `end()`.
+
+[`@typeix/resty-observe`](../resty-observe) implements the provider on OpenTelemetry and declares it with
+`@ObserveConfiguration`.
+
+## Protocol route registry
+
+Protocol packages register the routes they mount on a shared `RouteRegistry`, so a document builder can include them
+without knowing the protocol:
+
+```ts
+import {
+  RouteRegistry,
+  ROUTE_REGISTRY,
+  getRouteRegistry,
+  registerRouteDescriptors,
+  getRegisteredRouteDescriptors
+} from "@typeix/resty";
+
+registerRouteDescriptors(moduleInjector, "my-protocol", descriptors);
+const descriptors = getRegisteredRouteDescriptors(moduleInjector);
+```
+
+A `RouteDescriptor` is a `RouteDefinition` with optional `path`, `protocol` and `documentation` (`summary`,
+`description`, `tags`, `produces`, `hidden`) fields. `createModuleInjector` publishes one `RouteRegistry` per graph on
+the shared injector; registering replaces the descriptors of the same source and bumps `version`, which lets readers
+cache a document and rebuild it only when a protocol changed its routes. `@typeix/resty-ai` registers its `@Chat` /
+`@Complete` routes as `protocol: "ai"` descriptors and `@typeix/resty-graphql` registers its HTTP endpoints as
+`protocol: "graphql"`. `@typeix/resty-swagger` includes them when `includeProtocolRoutes: true` is set.
+
 ## Ecosystem
 
 | Package | Adds |
@@ -378,6 +555,9 @@ per package.
 | [`@typeix/resty-socket-io`](../resty-socket-io) | socket.io adapter |
 | [`@typeix/resty-swagger`](../resty-swagger) | OpenAPI document and docs UI |
 | [`@typeix/resty-graphql`](../resty-graphql) | GraphQL endpoint |
+| [`@typeix/resty-ai`](../resty-ai) | AI SDK endpoints: models, tools, streaming |
+| [`@typeix/resty-caching`](../resty-caching) | method level caching, Redis or in-process |
+| [`@typeix/resty-observe`](../resty-observe) | OpenTelemetry adapter for route and AI spans |
 | [`@typeix/resty-security`](../resty-security) | identity and access rules |
 | [`@typeix/resty-aws-lambda`](../resty-aws-lambda) | Lambda handler |
 

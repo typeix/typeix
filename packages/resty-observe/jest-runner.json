@@ -1,0 +1,23 @@
+{
+  "verbose": true,
+  "testRunner": "jest-jasmine2",
+  "transform": {
+    "^(.+)\\.tsx?$": "ts-jest"
+  },
+  "moduleFileExtensions": [
+    "ts",
+    "tsx",
+    "js",
+    "jsx",
+    "json",
+    "node"
+  ],
+  "roots": [
+    "<rootDir>/src/"
+  ],
+  "testMatch": [
+    "**/*-spec.ts",
+    "*-spec.ts"
+  ],
+  "collectCoverage": false
+}
