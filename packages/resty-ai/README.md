@@ -635,12 +635,12 @@ the shared injector; the other keys only need a new engine.
 
 ## Notes for maintainers
 
-- **The SDK is ESM only.** `ai@7` ships no CommonJS build. Node 26 loads it through `require`
-  natively, which is why the package can stay CommonJS like the rest of the monorepo - but jest
-  cannot, so `jest-runner.json` transforms `ai`, `@ai-sdk/*`, `@workflow` and `zod` with
-  `babel-jest` instead. Without that, every suite fails with `Must use import to load ES Module`.
-- **Specs never touch a network.** The SDK test doubles live behind `ai/test`, which the CommonJS
-  resolution does not see, so they are reached with `require("ai/test")`.
+- **The SDK is ESM only.** `ai@7` ships only an ESM build. Node 26 loads it through `require`
+  natively, but jest cannot, so `jest-runner.json` transforms `ai`, `@ai-sdk/*`, `@workflow` and
+  `zod` with `babel-jest` instead. Without that, every suite fails with
+  `Must use import to load ES Module`.
+- **Specs never touch a network.** The SDK test doubles live behind `ai/test`, which is not
+  resolved as a typed import from this package, so the specs reach them with `require("ai/test")`.
 - **A stream spec must end its response.** A response left open hangs jest instead of failing it.
 - `packages/resty-ai/src/server/server-spec.ts` is the executable reference for this README: every
   snippet above is the shape that spec boots, `MiddlewareApp` and the chain it declares included.

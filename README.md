@@ -31,7 +31,7 @@ allowing for easy use of the myriad third-party plugins which are available.
 |---|---|
 | Node.js | `^26.0.0` (LTS only) |
 | TypeScript | 6.x, with `experimentalDecorators` and `emitDecoratorMetadata` enabled |
-| Module system | `module` and `moduleResolution` `Node16`, `target` `ES2023` (CommonJS output on Node 26) |
+| Module system | `module` and `moduleResolution` `nodenext`, `target` `ES2023` |
 | Framework build | `strict`, `isolatedModules`, `useDefineForClassFields: false`, `importHelpers` with `tslib` |
 
 Decorator metadata is what makes the framework work, so `emitDecoratorMetadata` is required, not optional. Since
