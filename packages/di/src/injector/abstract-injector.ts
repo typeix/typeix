@@ -11,6 +11,7 @@ interface InjectorImpl {
   getParent(): InjectorImpl | undefined;
   setParent(injector: InjectorImpl): void;
   removeChild(injector: InjectorImpl): boolean;
+  destroy(): void;
   get(provider: string, Class?: IProvider): any;
   get<P>(provider: Type<P>, Class?: IProvider): P;
 }
@@ -52,9 +53,16 @@ export abstract class AbstractInjector<T extends InjectorImpl> implements Inject
   }
 
   /**
-   * Destroy injector to clean up references internally
+   * Destroy injector to clean up references internally.
+   *
+   * Children are destroyed recursively first: a child scope only exists for the lifetime of its
+   * parent, so leaving a live child behind would keep its providers and request state reachable
+   * after the parent scope is gone.
    */
   destroy(): void {
+    for (const child of this._children.slice()) {
+      child.destroy();
+    }
     this.detach();
     this._providers.clear();
     this._children = [];
@@ -117,6 +125,22 @@ export abstract class AbstractInjector<T extends InjectorImpl> implements Inject
    */
   override(key: any, value: Object): void {
     this._providers.override(key, value);
+  }
+
+  /**
+   * Remove a provider binding from this injector
+   * @param key
+   * @returns {boolean} true when a binding was removed
+   */
+  delete(key: any): boolean {
+    return this._providers.delete(key);
+  }
+
+  /**
+   * Local key/value bindings owned by this injector, parent bindings excluded
+   */
+  getLocalProviders(): Array<[any, any]> {
+    return this._providers.entries();
   }
 
   /**

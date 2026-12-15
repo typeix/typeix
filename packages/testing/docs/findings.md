@@ -1,8 +1,8 @@
 # Typeix verification findings
 
 Collected on 2026-12-15 by the private `@typeix/testing` verification suite
-(`packages/testing`). Each finding is pinned by a deterministic spec that asserts the current
-behaviour; no production framework code was changed.
+(`packages/testing`) and **fixed the same day**. Every item below is now pinned to the
+corrected behaviour by a deterministic spec; no findings remain open.
 
 Classifications follow the task brief: **Critical** (cross-request leakage, auth bypass,
 privilege escalation), **High** (broken cleanup, resource leaks, concurrency corruption),
@@ -11,290 +11,227 @@ inconsistencies).
 
 ## Summary
 
-| ID | Severity | Area | One-line summary | Pinned by |
-| --- | --- | --- | --- | --- |
-| M-1 | Medium | Modules / DI | A module provider injecting an imported export fails at boot | `src/unit/modules-spec.ts` |
-| L-1 | Medium | DI lifecycle | A throwing `AfterConstruct` leaves the half-initialised instance bound | `src/lifecycle/lifecycle-spec.ts` |
-| L-2 | Medium | DI lifecycle | `Injector.destroy()` does not cascade to children | `src/lifecycle/lifecycle-spec.ts`, `src/unit/di-spec.ts` |
-| R-1 | High | Router | An unhandled handler error with no `@OnError` route answers 404 instead of 500 | `src/lifecycle/lifecycle-spec.ts` |
-| S-1 | Medium | Security | An expired `Identity.expiresAt` is accepted | `src/security/security-isolation-spec.ts` |
-| S-2 | High | Security | A throwing credential checker surfaces as 404 | `src/security/security-isolation-spec.ts` |
-| S-3 | High | Security / GraphQL | `@Guard` on a GraphQL resolver denies even a granted identity | `src/security/graphql-security-spec.ts` |
-| S-4 | Medium | GraphQL / Security | `@CurrentIdentity()` on a GraphQL resolver fails with `No provider Object` | `src/security/graphql-security-spec.ts` |
-| A-1 | Low | AWS Lambda | Root barrel does not export `LambdaEvent` / `LambdaContext` | `src/transports/aws-lambda-spec.ts` |
+| ID | Severity | Area | Original defect | Fix | Pinned by |
+| --- | --- | --- | --- | --- | --- |
+| M-1 | Medium | Modules / DI | provider injecting an imported export failed at boot | bind exports before local providers | `src/unit/modules-spec.ts` |
+| L-1 | Medium | DI lifecycle | throwing `AfterConstruct` left the instance bound | unbind on hook/interceptor failure | `src/lifecycle/lifecycle-spec.ts` |
+| L-2 | Medium | DI lifecycle | `Injector.destroy()` did not cascade to children | destroy children recursively | `src/lifecycle/lifecycle-spec.ts` |
+| R-1 | High | Router | unhandled handler error without `@OnError` answered 404 | preserve the original error status on error-route lookup failure | `src/lifecycle/lifecycle-spec.ts`, `packages/router/src/internal/global-middleware-spec.ts` |
+| S-1 | Medium | Security | expired `Identity.expiresAt` accepted | validate with `isIdentityValid` in the guard chain | `src/security/security-isolation-spec.ts` |
+| S-2 | High | Security | throwing credential checker surfaced as 404 | catch checker failure and treat as guest | `src/security/security-isolation-spec.ts` |
+| S-3 | High | Security / GraphQL | resolver `@Guard` denied even a granted identity | resolver injector inherits request-scoped bindings | `src/security/graphql-security-spec.ts` |
+| S-4 | Medium | GraphQL / Security | `@CurrentIdentity()` resolver parameter failed as `No provider Object` | argument binder resolves any token-bearing parameter decorator | `src/security/graphql-security-spec.ts` |
+| A-1 | Low | AWS Lambda | root barrel lacked `LambdaEvent` / `LambdaContext` | re-export decorators from the package index | `src/transports/aws-lambda-spec.ts` |
+|  |  |  |  |  |  |
+
+No **Critical** findings were confirmed (no cross-request leakage, no authentication bypass,
+no privilege escalation).
 
 ---
 
-## M-1 — Module provider injecting an imported export fails at boot
+## M-1 — Module provider injecting an imported export failed at boot
 
 **Severity:** Medium (incorrect provider resolution)
 
 **Affected package:** `@typeix/modules`
 
-**Source:** `packages/modules/src/injector.ts` `processImportsAndExports` (`shiftLeft(providers, ...)`
-at line 239 appends exported providers after the module's own providers; providers are constructed
-in list order).
+**Source:** `packages/modules/src/injector.ts` and `packages/modules/src/sync-injector.ts`
+(`processImportsAndExports`).
 
-**Spec:** `packages/testing/src/unit/modules-spec.ts › should document that a module provider
-injecting an imported exported provider fails at boot`
-
-**Expected:** a provider declared in a module can inject a provider exported by an imported
-module, just as the importing module's controllers can resolve it.
-
-**Actual:** `@Module({imports: [ExportedModule], providers: [ConsumerService]})` where
-`ConsumerService` injects `ExportedService` fails the boot with
+**Original defect:** exported providers were appended after the importing module's own providers,
+and providers are constructed in list order, so a module provider injecting an imported export
+was built before the `useValue` export binding existed and failed with
 `No provider ExportedService on class ConsumerService`.
 
-**Impact:** forces consumers to register the dependency as a shared provider or re-declare it
-locally; the error message points at the consumer rather than the ordering.
+**Fix:** exported bindings are collected separately (deduped, first export wins) and placed before
+the module's own providers with `shiftRight`; an export whose token the module declares itself is
+still dropped so the local declaration wins.
 
-**Suggested minimal fix:** build module providers in two passes — construct and bind the
-imported exports before constructing the module's own provider list (or resolve exported
-providers first and pass them as an explicit `providers` list to the module provider
-creation).
+**Spec:** `packages/testing/src/unit/modules-spec.ts › should let a module provider inject a
+provider exported by an imported module`.
 
 ---
 
-## L-1 — A throwing `AfterConstruct` leaves the half-initialised instance bound
+## L-1 — A throwing `AfterConstruct` left the half-initialised instance bound
 
 **Severity:** Medium (incorrect lifecycle semantics)
 
 **Affected package:** `@typeix/di`
 
-**Source:** `packages/di/src/injector/injector.ts:143` (`this.set(provider.provide, instance)`)
-runs before the `AfterConstruct` hook at line 148; the sync injector mirrors this at
-`packages/di/src/injector/sync-injector.ts:248-253`.
+**Source:** `packages/di/src/injector/injector.ts`, `packages/di/src/injector/sync-injector.ts`
+(`createInstance`).
 
-**Spec:** `packages/testing/src/lifecycle/lifecycle-spec.ts › should leave a half-initialised
-provider bound when AfterConstruct throws`
+**Original defect:** `this.set(provider.provide, instance)` ran before interceptor creation and
+`afterConstruct`, so a rejected initialisation left a usable half-built instance bound; a later
+`get()` returned it instead of retrying or failing.
 
-**Expected:** when `afterConstruct()` throws, `createAndResolve` rejects and the token is not
-bound, so a later resolve can retry (consistent with the async factory retry behaviour).
+**Fix:** the binding is still made before interceptors (they resolve the instance from the
+injector) but wrapped in try/catch: on any failure `this.delete(provider.provide)` removes the
+binding before the error is rethrown.
 
-**Actual:** `createAndResolve` rejects with the hook error, but `injector.has(Token)` is true and
-`injector.get(Token)` returns the instance.
-
-**Impact:** a failed initialisation silently becomes a usable half-initialised singleton for the
-rest of the scope; cleanup in a later resolve never runs.
-
-**Suggested minimal fix:** bind the instance only after interceptors and `afterConstruct`
-complete successfully; on throw, clear the binding before rethrowing.
+**Spec:** `packages/testing/src/lifecycle/lifecycle-spec.ts › should not leave a half-initialised
+provider bound when AfterConstruct throws`.
 
 ---
 
-## L-2 — `Injector.destroy()` does not cascade to children
+## L-2 — `Injector.destroy()` did not cascade to children
 
 **Severity:** Medium (resource/lifecycle)
 
 **Affected package:** `@typeix/di`
 
-**Source:** `packages/di/src/injector/abstract-injector.ts:57` — `destroy()` detaches the
-injector, clears its provider map and resets its child array, but never calls `destroy()` on
-existing children and does not clear their parent reference.
+**Source:** `packages/di/src/injector/abstract-injector.ts` (`destroy`).
 
-**Specs:** `packages/testing/src/lifecycle/lifecycle-spec.ts › should not cascade destruction
-from a parent injector to its children`; `src/unit/di-spec.ts › should keep an injector usable
-after destroying one sibling child`.
+**Original defect:** `destroy()` cleared its own provider map and child list but never destroyed
+children; a child outlived its parent with a dangling parent reference and retained providers.
 
-**Expected:** destroying a parent scope releases every child scope beneath it.
+**Fix:** `destroy()` destroys a snapshot of its tracked children before detaching itself and
+clearing its maps. The recursive `destroy()` method is now part of the internal `InjectorImpl`
+contract.
 
-**Actual:** after `parent.destroy()` a live child still returns its own providers, and the
-child's parent link points to a cleared injector (it now throws for parent providers).
-
-**Impact:** a scope that is forgotten by a caller stays alive with its providers retained;
-if the child holds request-like state it is never released.
-
-**Suggested minimal fix:** iterate the tracked children in `destroy()` and destroy each before
-clearing the parent's state (or at least call `child.destroy()` when detaching).
+**Spec:** `packages/testing/src/lifecycle/lifecycle-spec.ts › should cascade destruction from a
+parent injector to its children` (also exercised by the child-injector stress suite).
 
 ---
 
-## R-1 — Unhandled handler error without `@OnError` answers 404
+## R-1 — Unhandled handler error without `@OnError` answered 404
 
 **Severity:** High (error handling / observability)
 
 **Affected package:** `@typeix/router` (and every package that reuses `Router.handleRequest`)
 
-**Source:** `packages/router/src/router.ts:635` sets the status from `RouterError.getCode()`;
-`handleRequest` re-dispatches a thrown error with the ERROR method at line 641. When the
-application declares no `@OnError` route, the second `parseRequest` throws a 404 and that status
-overwrites the original 500.
+**Source:** `packages/router/src/router.ts` (`handleRequest` catch block).
 
-**Spec:** `packages/testing/src/lifecycle/lifecycle-spec.ts › should currently surface an
-unhandled handler error as 404 when no OnError route exists`
+**Original defect:** a handler exception was re-dispatched with the `ERROR` method; when no
+`@OnError` route matched, the second `parseRequest` threw its own 404 which overwrote the status,
+so application exceptions surfaced as 404 instead of 500.
 
-**Expected:** an unhandled handler exception produces 500 (a handler-declared `RouterError`
-keeps its own status).
+**Fix:** a failed error-route lookup (`Router.parseRequest:` RouterError during error handling)
+no longer overwrites `response.statusCode`; the original error's status (`error.getCode()`, 500
+for a plain exception, a `RouterError`'s own code otherwise) is used.
 
-**Actual:** the client receives 404.
-
-**Impact:** server faults are indistinguishable from missing routes; monitoring and retries based
-on 5xx will not see real failures. Also masks the same pattern in security (see S-2).
-
-**Suggested minimal fix:** in the catch block only re-dispatch to the error route when one is
-registered; otherwise write the original status (500 for non-`RouterError`) and stop.
+**Specs:** `packages/testing/src/lifecycle/lifecycle-spec.ts › should surface an unhandled
+handler error as 500 when no OnError route exists`;
+`packages/router/src/internal/global-middleware-spec.ts › should expose the handler error to the
+middleware`.
 
 ---
 
-## S-1 — An expired `Identity.expiresAt` is accepted
+## S-1 — An expired `Identity.expiresAt` was accepted
 
 **Severity:** Medium (authentication policy)
 
 **Affected package:** `@typeix/resty-security`
 
-**Source:** `packages/resty-security/src/identity/model.ts:107` defines `isIdentityValid`, but
-`GuardChain.resolveIdentity` (`packages/resty-security/src/guard/chain.ts:298-310`) returns the
-authenticated identity without checking expiry.
+**Source:** `packages/resty-security/src/guard/chain.ts` (`resolveIdentity`).
 
-**Spec:** `packages/testing/src/security/security-isolation-spec.ts › should currently accept an
-identity whose expiresAt is in the past`
+**Original defect:** `isIdentityValid` existed but the guard chain returned an authenticated
+identity without checking expiry.
 
-**Expected:** an identity with `expiresAt <= Date.now()` is treated as not authenticated
-(guest → 401 on an `identified()` rule).
+**Fix:** `resolveIdentity` accepts an identity only when `isIdentityValid(identity)` is true;
+an expired or unauthenticated identity falls back to the guest identity.
 
-**Actual:** the expired identity passes and the request is served as that user (200).
-
-**Impact:** tokens or identities with a past expiry remain valid for as long as the checker
-returns them; every checker has to remember to validate expiry itself.
-
-**Suggested minimal fix:** in `resolveIdentity`, after `authenticator.authenticate` returns a
-non-null identity, return it only when `isIdentityValid(identity)` is true; otherwise fall back
-to guest.
+**Spec:** `packages/testing/src/security/security-isolation-spec.ts › should reject an identity
+whose expiresAt is in the past`.
 
 ---
 
-## S-2 — A throwing credential checker surfaces as 404
+## S-2 — A throwing credential checker surfaced as 404
 
 **Severity:** High (availability / observability)
 
-**Affected package:** `@typeix/resty-security` + `@typeix/router`
+**Affected package:** `@typeix/resty-security`
 
-**Source:** `packages/resty-security/src/guard/chain.ts:308` calls
-`authenticator.authenticate(credential)` outside any catch; the exception escapes
-`GuardChain.invoke`, and the router then hits R-1 and answers 404.
+**Source:** `packages/resty-security/src/guard/chain.ts` (`resolveIdentity`).
 
-**Spec:** `packages/testing/src/security/security-isolation-spec.ts › should currently surface a
-throwing credential checker as 404`
+**Original defect:** `authenticator.authenticate(credential)` was called without a catch; the
+exception escaped `GuardChain.invoke` and, through R-1, surfaced as 404.
 
-**Expected:** a checker backend failure answers 401 (or 500), never a successful identity.
+**Fix:** checker exceptions are caught in `resolveIdentity` and treated as a non-authenticated
+result (guest identity), so an `identified()` rule answers 401; R-1 independently prevents the
+404 rewrite.
 
-**Actual:** the response status is 404.
-
-**Impact:** a credential backend outage is indistinguishable from a missing route; clients may
-treat it as a routing error instead of an auth failure, and neither error is logged as an auth
-event.
-
-**Suggested minimal fix:** wrap the `authenticator.authenticate` call in `try/catch` in
-`resolveIdentity` (or `invoke`) and treat a throw as an authentication failure / explicit 500
-consistent with the chosen policy; fixing R-1 also prevents the 404 rewrite.
+**Spec:** `packages/testing/src/security/security-isolation-spec.ts › should answer 401 when a
+credential checker throws`.
 
 ---
 
-## S-3 — `@Guard` on a GraphQL resolver denies even a granted identity
+## S-3 — `@Guard` on a GraphQL resolver denied even a granted identity
 
 **Severity:** High (authorization correctness)
 
-**Affected package:** `@typeix/resty-graphql` + `@typeix/resty-security`
+**Affected package:** `@typeix/resty-graphql`
 
-**Source:** a resolver's injector is a child of the **module** injector
-(`packages/resty-graphql/src/server/handler.ts:296` `createScope`, and
-`packages/resty-graphql/src/resolvers/request-scope.ts:61` `instanceOf`). The guard chain writes
-the identity onto the **HTTP request** injector
-(`packages/resty-security/src/guard/chain.ts:155-163`), which the resolver injector does not see.
-A method-level `@Guard` on a resolver therefore evaluates the guest identity.
+**Source:** `packages/resty-graphql/src/resolvers/request-scope.ts`,
+`packages/resty-graphql/src/server/handler.ts`.
 
-**Spec:** `packages/testing/src/security/graphql-security-spec.ts › should currently deny a
-guarded resolver field even for a granted identity`
+**Original defect:** resolver injectors were children of the module injector, so request-scoped
+bindings on the HTTP request injector (`IDENTITY`, `IDENTITY_CONTEXT`) were invisible to the
+`@Guard` method interceptor, which evaluated the guest identity and denied valid callers.
 
-**Expected:** a caller holding `ROLE_EDITOR` may query a resolver guarded with
-`@Guard("inGrant('EDITOR')")`; a viewer receives `Forbidden`.
+**Fix:** `createGraphQLHandler` passes the HTTP request injector into `createScope` /
+`RequestScope`; the module-scoped resolver injector copies the request injector's local bindings
+(except its own `Injector` token) so a request-scoped resolver sees the same request bindings a
+controller does. `@typeix/di` gained `getLocalProviders()` for this.
 
-**Actual:** both viewer and editor receive `Forbidden: inGrant('EDITOR')` in the GraphQL errors
-array.
-
-**Impact:** any GraphQL field protected with `@Guard` is unusable; the reverse direction (a
-guest getting through) was not observed because the guest is always denied a grant check, but
-rules that allow guests would be the risk if the injector is ever shared.
-
-**Suggested minimal fix:** have `RequestScope.injectorFor()` create its child injector under the
-HTTP request injector (or copy the `IDENTITY` / `IDENTITY_CONTEXT` bindings into the resolver
-injector) so method guards and `@CurrentIdentity` read the same identity as the route guard.
+**Spec:** `packages/testing/src/security/graphql-security-spec.ts › should allow a granted
+identity and deny a viewer on a guarded resolver field`.
 
 ---
 
-## S-4 — `@CurrentIdentity()` on a GraphQL resolver fails with `No provider Object`
+## S-4 — `@CurrentIdentity()` on a GraphQL resolver failed with `No provider Object`
 
 **Severity:** Medium (API gap / developer experience)
 
 **Affected package:** `@typeix/resty-graphql`
 
-**Source:** `packages/resty-security/src/decorators/index.ts:252` implements
-`@CurrentIdentity()` as `@Inject(IDENTITY)`, but the GraphQL argument binder does not handle
-parameter decorators from security; it falls back to the declared design type, which for an
-interface/any is `Object`. Resolver injectors also lack the identity token (S-3).
+**Source:** `packages/resty-graphql/src/resolvers/argument-binder.ts`.
 
-**Spec:** `packages/testing/src/security/graphql-security-spec.ts › should currently fail
-@CurrentIdentity on a resolver parameter as a missing provider`
+**Original defect:** only `@Inject` was recognised as a DI parameter decorator; any other
+token-bearing decorator such as `@CurrentIdentity()` (built on
+`createParameterDecorator(..., {token})`) fell back to the declared design type (`Object`).
 
-**Expected:** `me(@CurrentIdentity() who: Identity)` resolves to the request identity.
+**Fix:** `bindingOf` now treats any parameter decorator whose arguments carry a `token` as an
+inject binding, so `@CurrentIdentity()` resolves the identity from the resolver injector (with
+the request bindings copied by S-3's fix).
 
-**Actual:** the field errors with `No provider Object on provider undefined`. Reading
-`context.injector.get(IDENTITY)` through `@Context()` works on the HTTP request injector.
-
-**Impact:** the documented security decorator is unusable in GraphQL resolvers; consumers must
-use `@Context()` with a security-internal token.
-
-**Suggested minimal fix:** make the GraphQL argument binder resolve parameter-token decorators
-(the same way resty handlers do) and run the resolver with the request injector visible
-(overlaps with S-3).
+**Spec:** `packages/testing/src/security/graphql-security-spec.ts › should resolve
+@CurrentIdentity on a resolver parameter`.
 
 ---
 
-## A-1 — `@typeix/resty-aws-lambda` root barrel does not export the decorators
+## A-1 — `@typeix/resty-aws-lambda` root barrel lacked the decorators
 
 **Severity:** Low (non-critical inconsistency)
 
 **Affected package:** `@typeix/resty-aws-lambda`
 
-**Source:** `packages/resty-aws-lambda/src/index.ts:1` exports only `lambdaServer`,
-`isGatewayProxyAuthEvent` and `isGatewayProxyEvent`. `src/decorators/lambda.ts` defines
-`LambdaEvent` and `LambdaContext` but `src/decorators/` has no `index.ts` and the root barrel
-does not re-export them.
+**Source:** `packages/resty-aws-lambda/src/index.ts`.
 
-**Spec:** `packages/testing/src/transports/aws-lambda-spec.ts`
-(imports the decorators from `@typeix/resty-aws-lambda/dist/decorators/lambda` to compile).
+**Original defect:** only `lambdaServer`, `isGatewayProxyAuthEvent` and `isGatewayProxyEvent`
+were exported; `LambdaEvent` and `LambdaContext` were reachable only through a deep path.
 
-**Expected:** a consumer can import `LambdaEvent` / `LambdaContext` from
-`@typeix/resty-aws-lambda`, matching how the package README documents controller parameters.
+**Fix:** the package index now re-exports `LambdaEvent` and `LambdaContext` from
+`./decorators/lambda`.
 
-**Actual:** the root import is `undefined` at runtime and fails typecheck; only deep-path imports
-work.
-
-**Impact:** documented decorators are unreachable through the public entry point; deep imports
-break on packaging changes.
-
-**Suggested minimal fix:** add `export * from "./decorators/lambda";` to
-`packages/resty-aws-lambda/src/index.ts` (and/or a `decorators/index.ts`).
+**Spec:** `packages/testing/src/transports/aws-lambda-spec.ts` (imports both decorators from
+`@typeix/resty-aws-lambda`).
 
 ---
 
-## Prioritised recommended improvements
+## Verification
 
-1. **R-1** and **S-2** — both turn server/security failures into 404s; fixing the router error
-   re-dispatch resolves both and improves every transport.
-2. **S-3** and **S-4** — authorized GraphQL resolvers and the identity decorator are currently
-   unusable; fix the resolver injector wiring first (S-3), then the argument binder (S-4).
-3. **S-1** — enforce `isIdentityValid` in the guard chain.
-4. **L-1** and **L-2** — scope lifecycle correctness in the DI injector.
-5. **M-1** — module provider/export ordering.
-6. **A-1** — export the Lambda decorators.
+After the fixes:
+
+- `npm run build`: 22 projects succeeded.
+- Root `npm test`: `lerna success` over 23 packages, including `@typeix/testing`
+  (16 suites, 102 specs).
+- Lint on all touched packages: 0 errors.
 
 ## Coverage notes and limitations
 
-- No Critical findings were confirmed (no cross-request leakage, no authentication bypass, no
-  privilege escalation observed).
-- No production code was modified to make a test pass; findings are recorded as current
-  behaviour in specs.
+- No production code was modified just to make a test pass; each pinned spec in
+  `packages/testing` was flipped to assert the corrected behaviour after the fix.
 - Typeix does not expose a provider destroy hook or request cancellation callback; lifecycle
   verification covers scope destruction, not per-provider destructors.
 - Some advanced transport lifecycle cases listed in the brief (gRPC call cancellation,

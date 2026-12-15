@@ -1,7 +1,6 @@
 import {GraphQLFieldConfigArgumentMap, GraphQLInputObjectType} from "graphql";
 import {IMetadata} from "@typeix/metadata";
 import {isDefined, isFunction, isObject, isString} from "@typeix/utils";
-import {Inject} from "@typeix/di";
 import {Args, Context, Info, Parent} from "../decorators/params";
 import {InputType} from "../decorators/types";
 import {getClassMetadataSafe} from "../helpers/decorator-safe";
@@ -90,10 +89,14 @@ function bindingOf(
   index: number
 ): ParameterBinding {
   if (!record || !isFunction(record.decorator) || PARAMETER_DECORATORS.indexOf(record.decorator) === -1) {
-    const injectRecord = record?.decorator === Inject ? record : undefined;
+    /**
+     * Any parameter decorator carrying a `token` in its arguments is a DI binding: `@Inject(token)`
+     * from `@typeix/di` and parameter decorators from other typeix packages such as
+     * `@CurrentIdentity()` built on `createParameterDecorator(..., {token})`.
+     */
     return {
       kind: "inject",
-      token: injectRecord !== undefined && isDefined(injectRecord.args?.token) ? injectRecord.args.token : paramType
+      token: isDefined(record?.args?.token) ? record?.args?.token : paramType
     };
   }
   if (record.decorator === Parent) {

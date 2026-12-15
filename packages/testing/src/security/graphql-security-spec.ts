@@ -87,27 +87,18 @@ describe("GraphQL security", () => {
     expect(allowed.json.data.hello).toBe("hello:bob");
   });
 
-  it("should currently deny a guarded resolver field even for a granted identity", async () => {
-    /**
-     * Finding S-3: @Guard on a resolver runs through the resolver's own injector (a child of the
-     * module injector), which never receives the request IDENTITY/IDENTITY_CONTEXT, so the guard
-     * evaluates the guest identity and denies a valid editor token too.
-     */
+  it("should allow a granted identity and deny a viewer on a guarded resolver field", async () => {
     const denied = await gql(port, "{ admin }", "viewer");
     expect(denied.status).toBe(200);
     expect(denied.json.errors[0].message).toContain("Forbidden");
     const allowed = await gql(port, "{ admin }", "editor");
     expect(allowed.status).toBe(200);
-    expect(allowed.json.errors[0].message).toContain("Forbidden");
+    expect(allowed.json.data.admin).toBe("secret");
   });
 
-  it("should currently fail @CurrentIdentity on a resolver parameter as a missing provider", async () => {
-    /**
-     * Finding S-4: the graphql argument binder does not know @CurrentIdentity, so it falls back to
-     * the declared design type (Object) and the resolver fails with "No provider Object".
-     */
+  it("should resolve @CurrentIdentity on a resolver parameter", async () => {
     const response = await gql(port, "{ currentViaParam }", "viewer");
     expect(response.status).toBe(200);
-    expect(response.json.errors[0].message).toContain("No provider Object");
+    expect(response.json.data.currentViaParam).toBe("current:bob");
   });
 });

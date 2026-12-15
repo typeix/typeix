@@ -189,7 +189,7 @@ describe("internal global middleware", () => {
     server.emit("request", fakeRequest("/fail"), response);
     await done;
     expect(observed.message).toBe("handler broke");
-    expect(observed.status).toBe(404);
+    expect(observed.status).toBe(500);
   });
 
   it("should let middleware short-circuit routing by not calling next", async () => {

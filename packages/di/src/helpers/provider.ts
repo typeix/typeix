@@ -170,6 +170,23 @@ export class ProviderList {
   }
 
   /**
+   * Remove a provider binding
+   * @param key
+   * @returns {boolean} true when a binding was removed
+   */
+  delete(key: any): boolean {
+    return this.providers.delete(key);
+  }
+
+  /**
+   * List the local key/value bindings of this provider list
+   * @returns {Array<[any, any]>}
+   */
+  entries(): Array<[any, any]> {
+    return Array.from(this.providers.entries());
+  }
+
+  /**
    * Clear provider list
    */
   clear() {

@@ -15,7 +15,7 @@ real clients; no spec or benchmark uses `fakeHttpServer`.
 | [`lifecycle-test-report.md`](./lifecycle-test-report.md) | `AfterConstruct`, request/connection scope destruction, error cleanup and boot failures |
 | [`security-test-report.md`](./security-test-report.md) | Concurrent identity/tenant isolation, 401/403 cases, body-before-parse ordering, GraphQL security |
 | [`performance-report.md`](./performance-report.md) | Benchmark table (ops/sec, p50/p95/p99) and memory-stress results |
-| [`findings.md`](./findings.md) | All nine findings with severity, source references, expected vs actual, impact, suggested fix and prioritisation |
+| [`findings.md`](./findings.md) | All nine findings discovered by the suite, now fixed, with source references, fixes and the specs that pin them |
 
 ## Commands
 
@@ -32,18 +32,18 @@ npm run stress:memory --workspace @typeix/testing
 npm run benchmark --workspace @typeix/testing
 ```
 
-## Findings at a glance
+## Findings at a glance (all fixed on 2026-12-15)
 
-| ID | Severity | Area | Summary |
-| --- | --- | --- | --- |
-| M-1 | Medium | Modules | module provider injecting an imported export fails at boot |
-| L-1 | Medium | DI lifecycle | throwing `AfterConstruct` leaves the instance bound |
-| L-2 | Medium | DI lifecycle | `Injector.destroy()` does not cascade to children |
-| R-1 | High | Router | unhandled handler error without `@OnError` answers 404 |
-| S-1 | Medium | Security | expired `Identity.expiresAt` is accepted |
-| S-2 | High | Security | throwing credential checker surfaces as 404 |
-| S-3 | High | Security / GraphQL | resolver `@Guard` denies even a granted identity |
-| S-4 | Medium | GraphQL / Security | `@CurrentIdentity()` resolver parameter fails as `No provider Object` |
-| A-1 | Low | AWS Lambda | root barrel lacks `LambdaEvent` / `LambdaContext` |
+| ID | Severity | Area | Original defect | Fix |
+| --- | --- | --- | --- | --- |
+| M-1 | Medium | Modules | module provider injecting an imported export failed at boot | exports bound before local providers |
+| L-1 | Medium | DI lifecycle | throwing `AfterConstruct` left the instance bound | unbind on init failure |
+| L-2 | Medium | DI lifecycle | `Injector.destroy()` did not cascade to children | recursive child destroy |
+| R-1 | High | Router | unhandled handler error without `@OnError` answered 404 | preserve original error status |
+| S-1 | Medium | Security | expired `Identity.expiresAt` accepted | `isIdentityValid` in guard chain |
+| S-2 | High | Security | throwing credential checker surfaced as 404 | catch checker failure as guest |
+| S-3 | High | Security / GraphQL | resolver `@Guard` denied even a granted identity | resolver injector inherits request bindings |
+| S-4 | Medium | GraphQL / Security | `@CurrentIdentity()` resolver parameter failed | argument binder resolves token decorators |
+| A-1 | Low | AWS Lambda | root barrel lacked `LambdaEvent` / `LambdaContext` | re-export from package index |
 
-No production framework code was changed while producing these reports.
+Detailed root cause, fix and pinning spec per item: [`findings.md`](./findings.md).

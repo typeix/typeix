@@ -50,7 +50,8 @@ export class RequestScope {
   constructor(
     private readonly moduleInjector: any,
     private readonly request: any,
-    private readonly response: any
+    private readonly response: any,
+    private readonly requestInjector?: Injector
   ) {
   }
 
@@ -106,14 +107,29 @@ export class RequestScope {
     const injector = new Injector(parent, []);
     parent.addChild(injector);
     /**
-     * request and response are set the same way @typeix/router Router#pipe does it,
-     * so a request scoped resolver can inject them like a controller can
+     * A resolver injector is parented to the shared module injector, so request-scoped values the
+     * HTTP request injector holds (identity, identity context, request, response, resolved route)
+     * would otherwise be invisible to a request-scoped resolver. Copy the request injector's
+     * local bindings so a resolver sees the same request bindings a controller does.
      */
-    if (isDefined(this.request?.constructor)) {
-      injector.set(this.request.constructor, this.request);
-    }
-    if (isDefined(this.response?.constructor)) {
-      injector.set(this.response.constructor, this.response);
+    if (isDefined(this.requestInjector)) {
+      for (const [key, value] of this.requestInjector.getLocalProviders()) {
+        /** the injector's own token must keep pointing at the resolver injector */
+        if (key !== Injector) {
+          injector.override(key, value);
+        }
+      }
+    } else {
+      /**
+       * Without a request injector, fall back to binding request and response the same way
+       * @typeix/router Router#pipe does it.
+       */
+      if (isDefined(this.request?.constructor)) {
+        injector.set(this.request.constructor, this.request);
+      }
+      if (isDefined(this.response?.constructor)) {
+        injector.set(this.response.constructor, this.response);
+      }
     }
     this.injectors.set(module, injector);
     return injector;

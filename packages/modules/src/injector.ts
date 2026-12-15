@@ -3,6 +3,7 @@ import {
   Injector,
   IProvider,
   shiftLeft,
+  shiftRight,
   verifyProvider,
   verifyProviders
 } from "@typeix/di";
@@ -225,6 +226,7 @@ export class ModuleInjector extends AbstractModuleInjector<Injector> {
     sharedInjector: Injector,
     mutableKeys: Array<any> = []
   ): Promise<Array<IProvider>> {
+    let exportedProviders: Array<IProvider> = [];
     if (isArray(config.imports)) {
       for (const importModule of verifyProviders(config.imports)) {
         const importedProvider: IProvider = verifyProvider(importModule);
@@ -236,8 +238,8 @@ export class ModuleInjector extends AbstractModuleInjector<Injector> {
           await this.createAndResolve(importedProvider, sharedInjector, mutableKeys);
         }
         if (isArray(importedConfig.exports)) {
-          providers = shiftLeft(
-            providers,
+          exportedProviders = shiftLeft(
+            exportedProviders,
             verifyProviders(importedConfig.exports).map((exportedProvider: IProvider) => {
               return {
                 provide: exportedProvider.provide,
@@ -248,7 +250,13 @@ export class ModuleInjector extends AbstractModuleInjector<Injector> {
         }
       }
     }
-    return providers;
+    /**
+     * Exported providers are copied into the importing module as `useValue` bindings and must be
+     * bound before the module's own providers are constructed, otherwise a provider that injects
+     * an imported export fails at boot. `shiftRight` keeps the module's own providers after the
+     * exports and drops an export whose token the module already declares itself.
+     */
+    return exportedProviders.length === 0 ? providers : shiftRight(providers, exportedProviders);
   }
 
   /**

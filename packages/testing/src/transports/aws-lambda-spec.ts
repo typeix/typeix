@@ -1,11 +1,6 @@
 import {Inject, Injectable, Logger, RootModule, Router} from "@typeix/resty";
 import {GET, Controller} from "@typeix/resty";
-import {lambdaServer} from "@typeix/resty-aws-lambda";
-/**
- * Finding A-1: the package index declares only lambdaServer, isGatewayProxyAuthEvent and
- * isGatewayProxyEvent, so the event/context decorators are reached through the built module.
- */
-import {LambdaContext, LambdaEvent} from "@typeix/resty-aws-lambda/dist/decorators/lambda";
+import {LambdaContext, LambdaEvent, lambdaServer} from "@typeix/resty-aws-lambda";
 import {settle} from "../helpers/http";
 
 let stateInstances = 0;

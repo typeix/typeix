@@ -246,14 +246,23 @@ export class SyncInjector extends AbstractInjector<SyncInjector> {
     }
     // set provider and value
     this.set(provider.provide, instance);
-    // prepare interceptors
-    createInterceptors(provider, this);
-    // create interceptors
-    // invoke after construct
-    let key = metadata.find(item => item.decorator === AfterConstruct)?.propertyKey ?? "afterConstruct";
-    if (isFunction(instance[key])) {
-      instance[key].call(instance);
+    try {
+      // prepare interceptors
+      createInterceptors(provider, this);
+      // create interceptors
+      // invoke after construct
+      let key = metadata.find(item => item.decorator === AfterConstruct)?.propertyKey ?? "afterConstruct";
+      if (isFunction(instance[key])) {
+        instance[key].call(instance);
+      }
+      return instance;
+    } catch (error) {
+      /**
+       * A failed initialisation must not leave the half-constructed instance bound: a later
+       * resolve would otherwise return it instead of retrying or failing.
+       */
+      this.delete(provider.provide);
+      throw error;
     }
-    return instance;
   }
 }

@@ -148,15 +148,12 @@ describe("lifecycle and cleanup", () => {
     }
   });
 
-  it("should currently surface an unhandled handler error as 404 when no OnError route exists", async () => {
-    /**
-     * Finding R-1: the router re-dispatches a handler error with the ERROR method, and when the
-     * application has no @OnError route the lookup itself throws a 404 that overwrites the status.
-     */
+  it("should surface an unhandled handler error as 500 when no OnError route exists", async () => {
     const booted = await bootServer(LifecycleApplication);
     try {
       const response = await send(booted.port, {path: "/no-onerror/boom"});
-      expect(response.status).toBe(404);
+      expect(response.status).toBe(500);
+      expect(response.json.message).toBe("unhandled failure");
     } finally {
       await booted.close();
     }
@@ -204,7 +201,7 @@ describe("lifecycle and cleanup", () => {
     }
   });
 
-  it("should leave a half-initialised provider bound when AfterConstruct throws", async () => {
+  it("should not leave a half-initialised provider bound when AfterConstruct throws", async () => {
     @Injectable()
     class Half implements IAfterConstruct {
       afterConstruct(): void {
@@ -213,9 +210,8 @@ describe("lifecycle and cleanup", () => {
     }
     const injector = new Injector();
     await expect(injector.createAndResolve({provide: Half, useClass: Half}, [])).rejects.toThrow("afterConstruct failed");
-    /** finding L-1: the instance is bound before afterConstruct runs, so the failed injector leaks it */
-    expect(injector.has(Half)).toBe(true);
-    expect(injector.get(Half)).toBeInstanceOf(Half);
+    expect(injector.has(Half)).toBe(false);
+    expect(() => injector.get(Half)).toThrow(/No provider Half/);
   });
 
   it("should fail the boot when an async shared provider factory rejects", async () => {
@@ -235,7 +231,7 @@ describe("lifecycle and cleanup", () => {
     await expect(pipeServer(createServer(), FailingBoot)).rejects.toThrow("async boot failed");
   });
 
-  it("should not cascade destruction from a parent injector to its children", async () => {
+  it("should cascade destruction from a parent injector to its children", async () => {
     @Injectable()
     class ParentValue {
     }
@@ -246,10 +242,11 @@ describe("lifecycle and cleanup", () => {
 
     const parent = await Injector.createAndResolve(ParentValue, [ParentValue]);
     const child = await Injector.createAndResolveChild(parent, ChildValue, [ChildValue]);
-    const value = child.get(ChildValue);
+    expect(child.get(ChildValue)).toBeInstanceOf(ChildValue);
     parent.destroy();
-    /** finding L-2: destroy does not detach or destroy children; the child keeps its own values */
-    expect(child.get(ChildValue)).toBe(value);
+    expect(child.getParent()).toBeUndefined();
+    expect(child.has(ChildValue)).toBe(false);
+    expect(() => child.get(ChildValue)).toThrow(/No provider ChildValue/);
     expect(() => child.get(ParentValue)).toThrow(/No provider ParentValue/);
     child.destroy();
   });

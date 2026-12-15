@@ -1,7 +1,7 @@
 import {getRequest, getResponse, InterceptedRequest, Injector, RequestInterceptor, RouterError} from "@typeix/resty";
 import {isString} from "@typeix/utils";
 import {IDENTITY, IDENTITY_CONTEXT, IdentityContext} from "../identity/context";
-import {Identity, guestIdentity} from "../identity/model";
+import {Identity, guestIdentity, isIdentityValid} from "../identity/model";
 import {DefaultAuthenticator} from "../identity/checkers";
 import {GuardBuilder} from "../guard/builder";
 import {parseCookies} from "../http/cookies";
@@ -305,8 +305,17 @@ export class GuardChain implements RequestInterceptor {
         const bearer = parseBearer(tokenHeader, this.options.tokenPrefix ?? "Bearer ");
         const credential = bearer ?? parseBasic(tokenHeader);
         if (credential !== undefined) {
-          const identity = await authenticator.authenticate(credential);
-          if (identity !== null) {
+          let identity: Identity | null = null;
+          try {
+            identity = await authenticator.authenticate(credential);
+          } catch {
+            /**
+             * A failing checker must neither authenticate the caller nor escape the guard chain:
+             * an escaped exception is re-dispatched by the router and surfaces as 404.
+             */
+            identity = null;
+          }
+          if (identity !== null && identity !== undefined && isIdentityValid(identity)) {
             return identity;
           }
         }

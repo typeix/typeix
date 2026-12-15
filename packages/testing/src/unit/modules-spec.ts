@@ -24,9 +24,10 @@ describe("module system", () => {
     expect(consumer.get(ConsumerModule).exported).toBe(injector.getInjector(ExportedModule).get(ExportedService));
   });
 
-  it("should document that a module provider injecting an imported exported provider fails at boot", async () => {
+  it("should let a module provider inject a provider exported by an imported module", async () => {
     @Injectable()
     class ExportedService {
+      readonly source = "imported";
     }
 
     @Module({providers: [ExportedService], exports: [ExportedService]})
@@ -42,14 +43,10 @@ describe("module system", () => {
     class ConsumerModule {
     }
 
-    /**
-     * Finding M-1: exported providers are appended after the importing module's own providers, and
-     * providers are constructed in list order, so `ConsumerService` is built before the export is
-     * bound and fails with a misleading missing-provider error.
-     */
-    await expect(ModuleInjector.createAndResolve(ConsumerModule, [])).rejects.toThrow(
-      /No provider ExportedService on class ConsumerService/
-    );
+    const injector = await ModuleInjector.createAndResolve(ConsumerModule, []);
+    const consumer = injector.getInjector(ConsumerModule).get(ConsumerService);
+    expect(consumer.exported).toBeInstanceOf(ExportedService);
+    expect(consumer.exported).toBe(injector.getInjector(ExportedModule).get(ExportedService));
   });
 
   it("should keep a non-exported imported provider out of the importing module", async () => {

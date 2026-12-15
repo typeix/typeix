@@ -185,16 +185,11 @@ describe("security isolation", () => {
     }
   });
 
-  it("should currently accept an identity whose expiresAt is in the past", async () => {
-    /**
-     * Finding S-1: `@typeix/resty-security` exports `isIdentityValid` but the guard chain never
-     * calls it, so a TokenChecker that returns an expired identity still authenticates.
-     */
+  it("should reject an identity whose expiresAt is in the past", async () => {
     const booted = await bootServer(SecuredApplication);
     try {
       const expired = await send(booted.port, {path: "/sec/whoami?id=expired", headers: {authorization: "Bearer expired"}});
-      expect(expired.status).toBe(200);
-      expect(expired.json.name).toBe("old");
+      expect(expired.status).toBe(401);
     } finally {
       await booted.close();
     }
@@ -285,11 +280,7 @@ describe("security isolation", () => {
     }
   });
 
-  it("should currently surface a throwing credential checker as 404", async () => {
-    /**
-     * Finding S-2: a checker exception escapes `GuardChain.invoke`, the router re-dispatches it to
-     * the error route, and with no `@OnError` handler registered that lookup throws a 404.
-     */
+  it("should answer 401 when a credential checker throws", async () => {
     @SecurityConfiguration({
       authenticator: {
         provide: DefaultAuthenticator,
@@ -309,7 +300,7 @@ describe("security isolation", () => {
         path: "/sec/whoami?id=checker",
         headers: {authorization: "Bearer anything"}
       });
-      expect(response.status).toBe(404);
+      expect(response.status).toBe(401);
     } finally {
       await booted.close();
     }

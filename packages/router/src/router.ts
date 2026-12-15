@@ -627,11 +627,19 @@ export class Router {
         }
       }
     } catch (e) {
+      const isRouterError = e instanceof RouterError;
+      /**
+       * While handling an error, a failed lookup of the `@OnError` route throws its own 404. That
+       * lookup failure must not replace the original error's status: an unhandled exception is a
+       * 500, not a missing route.
+       */
+      const isErrorRouteLookupFailure = isRouterError && error !== undefined &&
+        String(e.getMessage()).startsWith("Router.parseRequest:");
       if (context !== undefined && context.error === undefined &&
-        !(e instanceof RouterError && e.getCode() === 404)) {
+        !(isRouterError && e.getCode() === 404)) {
         context.error = e;
       }
-      if (e instanceof RouterError) {
+      if (isRouterError && !isErrorRouteLookupFailure) {
         response.statusCode = e.getCode();
       }
       if (!error) {
@@ -639,6 +647,9 @@ export class Router {
           injector.set(RouterError, e);
         }
         return await this.handleRequest(request, response, injector, RouterError.from(e, 500), context);
+      }
+      if (isErrorRouteLookupFailure) {
+        response.statusCode = error.getCode();
       }
       let result = JSON.stringify({
         message: error.getMessage(),

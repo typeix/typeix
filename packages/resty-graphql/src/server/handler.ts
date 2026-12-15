@@ -252,7 +252,7 @@ export function createGraphQLHandler(config: GraphQLHandlerConfig): IRouteHandle
       return {errors: [{message: error}]};
     }
     const contextValue = buildContext(injector, request, response, config);
-    const scope = createScope(config, request, response);
+    const scope = createScope(config, request, response, injector);
     if (scope) {
       Object.defineProperty(contextValue, REQUEST_SCOPE, {value: scope, enumerable: false});
     }
@@ -292,12 +292,18 @@ export function createGraphQLHandler(config: GraphQLHandlerConfig): IRouteHandle
  * @param config
  * @param request
  * @param response
+ * @param requestInjector the HTTP request injector holding request-scoped bindings
  */
-function createScope(config: GraphQLHandlerConfig, request: any, response: any): RequestScope | undefined {
+function createScope(
+  config: GraphQLHandlerConfig,
+  request: any,
+  response: any,
+  requestInjector?: any
+): RequestScope | undefined {
   if (!config.moduleInjector) {
     return undefined;
   }
-  const scope = new RequestScope(config.moduleInjector, request, response);
+  const scope = new RequestScope(config.moduleInjector, request, response, requestInjector);
   const destroy = () => scope.destroy();
   response.once("finish", destroy);
   response.once("close", destroy);
