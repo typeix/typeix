@@ -1,0 +1,128 @@
+{
+  "node": "v26.13.1",
+  "date": "2026-12-15T15:55:30.766Z",
+  "iterations": 1000,
+  "samples": 5,
+  "scenarios": [
+    {
+      "routes": 51,
+      "scenario": "static route hit (matched last)",
+      "medianUs": 0.598,
+      "minUs": 0.582,
+      "maxUs": 1.535,
+      "opsPerSec": 1673523
+    },
+    {
+      "routes": 51,
+      "scenario": "parameterized route hit (matched last)",
+      "medianUs": 1.14,
+      "minUs": 0.862,
+      "maxUs": 1.536,
+      "opsPerSec": 877322
+    },
+    {
+      "routes": 51,
+      "scenario": "404 unmatched path",
+      "medianUs": 1.389,
+      "minUs": 1.287,
+      "maxUs": 1.988,
+      "opsPerSec": 719986
+    },
+    {
+      "routes": 51,
+      "scenario": "404 shared prefix path (/api/nope/x)",
+      "medianUs": 1.486,
+      "minUs": 1.418,
+      "maxUs": 1.583,
+      "opsPerSec": 673042
+    },
+    {
+      "routes": 51,
+      "scenario": "method miss on matching path (GET route, POST request)",
+      "medianUs": 1.281,
+      "minUs": 1.243,
+      "maxUs": 1.286,
+      "opsPerSec": 780691
+    },
+    {
+      "routes": 201,
+      "scenario": "static route hit (matched last)",
+      "medianUs": 0.581,
+      "minUs": 0.541,
+      "maxUs": 1.187,
+      "opsPerSec": 1720060
+    },
+    {
+      "routes": 201,
+      "scenario": "parameterized route hit (matched last)",
+      "medianUs": 0.732,
+      "minUs": 0.647,
+      "maxUs": 0.871,
+      "opsPerSec": 1366587
+    },
+    {
+      "routes": 201,
+      "scenario": "404 unmatched path",
+      "medianUs": 1.731,
+      "minUs": 1.602,
+      "maxUs": 1.896,
+      "opsPerSec": 577576
+    },
+    {
+      "routes": 201,
+      "scenario": "404 shared prefix path (/api/nope/x)",
+      "medianUs": 1.581,
+      "minUs": 1.47,
+      "maxUs": 1.739,
+      "opsPerSec": 632561
+    },
+    {
+      "routes": 201,
+      "scenario": "method miss on matching path (GET route, POST request)",
+      "medianUs": 1.28,
+      "minUs": 1.271,
+      "maxUs": 1.342,
+      "opsPerSec": 780945
+    },
+    {
+      "routes": 401,
+      "scenario": "static route hit (matched last)",
+      "medianUs": 0.737,
+      "minUs": 0.648,
+      "maxUs": 0.885,
+      "opsPerSec": 1356467
+    },
+    {
+      "routes": 401,
+      "scenario": "parameterized route hit (matched last)",
+      "medianUs": 0.613,
+      "minUs": 0.57,
+      "maxUs": 0.646,
+      "opsPerSec": 1630877
+    },
+    {
+      "routes": 401,
+      "scenario": "404 unmatched path",
+      "medianUs": 1.296,
+      "minUs": 1.265,
+      "maxUs": 1.345,
+      "opsPerSec": 771754
+    },
+    {
+      "routes": 401,
+      "scenario": "404 shared prefix path (/api/nope/x)",
+      "medianUs": 1.347,
+      "minUs": 1.337,
+      "maxUs": 1.397,
+      "opsPerSec": 742666
+    },
+    {
+      "routes": 401,
+      "scenario": "method miss on matching path (GET route, POST request)",
+      "medianUs": 1.207,
+      "minUs": 1.156,
+      "maxUs": 1.269,
+      "opsPerSec": 828186
+    }
+  ]
+}

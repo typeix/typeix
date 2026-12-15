@@ -192,6 +192,14 @@ describe("Parser", () => {
     expect(() => new RouteParser("abc/")).toThrow("Url must start with \/");
   });
 
+  test("match returns params in one call and null on a miss", () => {
+    const pattern = new RouteParser("/home/<id:(\\d+)>");
+    expect(pattern.match("/home/123")).toEqual({id: "123"});
+    expect(pattern.match("/home/abc")).toBeNull();
+    expect(pattern.match("")).toBeNull();
+    expect(pattern.getParams("/home/abc")).toEqual({});
+  });
+
   test("Should get correct parameters on /can<any>one/<name:\\w+>/should<now:\\W+>do-it/<see:(\\w+)>", () => {
     let pattern = new RouteParser("/can<any>one/<name:\\w+>/should<now:\\W+>do-it/<see:(\\w+)>" +
       "-<nice:([a-zA-Z]+)>-now-<only:\\d+>-not/user/<id:\\d+>");

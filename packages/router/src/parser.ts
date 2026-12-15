@@ -1,4 +1,4 @@
-import {isArray, isFalsy, isUndefined} from "@typeix/utils";
+import {isFalsy, isUndefined} from "@typeix/utils";
 import {RouterError} from "./router-error";
 
 const PATTERN_MATCH = /<((\w+):)?([^>]+)>/g;
@@ -56,20 +56,24 @@ export class RouteParser {
   }
 
   /**
+   * Match a path once and return its route parameters, or null when the path does not match.
+   * A single regex execution replaces the isValid() + getParams() pair on the hot request path.
+   * @param {string} path
+   * @returns {Object | null}
+   */
+  public match(path: string): { [key: string]: string } | null {
+    const matches = this.urlMatchPattern.exec(path);
+    return matches === null ? null : this.extractParams(matches);
+  }
+
+  /**
    * Get parameters
    * @param {string} path
    * @returns {Object}
    */
   public getParams(path: string): { [key: string]: string } {
-    let params = {};
-    let matches = this.urlMatchPattern.exec(path);
-    if (isArray(matches)) {
-      let found = matches.slice(1, this.variableSize + 1);
-      for (let [ key, value ] of this.variables) {
-        params[key] = found[value.index];
-      }
-    }
-    return params;
+    const matches = this.urlMatchPattern.exec(path);
+    return matches === null ? {} : this.extractParams(matches);
   }
 
   /**
@@ -79,5 +83,14 @@ export class RouteParser {
    */
   public isValid(path: string): boolean {
     return this.urlMatchPattern.test(path);
+  }
+
+  private extractParams(matches: Array<string>): { [key: string]: string } {
+    const params: { [key: string]: string } = {};
+    const found = matches.slice(1, this.variableSize + 1);
+    for (const [ key, value ] of this.variables) {
+      params[key] = found[value.index];
+    }
+    return params;
   }
 }

@@ -59,20 +59,24 @@ export class RouteRule implements IRoute, IAfterConstruct {
    */
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   async parseRequest(uri: URI, method: string, headers: { [key: string]: any }): Promise<IResolvedRoute | null> {
-    if (this.routeParser.isValid(uri.pathname) && this.config.method === method) {
-      let params = this.routeParser.getParams(uri.pathname);
-      return {
-        injector: this.injector,
-        handler: this.config.handler,
-        path: uri.pathname,
-        url: uri,
-        headers,
-        method,
-        params,
-        rule: this,
-        template: this.config.path
-      };
+    /** the method check is cheaper than running the pattern, so reject a method miss before it */
+    if (this.config.method !== method) {
+      return null;
     }
-    return null;
+    const params = this.routeParser.match(uri.pathname);
+    if (params === null) {
+      return null;
+    }
+    return {
+      injector: this.injector,
+      handler: this.config.handler,
+      path: uri.pathname,
+      url: uri,
+      headers,
+      method,
+      params,
+      rule: this,
+      template: this.config.path
+    };
   }
 }

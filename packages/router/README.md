@@ -41,6 +41,29 @@ interface IResolvedRoute {
   template?: string;
 }
 ```
+## Route matching
+
+Routes are grouped by HTTP method and indexed in a segment-prefix trie built when the route list is
+resolved. A request walks the trie to collect candidate routes, merges them in registration order and
+runs the existing `RouteParser` regex on each candidate, so **first match wins** and regex/catch-all
+templates behave exactly as before. A custom `IRoute` and rules without a method stay in the
+always-checked list.
+
+The index only narrows candidates; it never decides a match. `RouteRule#parseRequest` checks the HTTP
+method before running its pattern and uses a single regex execution per candidate
+(`RouteParser#match`), instead of testing and then executing again for parameters.
+
+`npm run bench:routing` writes the reproducible comparison to `bench/route-matching-latest.json`
+(baseline and post-change JSON files are checked in beside it):
+
+| Routes | Scenario | Before | After |
+| ---: | --- | ---: | ---: |
+| 401 | static route hit (matched last) | 29.92 µs | 0.70 µs |
+| 401 | parameterized route hit (matched last) | 31.08 µs | 0.59 µs |
+| 401 | 404 unmatched path | 33.73 µs | 1.21 µs |
+| 201 | static route hit (matched last) | 14.28 µs | 0.60 µs |
+| 51 | static route hit (matched last) | 3.37 µs | 0.61 µs |
+
 Router API:
 ```ts
 class Router {

@@ -33,6 +33,47 @@ const protoMS = "x-forwarded-protocol";
 const URL_RE = /^(([^:\/\s]+):\/?\/?([^\/\s@]*@)?([^\/@:]*)?:?(\d+)?)?(\/[^?]*)?(\?([^#]*))?(#[\s\S]*)?$/;
 
 /**
+ * Leading path segments that contain only literal characters are safe to index verbatim.
+ * Anything with a regex metacharacter or a route parameter stops the prefix and stays in the
+ * always-checked candidate list of the node it stopped at.
+ */
+const LITERAL_SEGMENT = /^[A-Za-z0-9_-]+$/;
+
+interface RouteCandidate {
+  route: ICreatedRoute;
+  /** position inside the per-method route list, used to merge candidates in registration order */
+  order: number;
+}
+
+interface RouteIndexNode {
+  children: Map<string, RouteIndexNode>;
+  candidates: Array<RouteCandidate>;
+}
+
+function createIndexNode(): RouteIndexNode {
+  return {children: new Map(), candidates: []};
+}
+
+/**
+ * Split a path template or pathname into segments, dropping a leading and trailing empty segment.
+ * Internal empty segments stay so a double slash cannot hide a prefix mismatch.
+ * @param path
+ */
+function pathSegments(path: string): Array<string> {
+  if (typeof path !== "string" || path.length === 0) {
+    return [];
+  }
+  const parts = path.split("/");
+  if (parts.length > 0 && parts[0] === "") {
+    parts.shift();
+  }
+  if (parts.length > 0 && parts[parts.length - 1] === "") {
+    parts.pop();
+  }
+  return parts;
+}
+
+/**
  * Whether a handler result is a native web `Response`.
  *
  * Read from `globalThis` so this package never needs the DOM lib types and a missing global
@@ -207,6 +248,10 @@ export class Router {
    * Rules grouped by method, undefined when a rule has no method and the router must scan all
    */
   private methodIndex: Map<string, Array<ICreatedRoute>> | undefined;
+  /**
+   * Segment-prefix candidate index per method, built together with `methodIndex`
+   */
+  private routeIndexes: Map<string, RouteIndexNode> | undefined;
 
   /**
    * Helper to parse request.url
@@ -315,7 +360,7 @@ export class Router {
      */
     const routes = this.methodIndex === undefined ?
       (this.resolvedRoutes ?? []) :
-      (this.methodIndex.get(method) ?? []);
+      this.candidatesFor(method, uri.pathname);
     for (const route of routes) {
       /** rules are async by contract, a custom rule may resolve its route dynamically */
       const result = await route.rule.parseRequest(uri, method, headers);
@@ -716,8 +761,86 @@ export class Router {
     if (this.resolvedRoutes === undefined || this.resolvedRoutes.length !== this.routes.length) {
       this.resolvedRoutes = await Promise.all(this.routes);
       this.methodIndex = this.buildMethodIndex(this.resolvedRoutes);
+      this.routeIndexes = this.methodIndex === undefined ? undefined : this.buildRouteIndexes(this.methodIndex);
     }
     return this.resolvedRoutes;
+  }
+
+  /**
+   * Build the segment-prefix candidate index for each method.
+   *
+   * The trie only narrows the candidates; `RouteRule` still decides a match, and candidates are
+   * merged back in registration order, so first-match-wins is unchanged. Only plain `RouteRule`
+   * entries with a literal-safe leading path are attached deeper; anything else stays in the
+   * always-checked list of the node where its safe prefix ends.
+   * @param methodIndex
+   */
+  private buildRouteIndexes(methodIndex: Map<string, Array<ICreatedRoute>>): Map<string, RouteIndexNode> {
+    const indexes = new Map<string, RouteIndexNode>();
+    for (const [method, routes] of methodIndex) {
+      const root = createIndexNode();
+      routes.forEach((route, order) => {
+        const template = route.path;
+        if (route.rule.constructor !== RouteRule || typeof template !== "string") {
+          root.candidates.push({route, order});
+          return;
+        }
+        let node = root;
+        for (const segment of pathSegments(template)) {
+          if (!LITERAL_SEGMENT.test(segment)) {
+            break;
+          }
+          let child = node.children.get(segment);
+          if (child === undefined) {
+            child = createIndexNode();
+            node.children.set(segment, child);
+          }
+          node = child;
+        }
+        node.candidates.push({route, order});
+      });
+      indexes.set(method, root);
+    }
+    return indexes;
+  }
+
+  /**
+   * Routes that can match a pathname, in registration order.
+   * @param method
+   * @param pathname
+   */
+  private candidatesFor(method: string, pathname: string): Array<ICreatedRoute> {
+    const root = this.routeIndexes?.get(method);
+    if (root === undefined) {
+      return [];
+    }
+    const buckets: Array<Array<RouteCandidate>> = [];
+    if (root.candidates.length > 0) {
+      buckets.push(root.candidates);
+    }
+    let node = root;
+    for (const segment of pathSegments(pathname)) {
+      const child = node.children.get(segment);
+      if (child === undefined) {
+        break;
+      }
+      node = child;
+      if (node.candidates.length > 0) {
+        buckets.push(node.candidates);
+      }
+    }
+    if (buckets.length === 0) {
+      return [];
+    }
+    if (buckets.length === 1) {
+      return buckets[0].map(candidate => candidate.route);
+    }
+    const merged: Array<RouteCandidate> = [];
+    for (const bucket of buckets) {
+      merged.push(...bucket);
+    }
+    merged.sort((left, right) => left.order - right.order);
+    return merged.map(candidate => candidate.route);
   }
 
   /**
@@ -761,7 +884,9 @@ export class Router {
       injector,
       rule: injector.get(Class),
       /** used to build the per method index, undefined for a config-less custom rule */
-      method: config?.method
+      method: config?.method,
+      /** template used to index a plain RouteRule by its literal leading segments */
+      path: config?.path
     };
   }
 }

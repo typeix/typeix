@@ -60,6 +60,11 @@ export interface ICreatedRoute {
    * scanning every rule so no rule is ever skipped.
    */
   method?: string;
+  /**
+   * Path template from the route config, used to index a plain {@link RouteRule} by its literal
+   * leading segments. Custom rules without it are always kept as candidates.
+   */
+  path?: string;
 }
 /**
  * @since 7.0.0
