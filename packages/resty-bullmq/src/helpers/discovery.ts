@@ -78,7 +78,7 @@ export interface BullMQDefinition {
 export function getBullMQDefinitions(moduleInjector: any): Array<BullMQDefinition> {
   const definitions: Array<BullMQDefinition> = [];
   moduleInjector.getAllMetadata().forEach((moduleMetadata: ModuleMetadata, module: Function) => {
-    verifyProviders(moduleMetadata.controllers)
+    verifyProviders(moduleMetadata.controllers ?? [])
       .filter((provider: IProvider) => bullmqControllerOf(targetOf(provider)) !== undefined)
       .forEach((provider: IProvider) => {
         const options = bullmqControllerOf(targetOf(provider)) as any;

@@ -126,7 +126,7 @@ export class SyncModuleInjector extends AbstractModuleInjector<SyncInjector> {
     Class?: Function | IProvider,
     options: IModuleInjectorOptions = {}
   ): void {
-    const shared: SyncInjector = this._sharedInjector;
+    const shared: SyncInjector | undefined = this._sharedInjector;
     if (shared === undefined || Class === undefined) {
       return;
     }
@@ -197,7 +197,7 @@ export class SyncModuleInjector extends AbstractModuleInjector<SyncInjector> {
     try {
       const provider: IProvider = verifyProvider(token);
       const config: IModuleMetadata = moduleMetadataOf(token);
-      let moduleProviders: Array<IProvider> = verifyProviders(config.providers);
+      let moduleProviders: Array<IProvider> = verifyProviders(config.providers ?? []);
       const injector = new Injector.Sync(sharedInjector, mutableKeys);
       moduleProviders = this.processImportsAndExports(moduleProviders, config, sharedInjector, mutableKeys);
       // create local module injector
@@ -261,7 +261,7 @@ export class SyncModuleInjector extends AbstractModuleInjector<SyncInjector> {
    */
   private buildAgainst(shared: SyncInjector, provider: IProvider): any {
     const scratch: SyncInjector = new Injector.Sync(shared);
-    for (const dependency of verifyProviders(provider.providers)) {
+    for (const dependency of verifyProviders(provider.providers ?? [])) {
       if (shared.has(dependency.provide)) {
         scratch.set(dependency.provide, shared.get(dependency.provide));
       }

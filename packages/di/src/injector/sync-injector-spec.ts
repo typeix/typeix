@@ -457,7 +457,7 @@ describe("Injector", () => {
 
   test("interceptors", () => {
     let interceptor_count = 0, invocation_count = 0;
-    let interceptor_result = [];
+    let interceptor_result: Array<any> = [];
     let obj = {
       handler: (value) => {
         interceptor_count += 1;
@@ -485,14 +485,14 @@ describe("Injector", () => {
     const FLog = (value) => createMethodInterceptor(FLog, LoggerInterceptor, {value});
     const DataLog = (value) => createMethodInterceptor(DataLog, LoggerInterceptor, {value});
 
-    let uUID = null;
+    let uUID: string | null = null;
 
     @Injectable()
     class AService {
 
       @FLog("FLog")
       @DataLog("DataLog")
-      process(): Date {
+      process(): any {
         invocation_count += 1;
         uUID = uuid();
         return uUID;
@@ -536,7 +536,7 @@ describe("Injector", () => {
 
   test("interceptors transform", () => {
     let interceptor_count = 0, transform_count = 0, transform_interceptor_count = 0;
-    let interceptor_result = [], transformed;
+    let interceptor_result: Array<any> = [], transformed: any;
     let obj = {
       handler: (value) => {
         interceptor_count += 1;
@@ -580,14 +580,14 @@ describe("Injector", () => {
     const DataLog = (value) => createMethodInterceptor(DataLog, LoggerInterceptor, {value});
     const Transform = (value) => createMethodInterceptor(Transform, TransformInterceptor, {value});
 
-    let uUID = null, tUID = uuid();
+    let uUID: string | null = null, tUID = uuid();
 
     @Injectable()
     class AService {
       @FLog("FLog")
       @DataLog("DataLog")
       @Transform(tUID)
-      transform(): number {
+      transform(): any {
         transform_count += 1;
         uUID = uuid();
         return uUID;
@@ -638,7 +638,7 @@ describe("Injector", () => {
 
   test("interceptors auto invoke", () => {
     let interceptor_count = 0, invocation_count = 0;
-    let interceptor_result = [];
+    let interceptor_result: Array<any> = [];
     let obj = {
       handler: (value) => {
         interceptor_count += 1;
@@ -693,7 +693,7 @@ describe("Injector", () => {
 
   test("interceptors async transform", async () => {
     let interceptor_count = 0, transform_count = 0, transform_interceptor_count = 0;
-    let interceptor_result = [], transformed;
+    let interceptor_result: Array<any> = [], transformed: any;
     let obj = {
       handler: (value) => {
         interceptor_count += 1;
@@ -738,7 +738,7 @@ describe("Injector", () => {
     const Transform = (value) => createMethodInterceptor(Transform, TransformInterceptor, {value});
     const Transform2 = (value) => createMethodInterceptor(Transform2, TransformInterceptor, {value});
 
-    let uUID = null;
+    let uUID: string | null = null;
 
     @Injectable()
     class AService {
@@ -790,7 +790,7 @@ describe("Injector", () => {
 
   test("interceptors async transform with promise", async () => {
     let interceptor_count = 0, transform_count = 0, transform_interceptor_count = 0;
-    let interceptor_result = [], transformed;
+    let interceptor_result: Array<any> = [], transformed: any;
     let obj = {
       handler: (value) => {
         interceptor_count += 1;
@@ -839,7 +839,7 @@ describe("Injector", () => {
     const Transform = (value) => createMethodInterceptor(Transform, TransformInterceptor, {value});
     const Transform2 = (value) => createMethodInterceptor(Transform2, TransformInterceptor, {value});
 
-    let uUID = null;
+    let uUID: string | null = null;
 
     @Injectable()
     class AService {
@@ -890,7 +890,7 @@ describe("Injector", () => {
 
   test("interceptors async invoke", async () => {
     let interceptor_count = 0, invocation_count = 0;
-    let interceptor_result = [];
+    let interceptor_result: Array<any> = [];
     let obj = {
       handler: (value) => {
         interceptor_count += 1;
@@ -948,7 +948,7 @@ describe("Injector", () => {
 
   test("interceptors async decorator", async () => {
     let interceptor_count = 0, invocation_count = 0;
-    let interceptor_result = [];
+    let interceptor_result: Array<any> = [];
     let obj = {
       handler: (value) => {
         interceptor_count += 1;
@@ -1008,7 +1008,7 @@ describe("Injector", () => {
 
   test("interceptors async invoke Promise", async () => {
     let interceptor_count = 0, invocation_count = 0;
-    let interceptor_result = [];
+    let interceptor_result: Array<any> = [];
     let obj = {
       handler: (value) => {
         interceptor_count += 1;
@@ -1067,7 +1067,7 @@ describe("Injector", () => {
 
   test("interceptors async auto invoke", async () => {
     let interceptor_count = 0, invocation_count = 0;
-    let interceptor_result = [];
+    let interceptor_result: Array<any> = [];
     let obj = {
       handler: (value) => {
         interceptor_count += 1;
@@ -1119,14 +1119,14 @@ describe("Injector", () => {
       {args: {value: "FLog"}}
     ]);
     expect(() => {
-      injector.get("whatever", null);
+      injector.get("whatever", null as any);
     }).toThrow();
   });
 
 
   test("interceptors args check", async () => {
     let transform_interceptor_count = 0;
-    let cMethod: Method = undefined;
+    let cMethod: Method | undefined = undefined;
 
     @Injectable()
     class TransformInterceptor implements Interceptor {
@@ -1156,13 +1156,13 @@ describe("Injector", () => {
     expect(returnVal).toBe("SECOND-test-value");
     expect(transform_interceptor_count).toBe(1);
     expect(cMethod).toBeDefined();
-    expect(cMethod.methodArgs).toEqual(["test-value"]);
+    expect(cMethod!.methodArgs).toEqual(["test-value"]);
   });
 
 
   test("interceptors args override check", async () => {
     let transform_interceptor_count = 0;
-    let cMethod: Method = undefined;
+    let cMethod: Method | undefined = undefined;
 
     @Injectable()
     class TransformInterceptor implements Interceptor {
@@ -1191,12 +1191,12 @@ describe("Injector", () => {
     expect(returnVal).toBe("SECOND-one");
     expect(transform_interceptor_count).toBe(1);
     expect(cMethod).toBeDefined();
-    expect(cMethod.methodArgs).toEqual(["test-value"]);
+    expect(cMethod!.methodArgs).toEqual(["test-value"]);
   });
 
   test("interceptors args override reference check", async () => {
     let transform_interceptor_count = 0;
-    let cMethod: Method = undefined;
+    let cMethod: Method | undefined = undefined;
 
     @Injectable()
     class TransformInterceptor implements Interceptor {
@@ -1225,7 +1225,7 @@ describe("Injector", () => {
     expect(returnVal).toBe("SECOND-one");
     expect(transform_interceptor_count).toBe(1);
     expect(cMethod).toBeDefined();
-    expect(cMethod.methodArgs).toEqual(["test-value"]);
+    expect(cMethod!.methodArgs).toEqual(["test-value"]);
 
   });
 

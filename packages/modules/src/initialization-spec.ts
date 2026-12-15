@@ -101,8 +101,8 @@ describe("bootstrap order", () => {
 
     expect(created).toBe(1);
     expect(injector.get(LeafModule)).toBe(injector.get(LeafModule));
-    expect(injector.getInjector(LeftModule).get(SharedService))
-      .toBe(injector.getInjector(RightModule).get(SharedService));
+    expect(injector.getInjector(LeftModule)!.get(SharedService))
+      .toBe(injector.getInjector(RightModule)!.get(SharedService));
   });
 
   it("should initialize a diamond dependency once on the sync injector", () => {
@@ -184,7 +184,7 @@ describe("bootstrap order", () => {
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(ApplicationModule, []);
 
     /** every module injector descends from the same shared injector */
-    expect(injector.getInjector(ApplicationModule).getParent()).toBe(injector.getSharedInjector());
+    expect(injector.getInjector(ApplicationModule)!.getParent()).toBe(injector.getSharedInjector());
   });
 });
 
@@ -324,7 +324,7 @@ describe("bootstrap failures", () => {
     }
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(ApplicationModule, []);
 
-    await expect(injector.createAndResolve(ApplicationModule, injector.getSharedInjector()))
+    await expect(injector.createAndResolve(ApplicationModule, injector.getSharedInjector()!))
       .rejects.toThrow(/Module ApplicationModule is already initialized/);
   });
 
@@ -334,7 +334,7 @@ describe("bootstrap failures", () => {
     }
     const injector = SyncModuleInjector.createAndResolve(ApplicationModule, []);
 
-    expect(() => injector.createAndResolve(ApplicationModule, injector.getSharedInjector()))
+    expect(() => injector.createAndResolve(ApplicationModule, injector.getSharedInjector()!))
       .toThrow(/Module ApplicationModule is already initialized/);
   });
 
@@ -397,8 +397,8 @@ describe("mutable keys", () => {
 
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(ApplicationModule, [], [Value]);
 
-    expect(() => injector.getInjector(FeatureModule).set(Value, {})).not.toThrow();
-    expect(() => injector.getInjector(ApplicationModule).set(Value, {})).not.toThrow();
+    expect(() => injector.getInjector(FeatureModule)!.set(Value, {})).not.toThrow();
+    expect(() => injector.getInjector(ApplicationModule)!.set(Value, {})).not.toThrow();
   });
 
   it("should honor mutable keys on the sync injector", () => {
@@ -412,9 +412,9 @@ describe("mutable keys", () => {
     const injector = SyncModuleInjector.createAndResolve(ApplicationModule, [], [Value]);
     const replacement = {origin: "replacement"};
 
-    injector.getInjector(ApplicationModule).set(Value, replacement);
+    injector.getInjector(ApplicationModule)!.set(Value, replacement);
 
-    expect(injector.getInjector(ApplicationModule).get(Value)).toBe(replacement);
+    expect(injector.getInjector(ApplicationModule)!.get(Value)).toBe(replacement);
   });
 });
 
@@ -437,7 +437,7 @@ describe("module registry lifecycle", () => {
     expect(injector.remove(FeatureModule)).toBe(true);
     expect(injector.has(FeatureModule)).toBe(false);
 
-    await injector.createAndResolve(FeatureModule, injector.getSharedInjector());
+    await injector.createAndResolve(FeatureModule, injector.getSharedInjector()!);
 
     expect(injector.has(FeatureModule)).toBe(true);
     expect(injector.get(FeatureModule)).not.toBe(first);

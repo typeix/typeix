@@ -156,6 +156,20 @@ export class ModuleScope {
   }
 
   /**
+   * Destroy every child injector and detach it from its module injector.
+   */
+  dispose(): void {
+    if (this.destroyed) {
+      return;
+    }
+    this.destroyed = true;
+    for (const injector of this.injectors.values()) {
+      injector.destroy();
+    }
+    this.injectors.clear();
+  }
+
+  /**
    * The scoped child injector that holds a context token, when there is one.
    */
   private findScopedToken(token: any, moduleClass?: Function): Injector | undefined {
@@ -171,19 +185,6 @@ export class ModuleScope {
     return undefined;
   }
 
-  /**
-   * Destroy every child injector and detach it from its module injector.
-   */
-  dispose(): void {
-    if (this.destroyed) {
-      return;
-    }
-    this.destroyed = true;
-    for (const injector of this.injectors.values()) {
-      injector.destroy();
-    }
-    this.injectors.clear();
-  }
 }
 
 /**
@@ -292,6 +293,17 @@ export class SyncModuleScope {
     return shared !== undefined && shared.has(token);
   }
 
+  dispose(): void {
+    if (this.destroyed) {
+      return;
+    }
+    this.destroyed = true;
+    for (const injector of this.injectors.values()) {
+      injector.destroy();
+    }
+    this.injectors.clear();
+  }
+
   private findScopedToken(token: any, moduleClass?: Function): SyncInjector | undefined {
     if (moduleClass !== undefined) {
       const scoped = this.injectors.get(moduleClass);
@@ -305,16 +317,6 @@ export class SyncModuleScope {
     return undefined;
   }
 
-  dispose(): void {
-    if (this.destroyed) {
-      return;
-    }
-    this.destroyed = true;
-    for (const injector of this.injectors.values()) {
-      injector.destroy();
-    }
-    this.injectors.clear();
-  }
 }
 
 /**
@@ -330,11 +332,11 @@ export async function runAsyncScope<T>(
   providers: Array<IProvider | Function>,
   work: (scope: ModuleScope) => Promise<T> | T
 ): Promise<T> {
-  const scope = new ModuleScope(moduleInjector, providers);
+  const moduleScope = new ModuleScope(moduleInjector, providers);
   try {
-    return await work(scope);
+    return await work(moduleScope);
   } finally {
-    scope.dispose();
+    moduleScope.dispose();
   }
 }
 
@@ -354,17 +356,17 @@ export function runSyncScope<T>(
   providers: Array<IProvider | Function>,
   work: (scope: SyncModuleScope) => T
 ): T {
-  const scope = new SyncModuleScope(moduleInjector, providers);
+  const moduleScope = new SyncModuleScope(moduleInjector, providers);
   let result: T;
   try {
-    result = work(scope);
+    result = work(moduleScope);
   } catch (error) {
-    scope.dispose();
+    moduleScope.dispose();
     throw error;
   }
   if (isThenable(result)) {
-    return (result as any).finally(() => scope.dispose());
+    return (result as any).finally(() => moduleScope.dispose());
   }
-  scope.dispose();
+  moduleScope.dispose();
   return result;
 }

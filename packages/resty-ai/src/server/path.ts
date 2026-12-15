@@ -41,7 +41,11 @@ export function normalizePath(path: string | undefined, fallback = "/"): string 
  * @param methodPath path declared on the method, defaults to the method name
  */
 export function getAIRoutePath(modulePath?: string, controllerPath?: string, methodPath?: string): string {
-  return `/${[].concat(modulePath?.split("/"), controllerPath?.split("/"), methodPath?.split("/"))
-    .filter(isTruthy)
-    .join("/")}`;
+  const parts: Array<any> = [];
+  for (const value of [modulePath, controllerPath, methodPath]) {
+    if (typeof value === "string") {
+      parts.push(...value.split("/"));
+    }
+  }
+  return `/${parts.filter(isTruthy).join("/")}`;
 }

@@ -306,7 +306,7 @@ function materialize(provider: IProvider, injector: any): any {
    * would resolve it, but only asynchronously. A zero-arg constructor - which
    * `DefaultAuthenticator` is normalized to earlier - is built directly.
    */
-  return Reflect.construct(provider.useClass, []);
+  return Reflect.construct(provider.useClass as Function, []);
 }
 
 /**

@@ -2,8 +2,8 @@ import {createMethodDecorator} from "@typeix/metadata";
 import {isRegExp} from "@typeix/utils";
 
 
-function getPath(path: string | RegExp): string {
-  return isRegExp(path) ? (<RegExp>path).source : <string>path;
+function getPath(path?: string | RegExp): string | undefined {
+  return isRegExp(path) ? path.source : path;
 }
 
 /**

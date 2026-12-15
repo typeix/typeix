@@ -157,7 +157,7 @@ describe("interceptors, health and reflection over a socket", () => {
     const reply = await unary(client, "Check", {service: ""});
     expect(reply).toEqual({status: "SERVING"});
 
-    health.setStatus("NOT_SERVING");
+    health!.setStatus("NOT_SERVING");
     await expect(unary(client, "Check", {service: ""})).resolves.toEqual({status: "NOT_SERVING"});
   });
 
@@ -317,7 +317,7 @@ describe("health Watch", () => {
         }, 10);
       });
       expect(seen[0]).toBe("SERVING");
-      health.setStatus("NOT_SERVING");
+      health!.setStatus("NOT_SERVING");
       await new Promise<void>(resolve => {
         const timer = setInterval(() => {
           if (seen.includes("NOT_SERVING")) {

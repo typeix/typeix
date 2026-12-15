@@ -11,7 +11,7 @@ class MethodlessRoute implements IRoute {
   constructor(private matchPath: string) {
   }
 
-  async parseRequest(uri: URI, method: string): Promise<IResolvedRoute> {
+  async parseRequest(uri: URI, method: string): Promise<IResolvedRoute | null> {
     if (uri.pathname === this.matchPath) {
       return {
         injector: undefined as any,
@@ -31,7 +31,7 @@ class MethodlessRoute implements IRoute {
  * A custom async rule, to prove the router still awaits thenables
  */
 class AsyncRoute implements IRoute {
-  async parseRequest(uri: URI, method: string): Promise<IResolvedRoute> {
+  async parseRequest(uri: URI, method: string): Promise<IResolvedRoute | null> {
     await Promise.resolve();
     if (uri.pathname === "/async") {
       return {
@@ -165,7 +165,7 @@ describe("Router matching", () => {
     add(router, {path: "/q3", method: "POST"});
     await router.parseRequest(new Injector(), "/q1", "GET", {});
     const index: Map<string, Array<any>> = (router as any).methodIndex;
-    expect(index.get("GET").length).toBe(2);
-    expect(index.get("POST").length).toBe(1);
+    expect(index.get("GET")!.length).toBe(2);
+    expect(index.get("POST")!.length).toBe(1);
   });
 });

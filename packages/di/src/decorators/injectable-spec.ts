@@ -21,10 +21,10 @@ describe("Injectable", () => {
     }
 
     let aParams = getAllMetadataForTarget(AService);
-    let bParams = getAllMetadataForTarget(BService).pop().designParam;
-    let cParams = getAllMetadataForTarget(CService).pop().designParam;
+    let bParams = getAllMetadataForTarget(BService).pop()?.designParam;
+    let cParams = getAllMetadataForTarget(CService).pop()?.designParam;
     expect(aParams.length).toBe(1);
-    expect(aParams.pop().decorator).toBe(Injectable);
+    expect(aParams.pop()?.decorator).toBe(Injectable);
     expect(bParams).toStrictEqual([ AService ]);
     expect(cParams).toStrictEqual([ BService ]);
 

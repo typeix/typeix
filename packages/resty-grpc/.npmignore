@@ -11,3 +11,4 @@
 .editorconfig
 *.iml
 /dist/broker/fake-broker.*
+*.tsbuildinfo

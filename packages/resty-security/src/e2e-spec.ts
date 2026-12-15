@@ -118,7 +118,7 @@ function send(port: number, options: {method?: string; path: string; headers?: a
         } catch {
           body = text;
         }
-        resolve({status: response.statusCode, body});
+        resolve({status: response.statusCode!, body});
       });
     });
     request.on("error", reject);

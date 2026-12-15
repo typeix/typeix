@@ -341,7 +341,7 @@ describe("server", () => {
     let server = new Server();
     await pipeServer(server, RooAModule);
     let metadata: RootModuleMetadata = getClassMetadata(AModule, RooAModule).args;
-    let providers = verifyProviders(metadata.shared_providers);
+    let providers = verifyProviders(metadata.shared_providers ?? []);
     expect(providers.pop()?.provide).toBe(Logger);
     expect(providers.pop()?.provide).toBe(Router);
   });
@@ -364,7 +364,7 @@ describe("server", () => {
         decorator: GET
       },
       CustomHandler,
-      null,
+      undefined,
       {
         mockProviders: [],
         isMockServer: true

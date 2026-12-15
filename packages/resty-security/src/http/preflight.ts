@@ -70,7 +70,7 @@ export class CorsPreflightRule implements IRoute {
       params: {},
       headers,
       url: uri,
-      injector: this.config.injector,
+      injector: this.config.injector as Injector,
       /** the handler is supplied by `addRule`, because it closes over the policy */
       handler: this.config.handler
     };

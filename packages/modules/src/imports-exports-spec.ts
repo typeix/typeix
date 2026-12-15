@@ -32,7 +32,7 @@ describe("exports", () => {
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(ConsumerModule, []);
 
     expect(created).toBe(1);
-    expect(injector.get(ConsumerModule).service).toBe(injector.getInjector(ProviderModule).get(Service));
+    expect(injector.get(ConsumerModule).service).toBe(injector.getInjector(ProviderModule)!.get(Service));
   });
 
   it("should re-export through a chain unchanged", async () => {
@@ -57,7 +57,7 @@ describe("exports", () => {
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(TopModule, []);
 
     expect(created).toBe(1);
-    expect(injector.get(TopModule).service).toBe(injector.getInjector(BaseModule).get(Service));
+    expect(injector.get(TopModule).service).toBe(injector.getInjector(BaseModule)!.get(Service));
   });
 
   it("should prefer a local provider over an exported one with the same token", async () => {
@@ -78,7 +78,7 @@ describe("exports", () => {
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(ConsumerModule, []);
 
     expect(injector.get(ConsumerModule).service.origin).toBe("local");
-    expect(injector.getInjector(ProviderModule).get(Service).origin).toBe("exported");
+    expect(injector.getInjector(ProviderModule)!.get(Service).origin).toBe("exported");
   });
 
   it("should accept a provider object in the export list", async () => {
@@ -94,8 +94,8 @@ describe("exports", () => {
 
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(ConsumerModule, []);
 
-    expect(injector.getInjector(ConsumerModule).get(Service)).toBeInstanceOf(Service);
-    expect(injector.getInjector(ConsumerModule).get(Service)).toBe(injector.getInjector(ProviderModule).get(Service));
+    expect(injector.getInjector(ConsumerModule)!.get(Service)).toBeInstanceOf(Service);
+    expect(injector.getInjector(ConsumerModule)!.get(Service)).toBe(injector.getInjector(ProviderModule)!.get(Service));
   });
 
   it("should export an instance that is also a shared provider", async () => {
@@ -112,9 +112,9 @@ describe("exports", () => {
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(ConsumerModule, []);
 
     /** the local provider of the exporting module wins over the shared one, and both sides agree */
-    const local = injector.getInjector(ProviderModule).get(Service);
-    expect(local).toBe(injector.getInjector(ConsumerModule).get(Service));
-    expect(local).not.toBe(injector.getSharedInjector().get(Service));
+    const local = injector.getInjector(ProviderModule)!.get(Service);
+    expect(local).toBe(injector.getInjector(ConsumerModule)!.get(Service));
+    expect(local).not.toBe(injector.getSharedInjector()!.get(Service));
   });
 
   it("should not make a provider visible without an export", async () => {
@@ -130,8 +130,8 @@ describe("exports", () => {
 
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(ConsumerModule, []);
 
-    expect(() => injector.getInjector(ConsumerModule).get(Service)).toThrow(/No provider Service/);
-    expect(injector.getInjector(ProviderModule).get(Service)).toBeInstanceOf(Service);
+    expect(() => injector.getInjector(ConsumerModule)!.get(Service)).toThrow(/No provider Service/);
+    expect(injector.getInjector(ProviderModule)!.get(Service)).toBeInstanceOf(Service);
   });
 
   it("should not re-export an import unless it is listed in exports", async () => {
@@ -151,7 +151,7 @@ describe("exports", () => {
 
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(TopModule, []);
 
-    expect(() => injector.getInjector(TopModule).get(Service)).toThrow(/No provider Service/);
+    expect(() => injector.getInjector(TopModule)!.get(Service)).toThrow(/No provider Service/);
   });
 
   it("should fail the boot when a module exports a token it does not provide", async () => {
@@ -191,9 +191,9 @@ describe("exports", () => {
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(TopModule, []);
 
     expect(injector.get(LeftModule).service).toBe(injector.get(RightModule).service);
-    expect(injector.get(LeftModule).service).toBe(injector.getInjector(BaseModule).get(Service));
+    expect(injector.get(LeftModule).service).toBe(injector.getInjector(BaseModule)!.get(Service));
     /** `TopModule` does not import the base module itself and does not re-export through the middle */
-    expect(() => injector.getInjector(TopModule).get(Service)).toThrow(/No provider Service/);
+    expect(() => injector.getInjector(TopModule)!.get(Service)).toThrow(/No provider Service/);
   });
 
   it("should resolve exports on the sync injector", () => {
@@ -213,7 +213,7 @@ describe("exports", () => {
 
     const injector = SyncModuleInjector.createAndResolve(TopModule, []);
 
-    expect(injector.get(TopModule).service).toBe(injector.getInjector(BaseModule).get(Service));
+    expect(injector.get(TopModule).service).toBe(injector.getInjector(BaseModule)!.get(Service));
   });
 
   it("should keep local precedence on the sync injector", () => {
@@ -232,7 +232,7 @@ describe("exports", () => {
 
     const injector = SyncModuleInjector.createAndResolve(ConsumerModule, []);
 
-    expect(injector.getInjector(ConsumerModule).get(Service).origin).toBe("local");
+    expect(injector.getInjector(ConsumerModule)!.get(Service).origin).toBe("local");
   });
 });
 
@@ -290,8 +290,8 @@ describe("imports", () => {
 
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(ApplicationModule, []);
 
-    expect(() => injector.getInjector(LeftModule).get(RightService)).toThrow(/No provider RightService/);
-    expect(() => injector.getInjector(RightModule).get(LeftService)).toThrow(/No provider LeftService/);
+    expect(() => injector.getInjector(LeftModule)!.get(RightService)).toThrow(/No provider RightService/);
+    expect(() => injector.getInjector(RightModule)!.get(LeftService)).toThrow(/No provider LeftService/);
   });
 
   it("should resolve a provider of the root module from the root module class", async () => {
@@ -321,7 +321,7 @@ describe("imports", () => {
 
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(ConsumerModule, []);
 
-    expect(injector.getInjector(ConsumerModule).get(Service)).toBeInstanceOf(Service);
+    expect(injector.getInjector(ConsumerModule)!.get(Service)).toBeInstanceOf(Service);
   });
 
   it("should treat an empty import list and an absent one the same", async () => {
@@ -386,7 +386,7 @@ describe("imports", () => {
 
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(ConsumerModule, []);
 
-    expect(injector.getInjector(ConsumerModule).get(First).origin).toBe("local");
-    expect(injector.getInjector(ConsumerModule).get(Second).origin).toBe("exported");
+    expect(injector.getInjector(ConsumerModule)!.get(First).origin).toBe("local");
+    expect(injector.getInjector(ConsumerModule)!.get(Second).origin).toBe("exported");
   });
 });

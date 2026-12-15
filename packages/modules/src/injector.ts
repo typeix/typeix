@@ -126,7 +126,7 @@ export class ModuleInjector extends AbstractModuleInjector<Injector> {
     Class?: Function | IProvider,
     options: IModuleInjectorOptions = {}
   ): Promise<void> {
-    const shared: Injector = this._sharedInjector;
+    const shared: Injector | undefined = this._sharedInjector;
     if (shared === undefined || Class === undefined) {
       return;
     }
@@ -197,7 +197,7 @@ export class ModuleInjector extends AbstractModuleInjector<Injector> {
     try {
       const provider: IProvider = verifyProvider(token);
       const config: IModuleMetadata = moduleMetadataOf(token);
-      let moduleProviders: Array<IProvider> = verifyProviders(config.providers);
+      let moduleProviders: Array<IProvider> = verifyProviders(config.providers ?? []);
       const injector = new Injector(sharedInjector, mutableKeys);
       moduleProviders = await this.processImportsAndExports(moduleProviders, config, sharedInjector, mutableKeys);
       // shared must be after import & export is processed
@@ -264,7 +264,7 @@ export class ModuleInjector extends AbstractModuleInjector<Injector> {
    */
   private async buildAgainst(shared: Injector, provider: IProvider): Promise<any> {
     const scratch: Injector = new Injector(shared);
-    for (const dependency of verifyProviders(provider.providers)) {
+    for (const dependency of verifyProviders(provider.providers ?? [])) {
       if (shared.has(dependency.provide)) {
         scratch.set(dependency.provide, shared.get(dependency.provide));
       }

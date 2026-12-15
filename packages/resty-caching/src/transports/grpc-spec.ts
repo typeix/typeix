@@ -58,7 +58,7 @@ describe("caching a gRPC handler", () => {
     server = grpcServer({});
     const result = await pipeGrpc(server, Application);
     port = result.port;
-    hub = result.moduleInjector.getSharedInjector().get(CacheHub);
+    hub = result.moduleInjector.getSharedInjector()!.get(CacheHub);
   });
 
   afterAll(async () => {

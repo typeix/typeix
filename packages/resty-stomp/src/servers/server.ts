@@ -146,7 +146,7 @@ export async function pipeStomp(
   }
   const logControllers = logger.isLevelEnabled("debug");
   for (const definition of getStompDefinitions(moduleInjector)) {
-    const socketInjector = moduleInjector.getInjector(definition.module.provider);
+    const socketInjector = moduleInjector.getInjector(definition.module!.provider);
     /** per controller logging is debug level, the same decision resty uses at boot */
     if (logControllers) {
       logger.debug(`Create stomp endpoint for controller ${definition.controller.provider.provide.name}`);

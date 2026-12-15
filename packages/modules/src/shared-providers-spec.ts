@@ -30,8 +30,8 @@ describe("shared provider resolution", () => {
 
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(ApplicationModule, []);
 
-    expect(injector.getInjector(UnrelatedModule).get(Config)).toBeInstanceOf(Config);
-    expect(injector.getInjector(UnrelatedModule).get(Config)).toBe(injector.getSharedInjector().get(Config));
+    expect(injector.getInjector(UnrelatedModule)!.get(Config)).toBeInstanceOf(Config);
+    expect(injector.getInjector(UnrelatedModule)!.get(Config)).toBe(injector.getSharedInjector()!.get(Config));
   });
 
   it("should resolve a declaration from the module that declares it", async () => {
@@ -44,7 +44,7 @@ describe("shared provider resolution", () => {
 
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(ConfigModule, []);
 
-    expect(injector.getInjector(ConfigModule).get(Config)).toBe(injector.getSharedInjector().get(Config));
+    expect(injector.getInjector(ConfigModule)!.get(Config)).toBe(injector.getSharedInjector()!.get(Config));
   });
 
   it("should declare a shared provider on the root module", async () => {
@@ -85,7 +85,7 @@ describe("shared provider resolution", () => {
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(ApplicationModule, []);
 
     expect(created).toBe(1);
-    expect(injector.getInjector(FirstModule).get(Clock)).toBe(injector.getInjector(SecondModule).get(Clock));
+    expect(injector.getInjector(FirstModule)!.get(Clock)).toBe(injector.getInjector(SecondModule)!.get(Clock));
   });
 
   it("should resolve a shared provider that injects another shared provider", async () => {
@@ -111,9 +111,9 @@ describe("shared provider resolution", () => {
 
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(ApplicationModule, []);
 
-    const scheduler: Scheduler = injector.getSharedInjector().get(Scheduler);
+    const scheduler: Scheduler = injector.getSharedInjector()!.get(Scheduler);
     expect(scheduler).toBeInstanceOf(Scheduler);
-    expect(scheduler.clock).toBe(injector.getSharedInjector().get(Clock));
+    expect(scheduler.clock).toBe(injector.getSharedInjector()!.get(Clock));
     expect(scheduler.clock.now).toBe(42);
   });
 
@@ -138,7 +138,7 @@ describe("shared provider resolution", () => {
     /** local wins inside the module that declares the provider, the shared one everywhere else */
     expect(injector.get(LocalModule).token.origin).toBe("local");
     expect(injector.get(ApplicationModule).token.origin).toBe("shared");
-    expect(injector.getInjector(SharedModule).get(Token).origin).toBe("shared");
+    expect(injector.getInjector(SharedModule)!.get(Token).origin).toBe("shared");
   });
 
   it("should hand the same shared instance to every module class that injects it", async () => {
@@ -185,7 +185,7 @@ describe("shared provider resolution", () => {
     const injector = SyncModuleInjector.createAndResolve(ApplicationModule, []);
 
     expect(injector.get(UnrelatedModule).config).toBeInstanceOf(Config);
-    expect(injector.get(UnrelatedModule).config).toBe(injector.getSharedInjector().get(Config));
+    expect(injector.get(UnrelatedModule).config).toBe(injector.getSharedInjector()!.get(Config));
   });
 });
 
@@ -269,7 +269,7 @@ describe("shared provider declarations", () => {
 
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(ApplicationModule, []);
 
-    expect(injector.getSharedInjector().get(Clock)).toBeInstanceOf(Clock);
+    expect(injector.getSharedInjector()!.get(Clock)).toBeInstanceOf(Clock);
   });
 
   it("should keep a declaration over an explicit shared list", async () => {
@@ -285,7 +285,7 @@ describe("shared provider declarations", () => {
       useValue: {origin: "explicit"}
     }]);
 
-    expect(injector.getSharedInjector().get(Clock)).toBeInstanceOf(Clock);
+    expect(injector.getSharedInjector()!.get(Clock)).toBeInstanceOf(Clock);
   });
 
   it("should keep a declaration over an explicit shared list on the sync injector", () => {
@@ -301,7 +301,7 @@ describe("shared provider declarations", () => {
       useValue: {origin: "explicit"}
     }]);
 
-    expect(injector.getSharedInjector().get(Clock)).toBeInstanceOf(Clock);
+    expect(injector.getSharedInjector()!.get(Clock)).toBeInstanceOf(Clock);
   });
 
   it("should accept an explicit shared provider that nothing declares", async () => {
@@ -314,7 +314,7 @@ describe("shared provider declarations", () => {
 
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(ApplicationModule, [Clock]);
 
-    expect(injector.getSharedInjector().get(Clock)).toBeInstanceOf(Clock);
+    expect(injector.getSharedInjector()!.get(Clock)).toBeInstanceOf(Clock);
   });
 
   it("should build an explicit shared list without a module class on the sync injector", () => {
@@ -326,7 +326,7 @@ describe("shared provider declarations", () => {
 
     injector.createAndResolveSharedProviders([Clock]);
 
-    expect(injector.getSharedInjector().get(Clock)).toBeInstanceOf(Clock);
+    expect(injector.getSharedInjector()!.get(Clock)).toBeInstanceOf(Clock);
   });
 
   it("should declare a provider object with its own dependencies", async () => {
@@ -346,7 +346,7 @@ describe("shared provider declarations", () => {
 
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(ApplicationModule, []);
 
-    expect(injector.getSharedInjector().get("scheduler").clock).toBe(injector.getSharedInjector().get(Clock));
+    expect(injector.getSharedInjector()!.get("scheduler").clock).toBe(injector.getSharedInjector()!.get(Clock));
   });
 
   it("should expose the shared injector only after it is built", async () => {
@@ -363,7 +363,7 @@ describe("shared provider declarations", () => {
     await injector.createAndResolveSharedProviders([], ApplicationModule);
 
     expect(injector.getSharedInjector()).toBeDefined();
-    expect(injector.getSharedInjector().get(Clock)).toBeInstanceOf(Clock);
+    expect(injector.getSharedInjector()!.get(Clock)).toBeInstanceOf(Clock);
   });
 
   it("should not leak a shared declaration into a sibling as a module instance", async () => {

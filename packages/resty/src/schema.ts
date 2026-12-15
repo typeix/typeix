@@ -100,7 +100,7 @@ export async function validateStandardSchema(
     const path = formatPath(issue.path);
     return path.length > 0 ? `${path}: ${issue.message}` : issue.message;
   }).join("; ");
-  const error: any = new RouterError(`@${source}: ${detail}`, status);
-  error.issues = issues;
-  throw error;
+  const routerError: any = new RouterError(`@${source}: ${detail}`, status);
+  routerError.issues = issues;
+  throw routerError;
 }

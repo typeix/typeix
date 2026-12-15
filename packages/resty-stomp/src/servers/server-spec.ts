@@ -462,7 +462,7 @@ describe("stomp controller integration", () => {
     const [definition] = getStompDefinitions(moduleInjector);
     const mounted = await createStompHandler(
       server3,
-      moduleInjector.getInjector(definition.module.provider),
+      moduleInjector.getInjector(definition.module!.provider),
       definition,
       {socketOptions: {maxPayload: 8192}},
       new StompHub()

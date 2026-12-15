@@ -33,7 +33,7 @@ export function uuid(): string {
  * @description
  * Check if value is funciton
  */
-export function isNull(value): boolean {
+export function isNull(value: any): value is null {
   return value === null;
 }
 
@@ -45,7 +45,7 @@ export function isNull(value): boolean {
  * @description
  * Check if value is boolean
  */
-export function isBoolean(value): boolean {
+export function isBoolean(value: any): value is boolean {
   return typeof value === "boolean";
 }
 
@@ -57,7 +57,7 @@ export function isBoolean(value): boolean {
  * @description
  * Check if value is un-defined
  */
-export function isUndefined(value): boolean {
+export function isUndefined(value: any): value is undefined {
   return typeof value === "undefined";
 }
 
@@ -69,7 +69,7 @@ export function isUndefined(value): boolean {
  * @description
  * Check if value is object
  */
-export function isDefined(value): boolean {
+export function isDefined<T>(value: T | null | undefined): value is T {
   return !isNull(value) && !isUndefined(value);
 }
 
@@ -81,7 +81,7 @@ export function isDefined(value): boolean {
  * @description
  * Check if value is string
  */
-export function isSymbol(value): boolean {
+export function isSymbol(value: any): value is symbol {
   return typeof value === "symbol" || isObject(value) && Object.prototype.toString.call(value) === "[object Symbol]";
 }
 
@@ -93,7 +93,7 @@ export function isSymbol(value): boolean {
  * @description
  * Check if value is string
  */
-export function isString(value): boolean {
+export function isString(value: any): value is string {
   return typeof value === "string";
 }
 
@@ -105,7 +105,7 @@ export function isString(value): boolean {
  * @description
  * Check if value is isNumber
  */
-export function isNumber(value): boolean {
+export function isNumber(value: any): value is number {
   return _isNumber(value) && !isNaN(value);
 }
 
@@ -117,7 +117,7 @@ export function isNumber(value): boolean {
  * @description
  * Check if value is array
  */
-export function isArray(value): boolean {
+export function isArray<T = any>(value: any): value is Array<T> {
   return Array.isArray(value);
 }
 
@@ -140,7 +140,7 @@ export function inArray(arr: Array<any>, token: any): boolean {
  * @description
  * Check if value is funciton
  */
-export function isFunction(value): boolean {
+export function isFunction(value: any): value is Function {
   return typeof value === "function";
 }
 
@@ -152,7 +152,7 @@ export function isFunction(value): boolean {
  * @description
  * Check if value is array
  */
-export function isDate(value): boolean {
+export function isDate(value: any): value is Date {
   return Object.prototype.toString.call(value) === "[object Date]";
 }
 
@@ -164,7 +164,7 @@ export function isDate(value): boolean {
  * @description
  * Check if object is an regular expression
  */
-export function isRegExp(value): boolean {
+export function isRegExp(value: any): value is RegExp {
   return Object.prototype.toString.call(value) === "[object RegExp]";
 }
 
@@ -176,7 +176,7 @@ export function isRegExp(value): boolean {
  * @description
  * Check if value is object
  */
-export function isObject(value): boolean {
+export function isObject(value: any): value is Record<string, any> {
   return !isNull(value) && typeof value === "object";
 }
 
@@ -214,7 +214,7 @@ export function isTruthy(value): boolean {
  */
 const CLASS_RGX = /^\s*class\s+/;
 
-export function isClass(value): boolean {
+export function isClass(value: any): value is Function {
   return isFunction(value) && CLASS_RGX.test(value.toString());
 }
 

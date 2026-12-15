@@ -62,13 +62,18 @@ function createInterceptorHandler(
   instance: object
 ): void {
   const propertyKey = metadata.propertyKey;
-  const isAsync = hasDecorator(AsyncInterceptor, provider.useClass.prototype, <string>metadata.propertyKey);
+  if (propertyKey === undefined) {
+    return;
+  }
+  const useClass = provider.useClass;
+  const isAsync = useClass !== undefined &&
+    hasDecorator(AsyncInterceptor, useClass.prototype, <string>propertyKey);
   const interceptorHandler: InterceptorHandler = {
     handler: interceptor,
     args: metadata.args.args
   };
   if (interceptors.has(propertyKey)) {
-    const mapItem = interceptors.get(propertyKey);
+    const mapItem = interceptors.get(propertyKey) as InterceptorProcessor;
     mapItem.interceptors.push(interceptorHandler);
     interceptors.set(propertyKey, mapItem);
   } else {
@@ -91,7 +96,7 @@ export function createInterceptorHandlers(
 ): Map<string | symbol, InterceptorProcessor> {
   const metadata = SyncInjector.getAllMetadataForTarget(provider);
   const values = metadata.filter(item =>
-    SyncInjector.__interceptors__.has(item.decorator) && item.type === "method" && isClass(item.args?.Class)
+    item.decorator !== undefined && SyncInjector.__interceptors__.has(item.decorator) && item.type === "method" && isClass(item.args?.Class)
   );
   const instance = injector.get(provider.provide);
   const interceptors = new Map<string | symbol, InterceptorProcessor>();
@@ -117,7 +122,7 @@ export async function createInterceptorHandlersAsync(
 ): Promise<Map<string | symbol, InterceptorProcessor>> {
   const metadata = SyncInjector.getAllMetadataForTarget(provider);
   const values = metadata.filter(item =>
-    SyncInjector.__interceptors__.has(item.decorator) && item.type === "method" && isClass(item.args?.Class)
+    item.decorator !== undefined && SyncInjector.__interceptors__.has(item.decorator) && item.type === "method" && isClass(item.args?.Class)
   );
   const instance = injector.get(provider.provide);
   const interceptors = new Map<string | symbol, InterceptorProcessor>();

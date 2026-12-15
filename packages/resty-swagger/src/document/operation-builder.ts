@@ -390,10 +390,10 @@ function parameterSchema(
     return options.schema;
   }
   let schema: SchemaObject = {type: "string"};
-  if (isDefined(options?.type)) {
+  if (options !== undefined && isDefined(options.type)) {
     schema = resolveSchema(resolveTypeArg(options.type), context.registry);
   }
-  if (isDefined(options?.enum)) {
+  if (options !== undefined && isDefined(options.enum)) {
     const values = enumValues(options.enum);
     schema = {type: values.every(isString) ? "string" : "integer", enum: values};
   }
@@ -578,7 +578,8 @@ function declaredBodyOf(definition: RouteLike): DeclaredBody | undefined {
     return undefined;
   }
   const options = isObject(record.args?.options) ? record.args.options : {};
-  const declaredTypes = getDesignParamTypes(definition.allControllerMetadata, definition.method.propertyKey);
+  const propertyKey = definition.method.propertyKey as string | symbol;
+  const declaredTypes = getDesignParamTypes(definition.allControllerMetadata, propertyKey);
   return {
     record,
     type: options.type,
@@ -657,13 +658,14 @@ function declaredBodySchema(
  */
 function inferBodyType(definition: RouteLike, context: OperationContext): Function | undefined {
   const controllerName = getProviderClass(definition.controller.provider)?.name ?? "Controller";
-  const methodKey = String(definition.method.propertyKey);
+  const propertyKey = definition.method.propertyKey as string | symbol;
+  const methodKey = String(propertyKey);
   const httpMethod = (definition.method.decorator?.name ?? "").toLowerCase();
   if (BODY_METHODS.indexOf(httpMethod) === -1) {
     return undefined;
   }
-  const records = definition.allControllerMetadata.filter(item => item.propertyKey === definition.method.propertyKey);
-  const types = getDesignParamTypes(definition.allControllerMetadata, definition.method.propertyKey);
+  const records = definition.allControllerMetadata.filter(item => item.propertyKey === propertyKey);
+  const types = getDesignParamTypes(definition.allControllerMetadata, propertyKey);
   const decoratedIndices = new Set(
     records.filter(item => item.type === "parameter").map(item => item.paramIndex)
   );
@@ -691,11 +693,12 @@ function buildResponses(
 ): Record<string, ResponseObject> {
   const records = findAllDecorators(methodRecords, ApiResponse);
   const contentType = resolveContentType(methodRecords, descriptorProduces);
-  const returnType = getDesignReturnType(definition.allControllerMetadata, definition.method.propertyKey);
+  const propertyKey = definition.method.propertyKey as string | symbol;
+  const returnType = getDesignReturnType(definition.allControllerMetadata, propertyKey);
   const responses: Record<string, ResponseObject> = {};
   if (records.length === 0) {
     const declaredResponse = definition.allControllerMetadata.find(item =>
-      item.decorator === ResponseSchema && item.propertyKey === definition.method.propertyKey
+      item.decorator === ResponseSchema && item.propertyKey === propertyKey
     );
     const declaredSchema = declaredResponse !== undefined ?
       schemaToJsonSchema(declaredResponse.args?.schema) :

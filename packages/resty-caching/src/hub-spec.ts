@@ -157,7 +157,7 @@ function recordingStore(clock?: () => number) {
 /**
  * The compressed flag of a payload: the high nibble, next to the format in the low one
  */
-const isCompressed = (payload: Buffer): boolean => ((payload[0] >> 4) & 1) === 1;
+const isCompressed = (payload: Buffer | undefined): boolean => payload !== undefined && ((payload[0] >> 4) & 1) === 1;
 
 describe("hub policy resolution", () => {
 
@@ -432,7 +432,7 @@ describe("hub ttl", () => {
 
     await hub.write("user", {key: () => "k"}, [], {text: "x".repeat(200)});
 
-    expect(isCompressed(await store.get(writes[0].key))).toBe(true);
+    expect(isCompressed(await store.get(writes[0].key!))).toBe(true);
   });
 
   it("should leave a value at the threshold uncompressed", async () => {
@@ -447,7 +447,7 @@ describe("hub ttl", () => {
     await hub.write("user", {key: () => "k"}, [], value);
 
     /** the threshold is exclusive: a value of exactly that size is still sent uncompressed */
-    expect(isCompressed(await store.get(writes[0].key))).toBe(false);
+    expect(isCompressed(await store.get(writes[0].key!))).toBe(false);
   });
 
   it("should not compress when compressOver is zero", async () => {
@@ -459,7 +459,7 @@ describe("hub ttl", () => {
 
     await hub.write("user", {key: () => "k"}, [], {text: "x".repeat(5000)});
 
-    expect(isCompressed(await store.get(writes[0].key))).toBe(false);
+    expect(isCompressed(await store.get(writes[0].key!))).toBe(false);
   });
 });
 

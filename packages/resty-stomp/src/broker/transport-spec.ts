@@ -65,13 +65,13 @@ class Client {
 
   async next(timeout = 4000): Promise<StompFrame> {
     if (this.received.length > 0) {
-      return this.received.shift();
+      return this.received.shift()!;
     }
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("timed out waiting for a frame")), timeout);
       this.waiters.push(() => {
         clearTimeout(timer);
-        resolve(this.received.shift());
+        resolve(this.received.shift()!);
       });
     });
   }

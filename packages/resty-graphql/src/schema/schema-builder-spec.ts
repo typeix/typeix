@@ -54,7 +54,7 @@ class LibraryResolver {
   @Query(() => Author, {nullable: true, description: "One author"})
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   author(@Args("id") id: string): Author {
-    return null;
+    return null as any;
   }
 
   @Query(() => [Author])
@@ -65,7 +65,7 @@ class LibraryResolver {
   @Mutation(() => Book)
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   createBook(@Args() input: CreateBookInput): Book {
-    return null;
+    return null as any;
   }
 }
 
@@ -74,12 +74,12 @@ class BrokenResolver {
 
   @Query(() => Author)
   working(): Author {
-    return null;
+    return null as any;
   }
 
   @Query()
   notWorking(): Promise<Author> {
-    return null;
+    return null as any;
   }
 }
 
@@ -174,7 +174,7 @@ describe("schema-builder", () => {
     class MutationOnly {
       @Mutation(() => Author)
       create(): Author {
-        return null;
+        return null as any;
       }
     }
     @Module({providers: [MutationOnly], controllers: []})

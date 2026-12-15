@@ -61,6 +61,13 @@ export class RouteRegistry {
   private revision = 0;
 
   /**
+   * Monotonic counter bumped whenever descriptors change.
+   */
+  get version(): number {
+    return this.revision;
+  }
+
+  /**
    * Register or replace the descriptors of one source.
    *
    * A second call for the same source replaces its previous descriptors, so a protocol mounted
@@ -89,13 +96,6 @@ export class RouteRegistry {
    */
   all(): Array<RouteDescriptor> {
     return this.descriptors.slice();
-  }
-
-  /**
-   * Monotonic counter bumped whenever descriptors change.
-   */
-  get version(): number {
-    return this.revision;
   }
 
   private rebuild(): void {

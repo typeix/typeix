@@ -173,13 +173,13 @@ export function buildSchema(
         continue;
       }
       try {
-        const plan = buildArgumentPlan(definition.resolverClass, record.propertyKey, registry);
+        const plan = buildArgumentPlan(definition.resolverClass, record.propertyKey as string | symbol, registry);
         target[name] = {
           type: outputTypeOf(definition, record, registry),
           args: plan.argDefinitions,
           description: args.description,
           deprecationReason: args.deprecationReason,
-          resolve: createFieldResolver(definition, record.propertyKey, plan, options)
+          resolve: createFieldResolver(definition, record.propertyKey as string | symbol, plan, options)
         };
       } catch (e) {
         diagnostics.error("operation", `${resolverName}.${String(record.propertyKey)}: ${(e as Error).message}`);
@@ -197,14 +197,14 @@ export function buildSchema(
         continue;
       }
       try {
-        const plan = buildArgumentPlan(definition.resolverClass, record.propertyKey, registry);
+        const plan = buildArgumentPlan(definition.resolverClass, record.propertyKey as string | symbol, registry);
         registry.registerOutput(parentClass);
         registry.registerFieldResolver(parentClass, fieldName, {
           type: outputTypeOf(definition, record, registry),
           args: plan.argDefinitions,
           description: args.description,
           deprecationReason: args.deprecationReason,
-          resolve: createFieldResolver(definition, record.propertyKey, plan, options)
+          resolve: createFieldResolver(definition, record.propertyKey as string | symbol, plan, options)
         });
         fieldCount++;
       } catch (e) {

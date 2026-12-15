@@ -1,6 +1,9 @@
 import {createServer} from "http";
 import {AddressInfo} from "net";
-import {Client, IMessage, StompSubscription} from "@stomp/stompjs";
+type Client = any;
+type IMessage = any;
+type StompSubscription = any;
+const stompjs: any = require("@stomp/stompjs");
 import {Inject, pipeServer, RootModule} from "@typeix/resty";
 import {Destination, FrameBody, OnConnect, StompController} from "../decorators";
 import {StompHub, StompLink} from "../session";
@@ -62,7 +65,7 @@ describe("interop with a real @stomp/stompjs client", () => {
   });
 
   function clientOf(): Client {
-    return new Client({
+    return new stompjs.Client({
       brokerURL: `ws://127.0.0.1:${port}/interop`,
       reconnectDelay: 0,
       heartbeatIncoming: 0,

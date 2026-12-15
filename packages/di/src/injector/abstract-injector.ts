@@ -8,7 +8,7 @@ import {isArray, isDefined, isTruthy, isUndefined} from "@typeix/utils";
 interface InjectorImpl {
   getInjectorsByProvider(provider: IProvider): Array<InjectorImpl>;
   getChildren(): Array<InjectorImpl>;
-  getParent(): InjectorImpl;
+  getParent(): InjectorImpl | undefined;
   setParent(injector: InjectorImpl): void;
   removeChild(injector: InjectorImpl): boolean;
   get(provider: string, Class?: IProvider): any;
@@ -18,7 +18,7 @@ interface InjectorImpl {
  * Main injector logic
  */
 export abstract class AbstractInjector<T extends InjectorImpl> implements InjectorImpl {
-  protected _name: string;
+  protected _name?: string | null;
   protected _providers: ProviderList;
   protected _children: Array<InjectorImpl> = [];
   /**
@@ -123,7 +123,7 @@ export abstract class AbstractInjector<T extends InjectorImpl> implements Inject
    * Get parent injector
    * @returns {InjectorImpl}
    */
-  getParent(): T {
+  getParent(): T | undefined {
     return this._parent;
   }
 

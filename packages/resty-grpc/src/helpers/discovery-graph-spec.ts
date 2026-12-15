@@ -78,7 +78,7 @@ describe("discovery against a real module graph", () => {
     }
     const {moduleInjector} = await createModuleInjector(Application);
     const {definitions} = getGrpcDefinitions(moduleInjector);
-    const vault = definitions.find(item => item.service === "vault.VaultService");
+    const vault = definitions.find(item => item.service === "vault.VaultService")!;
     expect(vault.providers).toHaveLength(1);
     expect(vault.interceptors).toEqual([]);
   });

@@ -50,7 +50,7 @@ export function scanRoutes(RootModule: Function): Array<RouteLike> {
         if (record.type !== "method" && record.type !== "static") {
           continue;
         }
-        if (REST_DECORATORS.indexOf(record.decorator) === -1) {
+        if (record.decorator === undefined || REST_DECORATORS.indexOf(record.decorator) === -1) {
           continue;
         }
         result.push({

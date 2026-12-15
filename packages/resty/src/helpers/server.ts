@@ -67,7 +67,7 @@ export function getMethodParams(allMetadata: Array<IMetadata>, methodName: strin
   allMetadata.filter(item => item.propertyKey === methodName && item.type === "parameter").forEach(item => {
     if (isDefined(item.args.token)) {
       if (actionParams.length > 0) {
-        actionParams.splice(item.paramIndex, 1, item.args.token);
+        actionParams.splice(item.paramIndex ?? actionParams.length, 1, item.args.token);
       } else {
         actionParams.push(item.args.token);
       }
@@ -113,19 +113,20 @@ export function createRouteDefinition(
   const controllerProvider = verifyProvider(controller);
   const allControllerMetadata = Injector.Sync.getAllMetadataForTarget(controllerProvider);
   const controllerMetadata: IControllerMetadata = allControllerMetadata.find(item => item.decorator === Controller)?.args;
-  const methodDecorator: IMetadata = allControllerMetadata.find(item =>
+  const methodDecorator: IMetadata | undefined = allControllerMetadata.find(item =>
     item.propertyKey === method.name && item.type === "method" && item.decorator === method.decorator
   );
-  if (isUndefined(methodDecorator)) {
+  if (methodDecorator === undefined) {
     throw new RouterError(
       `${method.name.toUpperCase()} decorator must be defined on controller ${controllerProvider.provide.name}`,
       500
     );
   }
+  const moduleProvider = isFalsy(module) || module === undefined ? undefined : verifyProvider(module);
   return {
-    module: isFalsy(module) ? null : {
-      provider: verifyProvider(module),
-      metadata: getClassMetadata(Module, verifyProvider(module).provide)?.args
+    module: moduleProvider === undefined ? undefined : {
+      provider: moduleProvider,
+      metadata: getClassMetadata(Module, moduleProvider.provide)?.args
     },
     controller: {
       provider: controllerProvider,
@@ -149,7 +150,7 @@ export function createRouteDefinition(
 export function getRouteDefinitions(moduleInjector: SyncModuleInjector | ModuleInjector): Array<RouteDefinition> {
   let routeDefinitions: Array<RouteDefinition> = [];
   moduleInjector.getAllMetadata().forEach((moduleMetadata: IModuleMetadata, module: Function) => {
-    verifyProviders(moduleMetadata.controllers)
+    verifyProviders(moduleMetadata.controllers ?? [])
       .filter((provider: IProvider) => Injector.Sync.getAllMetadataForTarget(provider).find(item => item.decorator === Controller))
       .forEach((provider: IProvider) => {
         let allControllerMetadata = Injector.Sync.getAllMetadataForTarget(provider);
@@ -181,11 +182,13 @@ export function getRouteDefinitions(moduleInjector: SyncModuleInjector | ModuleI
  * @param modulePath
  */
 export function getRoutePath(definition: RouteDefinition, modulePath = "/"): string {
-  return `/${[].concat(modulePath?.split("/"))
-    .concat(definition.controller.metadata.path?.split("/"))
-    .concat(definition.method.args.path?.split("/"))
-    .filter(isTruthy)
-    .join("/")}`;
+  const parts: Array<any> = [];
+  for (const value of [modulePath, definition.controller.metadata.path, definition.method.args.path]) {
+    if (typeof value === "string") {
+      parts.push(...value.split("/"));
+    }
+  }
+  return `/${parts.filter(isTruthy).join("/")}`;
 }
 
 /**
@@ -457,8 +460,9 @@ async function applyHandler(
  * @param config
  */
 export function createRouteHandler(routeDefinition: RouteDefinition, config?: ServerConfig): IRouteHandler {
-  const actionParams = getMethodParams(routeDefinition.allControllerMetadata, routeDefinition.method.propertyKey);
-  const controllerProviders = verifyProviders(routeDefinition.controller.metadata.providers);
+  const methodKey = routeDefinition.method.propertyKey as string | symbol;
+  const actionParams = getMethodParams(routeDefinition.allControllerMetadata, methodKey);
+  const controllerProviders = verifyProviders(routeDefinition.controller.metadata.providers ?? []);
   /**
    * Global interceptors run first, so they wrap everything a controller or method adds.
    * This is the hook a security filter chain uses to cover every route, including the ones
@@ -469,7 +473,8 @@ export function createRouteHandler(routeDefinition: RouteDefinition, config?: Se
   verifyProviders(routeDefinition.controller.metadata.interceptors ?? [])
     .forEach(item => interceptors.push({provider: item, args: {}}));
   routeDefinition.allControllerMetadata.filter(item =>
-    REQUEST_INTERCEPTORS.has(item.decorator) && item.propertyKey === routeDefinition.method.propertyKey
+    item.decorator !== undefined && REQUEST_INTERCEPTORS.has(item.decorator) &&
+    item.propertyKey === routeDefinition.method.propertyKey
   ).forEach(item => interceptors.push({
     provider: verifyProvider(item.args.Class),
     args: item.args.args
@@ -487,7 +492,7 @@ export function createRouteHandler(routeDefinition: RouteDefinition, config?: Se
     token: item.args.token,
     type: getDeclaredParamTypes(
       routeDefinition.allControllerMetadata,
-      routeDefinition.method.propertyKey
+      methodKey
     )[item.paramIndex as number],
     options: item.args.options
   }));
@@ -498,7 +503,7 @@ export function createRouteHandler(routeDefinition: RouteDefinition, config?: Se
     token: item.args.token,
     type: getDeclaredParamTypes(
       routeDefinition.allControllerMetadata,
-      routeDefinition.method.propertyKey
+      methodKey
     )[item.paramIndex as number],
     options: item.args.options
   }));
@@ -515,7 +520,7 @@ export function createRouteHandler(routeDefinition: RouteDefinition, config?: Se
     );
     const routeInfo = {
       controller: routeDefinition.controller.provider?.provide?.name,
-      handler: String(routeDefinition.method.propertyKey),
+      handler: String(methodKey),
       method: String(routeDefinition.method.decorator?.name ?? "").toUpperCase(),
       path: route.path
     };
@@ -528,7 +533,7 @@ export function createRouteHandler(routeDefinition: RouteDefinition, config?: Se
       handlerInjector.set(ROUTE_INFO, routeInfo);
     }
     const executor = new Executor(actionParams, handlerInjector, async (...handlerArgs: any[]) =>
-      await Reflect.get(instance, routeDefinition.method.propertyKey).apply(
+      await Reflect.get(instance, methodKey).apply(
         instance,
         handlerArgs
       )

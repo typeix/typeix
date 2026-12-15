@@ -192,7 +192,6 @@ export async function createModuleInjector(
  * Use httpServer function to httpServer an Module.
  */
 export async function pipeServer(server: Server, Class: Function, config?: ServerConfig): Promise<SyncModuleInjector | ModuleInjector> {
-  const MODULE_INJECTOR = "@typeix:moduleInjector";
   const {moduleInjector, config: effectiveConfig} = await createModuleInjector(Class, config);
   const routeDefinitions = getRouteDefinitions(moduleInjector);
   const injector = moduleInjector.getInjector(Class);
@@ -209,9 +208,11 @@ export async function pipeServer(server: Server, Class: Function, config?: Serve
    */
   const logRoutes = logger.isLevelEnabled("info");
   for (const def of routeDefinitions) {
-    const routeInjector = moduleInjector.getInjector(def.module.provider);
-    const path = getRoutePath(def, def.module.metadata.path);
-    const method = def.method.decorator === OnError ? Router.ERROR : def.method.decorator.name;
+    const routeInjector = def.module === undefined ?
+      injector :
+      moduleInjector.getInjector(def.module.provider);
+    const path = getRoutePath(def, def.module?.metadata?.path);
+    const method = def.method.decorator === OnError ? Router.ERROR : String(def.method.decorator?.name ?? "");
     if (logRoutes) {
       logger.debug(`Router.add ${path} for controller ${def.controller.provider.provide.name} on method ${method}`);
     }

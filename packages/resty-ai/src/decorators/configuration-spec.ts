@@ -31,8 +31,8 @@ describe("@AIConfiguration", () => {
     }
 
     config.default = "a>2";
-    config.providers.push({name: "late", type: "openai"});
-    expect(aiConfigurationOf(Configured).default).toBe("a>1");
+    config.providers!.push({name: "late", type: "openai"});
+    expect(aiConfigurationOf(Configured)!.default).toBe("a>1");
   });
 
   it("should refuse a configuration that is not an object", () => {

@@ -50,7 +50,7 @@ export class Injector extends AbstractInjector<Injector> {
    * @returns {Injector}
    */
   static async createAndResolve(Class: MixedProvider, providers: Array<MixedProvider>): Promise<Injector> {
-    const injector = new Injector(null, []);
+    const injector = new Injector(undefined, []);
     const provider = verifyProvider(Class);
     injector.setName(provider);
     await injector.createAndResolve(provider, verifyProviders(providers));
@@ -95,7 +95,7 @@ export class Injector extends AbstractInjector<Injector> {
     }
     this.set(
       provider.provide,
-      await (<IProvider>provider).useFactory.apply(
+      await (provider.useFactory as Function).apply(
         null,
         isArray(provider.providers) ? verifyProviders(provider.providers).map(item => this.get(item.provide)) : []
       )
@@ -118,18 +118,20 @@ export class Injector extends AbstractInjector<Injector> {
     // get providers for constructor
     const args = SyncInjector.getProviders(provider);
     // create instance
-    const instance = Reflect.construct(
-      provider.useClass,
+    const instance: any = Reflect.construct(
+      provider.useClass as Function,
       isArray(args) ? args.map(item => this.get(isDefined(item.provide) ? item.provide : item, item)) : []
     );
     // set inject providers on instance
     const metadata = SyncInjector.getAllMetadataForTarget(provider);
     const decorators: Array<Function> = [Inject, CreateProvider];
-    const properties = metadata.filter(item => item.type === "property" && decorators.includes(item.decorator));
+    const properties = metadata.filter(item =>
+      item.type === "property" && item.decorator !== undefined && decorators.includes(item.decorator)
+    );
     for (const item of properties) {
       const token = isUndefined(item.args.token) ? item.designType : item.args.token;
       const isMutable = item.args.isMutable;
-      const propertyKey = item.propertyKey;
+      const propertyKey = item.propertyKey as string | symbol;
       const isCreateProvider = item.decorator === CreateProvider && !this.has(token);
       const value = isCreateProvider ? await this.createAndResolve(token, []) : this.get(token, provider);
       Reflect.defineProperty(instance, propertyKey, {

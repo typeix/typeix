@@ -314,7 +314,7 @@ export class Router {
      * method, which keeps "first rule wins" exact.
      */
     const routes = this.methodIndex === undefined ?
-      this.resolvedRoutes :
+      (this.resolvedRoutes ?? []) :
       (this.methodIndex.get(method) ?? []);
     for (const route of routes) {
       /** rules are async by contract, a custom rule may resolve its route dynamically */
@@ -565,7 +565,12 @@ export class Router {
     context?: GlobalMiddlewareContext
   ): Promise<any> {
     try {
-      let route: IResolvedRoute = await this.parseRequest(injector, request.url, !!error ? Router.ERROR : request.method, request.headers);
+      let route: IResolvedRoute = await this.parseRequest(
+        injector,
+        request.url ?? "/",
+        !!error ? Router.ERROR : (request.method ?? ""),
+        request.headers
+      );
       if (!injector.has(ResolvedRoute)) {
         injector.set(ResolvedRoute, route);
       }
@@ -637,7 +642,7 @@ export class Router {
       }
       let result = JSON.stringify({
         message: error.getMessage(),
-        stack: error.stack.split("\n"),
+        stack: (error.stack ?? "").split("\n"),
         request: {
           method: request.method,
           url: request.url,

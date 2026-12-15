@@ -113,7 +113,10 @@ export function buildToolSet(sdk: any, options: AiToolSetOptions): Record<string
  */
 export function filterTools(tools: Record<string, any> | undefined, only?: Array<string>): Record<string, any> {
   const result: Record<string, any> = {};
-  for (const name of Object.keys(tools ?? {})) {
+  if (tools === undefined) {
+    return result;
+  }
+  for (const name of Object.keys(tools)) {
     if (only === undefined || only.indexOf(name) !== -1) {
       result[name] = tools[name];
     }

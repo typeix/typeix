@@ -1,6 +1,7 @@
 import {Injector, verifyProviders} from "@typeix/di";
 import {getTelemetry, runInTelemetrySpan} from "@typeix/resty";
 import {CommitStrategy, KafkaConfig, RetryPolicy} from "../decorators/configuration";
+import {Deserializer} from "../decorators/configuration";
 import {KafkaContext} from "../decorators/params";
 import {KafkaDefinition, KafkaHandler} from "../helpers/discovery";
 import {decode, deserializerOf} from "../helpers/decode";
@@ -131,7 +132,7 @@ export class KafkaGroup implements KafkaHealthSource {
   private ready: Promise<void> = Promise.resolve();
   private failure?: Error;
   private stopped = false;
-  private readonly deserializer: (value: Buffer | null, message: KafkaMessage) => unknown;
+  private readonly deserializer: Deserializer;
   private readonly commitStrategy: CommitStrategy;
   private readonly retry: RetryPolicy | undefined;
   /** the producer a dead letter is published through, connected on first use */
@@ -440,12 +441,13 @@ export class KafkaGroup implements KafkaHealthSource {
       return;
     }
     try {
-      const args = resolveArguments(instance.injector, definition.allMetadata, hook.propertyKey, {
+      const hookKey = hook.propertyKey as string | symbol;
+      const args = resolveArguments(instance.injector, definition.allMetadata, hookKey, {
         message,
         failure: error,
         context: this.contextOf(message)
       });
-      await Reflect.get(instance.controller, hook.propertyKey).apply(instance.controller, args);
+      await Reflect.get(instance.controller, hookKey).apply(instance.controller, args);
     } catch (hookError) {
       this.dependencies.logger?.error?.(
         `kafka group "${this.groupId}": @OnKafkaError on ${nameOf(definition)} threw: ${messageOf(hookError)}`

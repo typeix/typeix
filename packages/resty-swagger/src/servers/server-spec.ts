@@ -40,7 +40,7 @@ function fetchUrl(url: string): Promise<HttpResult> {
       const chunks: Array<Buffer> = [];
       response.on("data", chunk => chunks.push(chunk));
       response.on("end", () => resolve({
-        status: response.statusCode,
+        status: response.statusCode!,
         body: Buffer.concat(chunks).toString("utf8"),
         headers: response.headers
       }));
@@ -120,7 +120,7 @@ describe("pipeSwagger", () => {
   });
 
   it("should expose the generated document", () => {
-    const document = getSwaggerDocument(WidgetsApp);
+    const document = getSwaggerDocument(WidgetsApp)!;
     expect(document).toBeDefined();
     expect(Object.keys(document.paths)).toEqual(["/widgets"]);
     expect(getSwaggerDocument(WidgetsApp, "/unknown")).toBeUndefined();
@@ -129,13 +129,13 @@ describe("pipeSwagger", () => {
   it("should match the static scanner and the runtime route definitions", () => {
     const staticDocument = SwaggerModule.createDocument(WidgetsApp);
     const injectorDocument = SwaggerModule.createDocumentFromInjector(moduleInjector);
-    const runtimePaths = Object.keys(getSwaggerDocument(WidgetsApp).paths).sort();
+    const runtimePaths = Object.keys(getSwaggerDocument(WidgetsApp)!.paths).sort();
     expect(Object.keys(staticDocument.paths).sort()).toEqual(runtimePaths);
     expect(Object.keys(injectorDocument.paths).sort()).toEqual(runtimePaths);
   });
 
   it("should register a second mount path programmatically", async () => {
-    SwaggerModule.setup("/api-docs", moduleInjector.getInjector(WidgetsApp), getSwaggerDocument(WidgetsApp), {
+    SwaggerModule.setup("/api-docs", moduleInjector.getInjector(WidgetsApp), getSwaggerDocument(WidgetsApp)!, {
       ui: "none"
     });
     const response = await fetchUrl(`http://localhost:${port}/api-docs/openapi.json`);

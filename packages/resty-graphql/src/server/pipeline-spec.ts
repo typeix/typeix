@@ -54,7 +54,7 @@ function post(port: number, path: string, body: any): Promise<{status: number; b
       const chunks: Array<Buffer> = [];
       response.on("data", chunk => chunks.push(chunk));
       response.on("end", () => resolve({
-        status: response.statusCode,
+        status: response.statusCode!,
         body: Buffer.concat(chunks).toString("utf8")
       }));
     });
@@ -110,7 +110,7 @@ describe("graphql endpoint pipeline", () => {
         const chunks: Array<Buffer> = [];
         response2.on("data", chunk => chunks.push(chunk));
         response2.on("end", () => resolve({
-          status: response2.statusCode,
+          status: response2.statusCode!,
           body: Buffer.concat(chunks).toString("utf8")
         }));
       });

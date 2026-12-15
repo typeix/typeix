@@ -93,7 +93,7 @@ function bindingOf(
     const injectRecord = record?.decorator === Inject ? record : undefined;
     return {
       kind: "inject",
-      token: isDefined(injectRecord?.args?.token) ? injectRecord.args.token : paramType
+      token: injectRecord !== undefined && isDefined(injectRecord.args?.token) ? injectRecord.args.token : paramType
     };
   }
   if (record.decorator === Parent) {

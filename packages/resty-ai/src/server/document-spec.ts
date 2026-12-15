@@ -51,7 +51,7 @@ describe("AI route document definitions", () => {
     expect(definitions).toHaveLength(3);
     expect(definitions.map(item => item.path)).toEqual(["/agent/support", "/agent/hidden", "/agent/label"]);
     for (const definition of definitions) {
-      expect(definition.method.decorator.name).toBe("POST");
+      expect(definition.method.decorator!.name).toBe("POST");
       expect(definition.method.type).toBe("method");
       expect(typeof definition.method.propertyKey).toBe("string");
     }
@@ -63,8 +63,8 @@ describe("AI route document definitions", () => {
       .toBe(true);
     expect(support.controller.metadata.path).toBe("/agent");
     expect(support.controller.provider.provide).toBe(AgentController);
-    expect(support.module.provider.provide).toBe(FeatureModule);
-    expect(support.module.metadata.controllers).toContain(AgentController);
+    expect(support.module!.provider.provide).toBe(FeatureModule);
+    expect(support.module!.metadata.controllers).toContain(AgentController);
   });
 
   it("should document the routes, honouring @ApiOperation, @Body and @ApiExcludeEndpoint", () => {

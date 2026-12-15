@@ -79,8 +79,8 @@ describe("inferMethods", () => {
     const {moduleInjector} = await createModuleInjector(MixedApplication);
     const {definitions} = getGrpcDefinitions(moduleInjector);
     validateDefinitions(definitions, protos.services, {inferMethods: true});
-    const sayHello = definitions[0].handlers.find(item => item.propertyKey === "sayHello");
-    const whoami = definitions[0].handlers.find(item => item.propertyKey === "whoami");
+    const sayHello = definitions[0].handlers.find(item => item.propertyKey === "sayHello")!;
+    const whoami = definitions[0].handlers.find(item => item.propertyKey === "whoami")!;
     expect(sayHello.inferred).toBeUndefined();
     expect(whoami.inferred).toBe(true);
   });

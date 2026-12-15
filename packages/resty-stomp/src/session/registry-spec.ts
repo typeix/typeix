@@ -88,7 +88,7 @@ describe("DestinationRegistry", () => {
      * A literal destination always wins, whatever the declaration order: otherwise a catch-all
      * declared above it would make the specific handler unreachable.
      */
-    expect(registry.resolve("/app/chat.send").handler).toBe(exact);
+    expect(registry.resolve("/app/chat.send")!.handler).toBe(exact);
   });
 
   it("should fall back to patterns in declaration order", () => {
@@ -97,13 +97,13 @@ describe("DestinationRegistry", () => {
     const second = {name: "second"};
     registry.add("/app/**", first);
     registry.add("/app/**", second);
-    expect(registry.resolve("/app/other").handler).toBe(first);
+    expect(registry.resolve("/app/other")!.handler).toBe(first);
   });
 
   it("should capture parameters through the registry", () => {
     const registry = new DestinationRegistry();
     registry.add("/app/rooms/<room>", {name: "room"});
-    expect(registry.resolve("/app/rooms/red").params).toEqual({room: "red"});
+    expect(registry.resolve("/app/rooms/red")!.params).toEqual({room: "red"});
   });
 
   it("should return null for an unknown destination", () => {

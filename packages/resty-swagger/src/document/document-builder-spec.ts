@@ -69,40 +69,40 @@ class UsersController {
   @ApiResponse({status: 200, description: "User found", type: UserDto})
   @ApiResponse({status: 404, description: "User not found"})
   findById(@PathParam("id") id: number): UserDto {
-    return null;
+    return null as any;
   }
 
   @GET("/<slug:([a-z-]+)>")
   @ApiResponse({status: 200, type: UserDto})
   findBySlug(@PathParam("slug") slug: string): UserDto {
-    return null;
+    return null as any;
   }
 
   @POST()
   @ApiBody({type: CreateUserDto, description: "New user"})
   @ApiResponse({status: 201, type: UserDto})
   create(body: CreateUserDto): UserDto {
-    return null;
+    return null as any;
   }
 
   @POST("/inferred")
   createInferred(payload: CreateUserDto, @Inject() service: UserService): UserDto {
-    return null;
+    return null as any;
   }
 
   @POST("/declared-body")
   createDeclared(@Body() payload: CreateUserDto): UserDto {
-    return null;
+    return null as any;
   }
 
   @POST("/declared-body-typed")
   createDeclaredTyped(@Body({type: CreateUserDto}) payload: any): UserDto {
-    return null;
+    return null as any;
   }
 
   @POST("/declared-body-list")
   createDeclaredList(@Body({type: [LineDto]}) payload: LineDto[]): UserDto {
-    return null;
+    return null as any;
   }
 
   @POST("/declared-body-raw")
@@ -113,12 +113,12 @@ class UsersController {
 
   @POST("/declared-body-optional")
   createOptional(@Body({required: false}) payload: CreateUserDto): UserDto {
-    return null;
+    return null as any;
   }
 
   @POST("/declared-body-untyped")
   createUntyped(@Body() payload: any): UserDto {
-    return null;
+    return null as any;
   }
 
   @POST("/declared-body-number")
@@ -128,12 +128,12 @@ class UsersController {
 
   @PUT("/declared-put")
   replaceDeclared(@Body() payload: CreateUserDto): UserDto {
-    return null;
+    return null as any;
   }
 
   @PATCH("/declared-patch")
   patchDeclared(@Body() payload: CreateUserDto): UserDto {
-    return null;
+    return null as any;
   }
 
   @DELETE("/declared-delete")
@@ -143,7 +143,7 @@ class UsersController {
 
   @GET("/declared-get")
   getDeclared(@Body() payload: CreateUserDto): UserDto {
-    return null;
+    return null as any;
   }
 
   @DELETE("/inferred-delete")
@@ -153,13 +153,13 @@ class UsersController {
 
   @POST("/declared-body-explicit-list")
   createExplicitList(@Body({type: [CreateUserDto]}) payload: CreateUserDto[]): UserDto {
-    return null;
+    return null as any;
   }
 
   @PUT("/<id>")
   @ApiBearerAuth()
   update(@PathParam("id") id: string, payload: CreateUserDto): UserDto {
-    return null;
+    return null as any;
   }
 
   @GET("/search")
@@ -552,6 +552,6 @@ describe("document-builder", () => {
     const plain = buildDocument([manualDefinition({name: "GET"}, "/x")], {
       securitySchemes: {bearer: {type: "http", scheme: "bearer"}}
     });
-    expect(plain.components.securitySchemes.bearer).toEqual({type: "http", scheme: "bearer"});
+    expect(plain.components!.securitySchemes!.bearer).toEqual({type: "http", scheme: "bearer"});
   });
 });

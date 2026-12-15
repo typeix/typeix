@@ -48,7 +48,7 @@ describe("loadProtos", () => {
   it("should index a unary service", () => {
     const {services, files} = loadProtos("hello.proto", {}, FIXTURES);
     expect(files).toHaveLength(1);
-    const service = services.get("hello.HelloService");
+    const service = services.get("hello.HelloService")!;
     expect(service).toBeDefined();
     expect(describeMethods(service)).toBe("SayHello, Whoami");
     const sayHello = service.methods.get("sayHello") ?? [...service.methods.values()][0];
@@ -59,7 +59,7 @@ describe("loadProtos", () => {
 
   it("should index all four rpc shapes", () => {
     const {services} = loadProtos("vault.proto", {}, FIXTURES);
-    const vault = services.get("vault.VaultService");
+    const vault = services.get("vault.VaultService")!;
     const byName = new Map([...vault.methods.values()].map(item => [item.name, item]));
     expect(byName.get("Stats")).toMatchObject({requestStream: false, responseStream: false});
     expect(byName.get("Upload")).toMatchObject({requestStream: true, responseStream: false});

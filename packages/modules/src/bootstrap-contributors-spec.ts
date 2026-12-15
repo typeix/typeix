@@ -140,7 +140,7 @@ describe("bootstrap phases", () => {
 
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(ApplicationModule, []);
 
-    expect(injector.getSharedInjector().get(Built).value).toBe(7);
+    expect(injector.getSharedInjector()!.get(Built).value).toBe(7);
   });
 
   it("should run a contributor that returns nothing without installing anything", async () => {
@@ -227,7 +227,7 @@ describe("contributor ownership", () => {
 
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(ApplicationModule, []);
 
-    expect(injector.getSharedInjector().get(Engine)).toEqual({owner: "application"});
+    expect(injector.getSharedInjector()!.get(Engine)).toEqual({owner: "application"});
   });
 
   it("should let a later phase refine a value an earlier phase published", async () => {
@@ -244,7 +244,7 @@ describe("contributor ownership", () => {
 
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(ApplicationModule, []);
 
-    expect(injector.getSharedInjector().get(Engine)).toEqual({phase: "after-graph"});
+    expect(injector.getSharedInjector()!.get(Engine)).toEqual({phase: "after-graph"});
   });
 
   it("should build a refinement against what the shared injector already provides", async () => {
@@ -271,8 +271,8 @@ describe("contributor ownership", () => {
 
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(ApplicationModule, []);
 
-    const engine: Engine = injector.getSharedInjector().get(Engine);
-    expect(engine.dependency).toBe(injector.getSharedInjector().get(Dependency));
+    const engine: Engine = injector.getSharedInjector()!.get(Engine);
+    expect(engine.dependency).toBe(injector.getSharedInjector()!.get(Dependency));
   });
 
   it("should never let a contribution replace a declaration", async () => {
@@ -289,7 +289,7 @@ describe("contributor ownership", () => {
 
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(ApplicationModule, []);
 
-    expect(injector.getSharedInjector().get(Engine)).toEqual({owner: "declared"});
+    expect(injector.getSharedInjector()!.get(Engine)).toEqual({owner: "declared"});
   });
 
   it("should build a refinement dependency that nothing shared provides", async () => {
@@ -316,7 +316,7 @@ describe("contributor ownership", () => {
 
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(ApplicationModule, []);
 
-    const engine: Engine = injector.getSharedInjector().get(Engine);
+    const engine: Engine = injector.getSharedInjector()!.get(Engine);
     expect(engine).toBeInstanceOf(Engine);
     expect(engine.dependency).toBeInstanceOf(LocalDependency);
   });
@@ -362,7 +362,7 @@ describe("contributor ownership", () => {
 
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(ApplicationModule, []);
 
-    expect(injector.getSharedInjector().get(Registry)).toBeInstanceOf(Registry);
+    expect(injector.getSharedInjector()!.get(Registry)).toBeInstanceOf(Registry);
   });
 
   it("should accumulate contributors added by two decorators on one class", () => {
@@ -399,8 +399,8 @@ describe("contributor ownership", () => {
     const first: ModuleInjector = await ModuleInjector.createAndResolve(FirstApp, []);
     const second: ModuleInjector = await ModuleInjector.createAndResolve(SecondApp, []);
 
-    expect(first.getSharedInjector().get(Engine)).toEqual({owner: "first"});
-    expect(second.getSharedInjector().has(Engine)).toBe(false);
+    expect(first.getSharedInjector()!.get(Engine)).toEqual({owner: "first"});
+    expect(second.getSharedInjector()!.has(Engine)).toBe(false);
   });
 });
 
@@ -457,7 +457,7 @@ describe("contributed interceptors", () => {
 
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(ApplicationModule, []);
 
-    expect(injector.getSharedInjector().get(Engine)).toBeInstanceOf(Engine);
+    expect(injector.getSharedInjector()!.get(Engine)).toBeInstanceOf(Engine);
     expect(injector.getBootstrapContributions().interceptors.length).toBe(1);
     expect(injector.getBootstrapContributions().providers.length).toBe(1);
   });
@@ -521,7 +521,7 @@ describe("sync injector contributors", () => {
 
     const injector = SyncModuleInjector.createAndResolve(ApplicationModule, []);
 
-    expect(injector.getSharedInjector().get(Engine)).toBeInstanceOf(Engine);
+    expect(injector.getSharedInjector()!.get(Engine)).toBeInstanceOf(Engine);
     expect(injector.getBootstrapContributions().interceptors.length).toBe(1);
   });
 
@@ -545,7 +545,7 @@ describe("sync injector contributors", () => {
 
     const injector = SyncModuleInjector.createAndResolve(ApplicationModule, []);
 
-    expect(injector.getSharedInjector().get(Engine)).toEqual({phase: "after", owner: "application"});
+    expect(injector.getSharedInjector()!.get(Engine)).toEqual({phase: "after", owner: "application"});
   });
 
   it("should never let a contribution replace a declaration", () => {
@@ -561,7 +561,7 @@ describe("sync injector contributors", () => {
 
     const injector = SyncModuleInjector.createAndResolve(ApplicationModule, []);
 
-    expect(injector.getSharedInjector().get(Engine)).toEqual({owner: "declared"});
+    expect(injector.getSharedInjector()!.get(Engine)).toEqual({owner: "declared"});
   });
 
   it("should build a refinement dependency that nothing shared provides", () => {
@@ -587,7 +587,7 @@ describe("sync injector contributors", () => {
 
     const injector = SyncModuleInjector.createAndResolve(ApplicationModule, []);
 
-    const engine: Engine = injector.getSharedInjector().get(Engine);
+    const engine: Engine = injector.getSharedInjector()!.get(Engine);
     expect(engine).toBeInstanceOf(Engine);
     expect(engine.dependency).toBeInstanceOf(LocalDependency);
   });
@@ -616,8 +616,8 @@ describe("sync injector contributors", () => {
 
     const injector = SyncModuleInjector.createAndResolve(ApplicationModule, []);
 
-    const engine: Engine = injector.getSharedInjector().get(Engine);
-    expect(engine.dependency).toBe(injector.getSharedInjector().get(Dependency));
+    const engine: Engine = injector.getSharedInjector()!.get(Engine);
+    expect(engine.dependency).toBe(injector.getSharedInjector()!.get(Dependency));
   });
 
   it("should refuse a promise instead of storing it as a provider value", () => {

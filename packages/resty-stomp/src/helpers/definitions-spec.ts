@@ -2,6 +2,7 @@ import {Controller, pipeServer, RootModule} from "@typeix/resty";
 import {Destination, StompController} from "../decorators";
 import {StompHub} from "../session";
 import {getStompDefinitions} from "./server";
+import {pipeStomp} from "../servers/server";
 
 /**
  * A module injector for a root module, without piping a server.
@@ -42,7 +43,7 @@ describe("controller discovery", () => {
     const [definition] = getStompDefinitions(createModuleInjector(Application));
     expect(definition.destinations).toHaveLength(1);
     expect(definition.controller.metadata.path).toBe("/one");
-    expect(definition.module.provider).toBeTruthy();
+    expect(definition.module!.provider).toBeTruthy();
   });
 
   it("should report the same destination declared twice", () => {
@@ -103,7 +104,6 @@ describe("controller discovery", () => {
     @RootModule({shared_providers: [{provide: StompHub, useValue: custom}], controllers: []})
     class Application {
     }
-    const {pipeStomp} = await import("../servers/server");
     const server = (await import("http")).createServer();
     await pipeServer(server, Application);
     const moduleInjector: any = await pipeStomp(server, Application);

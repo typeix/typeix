@@ -79,7 +79,7 @@ export interface KafkaDefinition {
 export function getKafkaDefinitions(moduleInjector: any): Array<KafkaDefinition> {
   const definitions: Array<KafkaDefinition> = [];
   moduleInjector.getAllMetadata().forEach((moduleMetadata: ModuleMetadata, module: Function) => {
-    verifyProviders(moduleMetadata.controllers)
+    verifyProviders(moduleMetadata.controllers ?? [])
       .filter((provider: IProvider) => kafkaControllerOf(targetOf(provider)) !== undefined)
       .forEach((provider: IProvider) => {
         const options = kafkaControllerOf(targetOf(provider)) as any;

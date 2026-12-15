@@ -101,7 +101,7 @@ describe("BullMQController", () => {
     })
     class JobsController {
     }
-    const metadata = bullmqControllerOf(JobsController);
+    const metadata = bullmqControllerOf(JobsController)!;
     expect(metadata.scope).toBe("worker");
     expect(metadata.concurrency).toBe(4);
     expect(metadata.providers).toEqual([Service]);

@@ -106,7 +106,7 @@ export class AbstractModuleInjector<T extends InjectorImpl> {
    */
   get(Class: Function | IProvider): any {
     const token: any = moduleTokenOf(Class);
-    const injector: T = this._providers.get(token);
+    const injector: T | undefined = this._providers.get(token);
     /**
      * A shared provider is not a module: asking `get` for one used to fail with a `TypeError` on
      * `undefined`. Naming the token is actionable, and it is the mistake a caller actually makes.
@@ -125,7 +125,7 @@ export class AbstractModuleInjector<T extends InjectorImpl> {
    * @returns {Injector}
    */
   getInjector(Class: Function | IProvider): T {
-    return this._providers.get(moduleTokenOf(Class));
+    return this._providers.get(moduleTokenOf(Class)) as T;
   }
 
   /**
@@ -151,7 +151,7 @@ export class AbstractModuleInjector<T extends InjectorImpl> {
     if (!this._providers.has(token)) {
       return false;
     }
-    this._providers.get(token).destroy();
+    this._providers.get(token)?.destroy();
     /**
      * The metadata goes with the injector: `getAllMetadata()` answers "every initialised module",
      * and a removed module is not one of them.

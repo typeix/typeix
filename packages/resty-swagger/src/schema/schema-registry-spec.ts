@@ -94,17 +94,17 @@ describe("SchemaRegistry", () => {
     const schemas = registry.getSchemas();
     const user = schemas.User;
     expect(user.type).toBe("object");
-    expect(Object.keys(user.properties)).toEqual([
+    expect(Object.keys(user.properties!)).toEqual([
       "id", "nickname", "role", "profile", "profiles", "meta", "name", "createdAt"
     ]);
     expect(user.required).toEqual(["id", "role", "profile", "profiles", "meta", "name", "createdAt"]);
-    expect(user.properties.id).toEqual({type: "string", example: "u-1", description: "Stable id"});
-    expect(user.properties.name).toEqual({type: "string", minLength: 2, maxLength: 64});
-    expect(user.properties.createdAt).toEqual({type: "string", format: "date-time"});
-    expect(user.properties.profile).toEqual({$ref: "#/components/schemas/Profile"});
-    expect(user.properties.profiles).toEqual({type: "array", items: {$ref: "#/components/schemas/Profile"}});
-    expect(user.properties.meta).toEqual({type: "object", additionalProperties: true});
-    expect(user.properties.role).toEqual({$ref: "#/components/schemas/Role"});
+    expect(user.properties!.id).toEqual({type: "string", example: "u-1", description: "Stable id"});
+    expect(user.properties!.name).toEqual({type: "string", minLength: 2, maxLength: 64});
+    expect(user.properties!.createdAt).toEqual({type: "string", format: "date-time"});
+    expect(user.properties!.profile).toEqual({$ref: "#/components/schemas/Profile"});
+    expect(user.properties!.profiles).toEqual({type: "array", items: {$ref: "#/components/schemas/Profile"}});
+    expect(user.properties!.meta).toEqual({type: "object", additionalProperties: true});
+    expect(user.properties!.role).toEqual({$ref: "#/components/schemas/Role"});
     expect(schemas.Role).toEqual({type: "integer", enum: [0, 1]});
     expect(schemas.Profile.description).toBe("User profile");
   });
@@ -118,7 +118,7 @@ describe("SchemaRegistry", () => {
   it("should terminate circular model graphs", () => {
     registry.register(TreeNode);
     const schema = registry.getSchemas().TreeNode;
-    expect(schema.properties.children).toEqual({
+    expect(schema.properties!.children).toEqual({
       type: "array",
       items: {$ref: "#/components/schemas/TreeNode"}
     });
@@ -127,8 +127,8 @@ describe("SchemaRegistry", () => {
   it("should merge inherited properties and let the derived one win", () => {
     registry.register(ChildModel);
     const schema = registry.getSchemas().ChildModel;
-    expect(Object.keys(schema.properties)).toEqual(["name", "id"]);
-    expect(schema.properties.id).toEqual({type: "string", description: "overridden"});
+    expect(Object.keys(schema.properties!)).toEqual(["name", "id"]);
+    expect(schema.properties!.id).toEqual({type: "string", description: "overridden"});
     expect(schema.required).toEqual(["name", "id"]);
   });
 

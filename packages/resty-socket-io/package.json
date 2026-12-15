@@ -36,7 +36,8 @@
   "dependencies": {
     "@typeix/modules": "^9.8.0",
     "@typeix/resty": "^9.8.0",
-    "socket.io": "^4.8.4"
+    "socket.io": "^4.8.4",
+    "tslib": "^2.9.1"
   },
   "devDependencies": {
     "socket.io-client": "^4.8.4"

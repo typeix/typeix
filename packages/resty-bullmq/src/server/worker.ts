@@ -238,9 +238,10 @@ export class BullMQWorker implements BullMQHealthSource {
     if (hook === undefined) {
       return;
     }
+    const hookKey = hook.propertyKey as string | symbol;
     try {
-      const args = resolveArguments(instance.injector, definition.allMetadata, hook.propertyKey, scope);
-      await Reflect.get(instance.controller, hook.propertyKey).apply(instance.controller, args);
+      const args = resolveArguments(instance.injector, definition.allMetadata, hookKey, scope);
+      await Reflect.get(instance.controller, hookKey).apply(instance.controller, args);
     } catch (hookError) {
       this.dependencies.logger?.error?.(
         `bullmq queue "${this.queue}": @OnJobError on ${nameOf(definition)} threw: ${messageOf(hookError)}`

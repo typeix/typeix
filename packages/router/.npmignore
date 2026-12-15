@@ -10,3 +10,4 @@
 *.iml
 /coverage
 .nyc_output
+*.tsbuildinfo

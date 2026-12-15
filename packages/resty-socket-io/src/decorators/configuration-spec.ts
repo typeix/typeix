@@ -10,7 +10,7 @@ import {
 } from "./configuration";
 import {pipeWebSocket} from "../servers/server";
 
-const envTimeout = parseInt(process.env.TEST_TIMEOUT, 10);
+const envTimeout = parseInt(process.env.TEST_TIMEOUT ?? "", 10);
 const asyncTimeout = envTimeout || 3000;
 
 describe("@SocketIOConfiguration declaration", () => {

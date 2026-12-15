@@ -1,4 +1,4 @@
-import {FrameImpl, Parser} from "@stomp/stompjs";
+const {FrameImpl, Parser}: any = require("@stomp/stompjs");
 import {FrameBuffer} from "./buffer";
 import {StompFrame, parseFrame, writeFrame} from "./codec";
 

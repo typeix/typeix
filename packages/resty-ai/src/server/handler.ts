@@ -106,7 +106,7 @@ export function createAIRouteHandler(input: AIRouteInput, services: AIRouteServi
    * `chat` route would resolve a `@Prompt()` parameter that belongs to `complete` - a token the
    * body decoder never publishes for this route.
    */
-  const methodKey = input.definition.method.propertyKey;
+  const methodKey = input.definition.method.propertyKey as string | symbol;
   const modelParams = input.definition.allControllerMetadata
     .filter(item => item.decorator === AIModel && item.propertyKey === methodKey);
   const contextParams = input.definition.allControllerMetadata
@@ -243,7 +243,7 @@ export function createAIRouteHandler(input: AIRouteInput, services: AIRouteServi
  * @param wire the wire format of the route
  * @param context the request context, used for nothing but the logger binding
  */
-function pipeOptions(services: AIRouteServices, wire: "ui" | "text", context: AiRequestContext): any {
+function pipeOptions(services: AIRouteServices, wire: "ui" | "text" | undefined, context: AiRequestContext): any {
   return {
     mode: wire ?? services.config.stream ?? "ui",
     masking: services.config.errorMasking === true,

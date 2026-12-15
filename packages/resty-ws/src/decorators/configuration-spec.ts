@@ -10,7 +10,7 @@ import {
 import {pipeWebSocket} from "../servers/server";
 
 jest.useRealTimers();
-const envTimeout = parseInt(process.env.TEST_TIMEOUT, 10);
+const envTimeout = parseInt(process.env.TEST_TIMEOUT ?? "", 10);
 const asyncTimeout = envTimeout || 3000;
 
 describe("@WebSocketConfiguration declaration", () => {
@@ -130,7 +130,7 @@ describe("pipeWebSocket reads the decorator", () => {
     const server = createServer();
     await pipeServer(server, Application);
     await pipeWebSocket(server, Application);
-    const pings = [];
+    const pings: Array<any> = [];
     await new Promise(resolve => {
       server.listen(0, () => {
         const address: AddressInfo = <AddressInfo>server.address();
@@ -157,7 +157,7 @@ describe("pipeWebSocket reads the decorator", () => {
     await pipeServer(server, Application);
     /** the argument wins, so the declared 100ms interval cannot fire inside the window */
     await pipeWebSocket(server, Application, {hartBeatTimeout: 60000});
-    const pings = [];
+    const pings: Array<any> = [];
     await new Promise(resolve => {
       server.listen(0, () => {
         const address: AddressInfo = <AddressInfo>server.address();

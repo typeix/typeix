@@ -15,7 +15,7 @@ function call(port: number, path: string, headers: Record<string, string> = {}):
   return new Promise((resolve, reject) => {
     const request = httpRequest({port, path, headers}, (response: IncomingMessage) => {
       response.resume();
-      response.on("end", () => resolve({status: response.statusCode, headers: response.headers}));
+      response.on("end", () => resolve({status: response.statusCode!, headers: response.headers}));
     });
     request.on("error", reject);
     request.end();

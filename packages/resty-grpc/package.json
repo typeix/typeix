@@ -42,7 +42,8 @@
     "@typeix/modules": "^9.8.0",
     "@typeix/resty": "^9.8.0",
     "@typeix/resty-security": "^9.8.0",
-    "@typeix/utils": "^9.8.0"
+    "@typeix/utils": "^9.8.0",
+    "tslib": "^2.9.1"
   },
   "optionalDependencies": {
     "@grpc/reflection": "^1.0.4"

@@ -136,15 +136,15 @@ describe("resty-ai protocol descriptors", () => {
     const descriptors = getRegisteredRouteDescriptors(moduleInjector).filter(item => item.protocol === "ai");
     expect(descriptors.map(item => item.path).sort()).toEqual(["/agent/chat", "/agent/classify"]);
     const chat = descriptors.find(item => item.path === "/agent/chat");
-    expect(chat.documentation.produces).toEqual(["text/event-stream"]);
+    expect(chat!.documentation!.produces).toEqual(["text/event-stream"]);
     const complete = descriptors.find(item => item.path === "/agent/classify");
-    expect(complete.documentation.produces).toEqual(["application/json"]);
+    expect(complete!.documentation!.produces).toEqual(["application/json"]);
   });
 
   it("should document the AI routes when protocol routes are enabled", () => {
     const document = SwaggerModule.createDocumentFromInjector(moduleInjector, {includeProtocolRoutes: true});
     expect(Object.keys(document.paths).sort()).toEqual(["/agent/chat", "/agent/classify"]);
-    expect(document.paths["/agent/chat"].post.responses["200"].content["text/event-stream"]).toBeDefined();
+    expect(document.paths["/agent/chat"].post.responses["200"].content!["text/event-stream"]).toBeDefined();
     const defaultDocument = SwaggerModule.createDocumentFromInjector(moduleInjector);
     expect(Object.keys(defaultDocument.paths)).toEqual([]);
   });

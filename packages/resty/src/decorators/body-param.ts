@@ -111,7 +111,7 @@ export interface BodyOptions {
  * receive(\@Body({raw: true}) bytes: Buffer): Promise<void> {}
  */
 export function Body(options: BodyOptions = {}): ParameterDecorator {
-  return (target: Object, propertyKey: string | symbol, parameterIndex: number) => {
+  return (target: Object, propertyKey: string | symbol | undefined, parameterIndex: number) => {
     /**
      * The index is only known inside the decorator, so the token is built here and handed to a
      * parameter decorator that records it — the mechanism `@PathParam()` already relies on.

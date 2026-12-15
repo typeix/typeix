@@ -223,12 +223,12 @@ describe("TracedRequest decorator", () => {
     const descriptor = Object.getOwnPropertyDescriptor(SampleController.prototype, "find");
     const attributes = (): Record<string, any> => ({"order.id": "ORD-1"});
 
-    TracedRequest("orders.find", {kind: "client", attributes})(SampleController.prototype, "find", descriptor);
+    TracedRequest("orders.find", {kind: "client", attributes})(SampleController.prototype, "find", descriptor!);
 
     const record = getAllMetadataForTarget(SampleController.prototype as any)
       .find(item => item.decorator === TracedInterceptor);
     expect(record).toBeDefined();
-    expect(record.args.args).toEqual({name: "orders.find", kind: "client", attributes});
+    expect(record!.args.args).toEqual({name: "orders.find", kind: "client", attributes});
   });
 
   it("should refuse an empty span name", () => {
@@ -241,7 +241,7 @@ describe("TracedRequest decorator", () => {
     }
     const descriptor = Object.getOwnPropertyDescriptor(SampleController.prototype, "value");
 
-    expect(() => TracedRequest("orders.find")(SampleController.prototype, "value", descriptor))
+    expect(() => TracedRequest("orders.find")(SampleController.prototype, "value", descriptor!))
       .toThrow("is not a method");
   });
 
@@ -253,8 +253,8 @@ describe("TracedRequest decorator", () => {
     }
     const descriptor = Object.getOwnPropertyDescriptor(SampleController.prototype, "find");
 
-    TracedRequest("orders.find")(SampleController.prototype, "find", descriptor);
-    expect(() => TracedRequest("orders.find.again")(SampleController.prototype, "find", descriptor))
+    TracedRequest("orders.find")(SampleController.prototype, "find", descriptor!);
+    expect(() => TracedRequest("orders.find.again")(SampleController.prototype, "find", descriptor!))
       .toThrow("is declared more than once");
   });
 });

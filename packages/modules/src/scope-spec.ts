@@ -43,7 +43,6 @@ class ControllerModule {
 class RootWithImports {
 }
 
-(ControllerModule as any);
 const controllerConfig: any = getClassMetadata(Module, ControllerModule) as any;
 controllerConfig.args.controllers = [ControllerService];
 
@@ -86,14 +85,14 @@ describe("ModuleScope", () => {
 
   it("should return existing shared singletons without building a second instance", async () => {
     const injector = await ModuleInjector.createAndResolve(AppModule, [SharedService]);
-    const shared = injector.getSharedInjector().get(SharedService);
+    const shared = injector.getSharedInjector()!.get(SharedService);
     const resolved = await injector.runInScope([], async scope => scope.resolve<SharedService>(SharedService));
     expect(resolved).toBe(shared);
   });
 
   it("should resolve a declared provider without a module and reuse the child injector", async () => {
     const injector = await ModuleInjector.createAndResolve(AppModule, []);
-    const parentInstance = injector.getInjector(AppModule).get(DeclaredService);
+    const parentInstance = injector.getInjector(AppModule)!.get(DeclaredService);
     const scope = injector.createScope([]);
     const first = await scope.resolve<DeclaredService>(DeclaredService);
     const second = await scope.resolve<DeclaredService>(DeclaredService);
@@ -176,7 +175,7 @@ describe("SyncModuleScope", () => {
     expect(declared).toBeInstanceOf(DeclaredService);
     expect(scope.resolve<DeclaredService>(DeclaredService)).toBe(declared);
     expect(scope.get<DeclaredService>(DeclaredService)).toBe(declared);
-    expect(scope.get<SharedService>(SharedService)).toBe(injector.getSharedInjector().get(SharedService));
+    expect(scope.get<SharedService>(SharedService)).toBe(injector.getSharedInjector()!.get(SharedService));
     expect(scope.has(DeclaredService)).toBe(true);
     expect(scope.has(ControllerService)).toBe(true);
     expect(scope.injectorFor(RootWithImports)).toBe(scope.injectorFor(RootWithImports));
@@ -190,11 +189,11 @@ describe("SyncModuleScope", () => {
 
   it("should check module providers before a child exists and share singletons", () => {
     const injector = SyncModuleInjector.createAndResolve(AppModule, [SharedService]);
-    const shared = injector.getSharedInjector().get(SharedService);
+    const shared = injector.getSharedInjector()!.get(SharedService);
     expect(injector.runInScope([], scope => scope.resolve(SharedService))).toBe(shared);
     const scope = injector.createScope([]);
     expect(scope.has(DeclaredService)).toBe(true);
-    expect(scope.get(DeclaredService)).toBe(injector.getInjector(AppModule).get(DeclaredService));
+    expect(scope.get(DeclaredService)).toBe(injector.getInjector(AppModule)!.get(DeclaredService));
     expect(scope.has(TenantContext)).toBe(false);
     expect(() => scope.get(TenantContext)).toThrow(/no provider for/);
     scope.dispose();

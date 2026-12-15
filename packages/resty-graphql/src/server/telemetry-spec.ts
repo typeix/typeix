@@ -82,7 +82,7 @@ describe("graphql telemetry", () => {
   let instance: TelemetryResolver;
   let contextValue: any;
   const config: GraphQLHandlerConfig = {
-    schema: undefined,
+    schema: undefined as any,
     introspection: true
   };
   const tokens = new Map<any, any>();

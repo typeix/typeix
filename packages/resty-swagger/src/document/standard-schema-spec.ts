@@ -73,7 +73,7 @@ describe("Standard Schema in OpenAPI", () => {
 
   it("should expand a query schema into individual query parameters", () => {
     const document = SwaggerModule.createDocument(OrdersApp);
-    const parameters = document.paths["/orders"].get.parameters;
+    const parameters = document.paths["/orders"].get.parameters!;
     expect(parameters.find((item: any) => item.name === "page")).toEqual({
       name: "page",
       in: "query",
@@ -90,7 +90,7 @@ describe("Standard Schema in OpenAPI", () => {
 
   it("should derive the response schema from @ResponseSchema", () => {
     const document = SwaggerModule.createDocument(OrdersApp);
-    expect(document.paths["/orders/one"].get.responses["200"].content["application/json"].schema)
+    expect(document.paths["/orders/one"].get.responses["200"].content!["application/json"].schema)
       .toEqual(responseJson);
   });
 

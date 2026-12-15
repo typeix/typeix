@@ -33,7 +33,7 @@ export function collectSharedProviders(Class: Function | IProvider): Array<IProv
   walkModuleGraph(Class, (moduleClass, config) => {
     for (const item of config.shared_providers ?? []) {
       const provider: IProvider = verifyProvider(item);
-      const existing: IProvider = declared.get(provider.provide);
+      const existing: IProvider | undefined = declared.get(provider.provide);
       if (existing === undefined) {
         declared.set(provider.provide, provider);
         owner.set(provider.provide, moduleClass);

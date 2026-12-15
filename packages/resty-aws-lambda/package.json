@@ -30,7 +30,8 @@
     "@types/aws-lambda": "^8.10.164"
   },
   "dependencies": {
-    "@typeix/resty": "^9.8.0"
+    "@typeix/resty": "^9.8.0",
+    "tslib": "^2.9.1"
   },
   "publishConfig": {
     "access": "public"

@@ -32,7 +32,8 @@
     "@typeix/metadata": "^9.8.0",
     "@typeix/modules": "^9.8.0",
     "@typeix/router": "^9.8.0",
-    "@typeix/utils": "^9.8.0"
+    "@typeix/utils": "^9.8.0",
+    "tslib": "^2.9.1"
   },
   "publishConfig": {
     "access": "public"

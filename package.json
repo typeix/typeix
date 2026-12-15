@@ -11,7 +11,7 @@
     "prebuild": "npm run clean:coverage",
     "build": "lerna run build",
     "build:clean:dist": "npm run clean && npm run build",
-    "build:clean:all": "npm run clean:all && npm run bootstrap && npm run build",
+    "build:clean:all": "npm run clean:all && npm i && npm run build",
     "clean": "lerna exec rimraf dist --parallel",
     "clean:coverage": "lerna exec rimraf coverage --parallel",
     "clean:lock": "rimraf package-lock.json",

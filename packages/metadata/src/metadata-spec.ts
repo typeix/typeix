@@ -911,9 +911,9 @@ describe("Decorators", () => {
 
     defineMetadata(metadataKey, metadataValue, A);
     expect(hasMetadata(metadataKey, A)).toBeTruthy();
-    expect(hasMetadata(metadataKey, null)).toBeFalsy();
+    expect(hasMetadata(metadataKey, null as any)).toBeFalsy();
     expect(hasOwnMetadata(metadataKey, A)).toBeTruthy();
-    expect(hasOwnMetadata(metadataKey, null)).toBeFalsy();
+    expect(hasOwnMetadata(metadataKey, null as any)).toBeFalsy();
     expect(getOwnMetadata(metadataKey, A)).toEqual(metadataValue);
     expect(getOwnMetadataKeys(A)).toEqual([metadataKey]);
 
@@ -921,7 +921,7 @@ describe("Decorators", () => {
     expect(() => {
       deleteMetadata(TS_TYPE, A);
     }).toThrow(`You can't delete typescript metadata: ${TS_TYPE}, ${TS_PARAMS}, ${TS_RETURN}`);
-    expect(deleteMetadata(metadataKey, null)).toBeFalsy();
+    expect(deleteMetadata(metadataKey, null as any)).toBeFalsy();
 
     const Injectable = () => createClassDecorator(Injectable);
 

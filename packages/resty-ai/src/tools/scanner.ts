@@ -65,7 +65,7 @@ export function scanToolsets(moduleInjector: {getAllMetadata(): Map<any, any>}):
           module: moduleClass,
           provider,
           toolClass,
-          method: entry.propertyKey,
+          method: entry.propertyKey as string | symbol,
           description: options.description,
           inputSchema: options.inputSchema,
           needsApproval: options.needsApproval

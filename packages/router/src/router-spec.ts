@@ -44,7 +44,7 @@ describe("Router", () => {
     @Injectable()
     class DynamicRule implements IRoute {
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      parseRequest(uri: URI, method: string, headers: { [key: string]: any }): Promise<IResolvedRoute> {
+      parseRequest(uri: URI, method: string, headers: { [key: string]: any }): Promise<IResolvedRoute | null> {
         return Promise.resolve(null);
       }
     }
@@ -186,7 +186,7 @@ describe("Router", () => {
       @ResolvedRoute() route: IResolvedRoute;
     }
 
-    let count = 0, resolvedRoute: IResolvedRoute;
+    let count = 0, resolvedRoute!: IResolvedRoute;
     let obj = {
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       handler: async (injector: Injector, route: IResolvedRoute) => {

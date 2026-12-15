@@ -79,8 +79,11 @@ export class SyncInjector extends AbstractInjector<SyncInjector> {
     }
     const epoch = getMetadataVersion();
     const cached = SyncInjector.__actionParams__.get(Class);
-    if (isDefined(cached) && cached.epoch === epoch && cached.methods.has(propertyKey)) {
-      return cached.methods.get(propertyKey);
+    if (cached !== undefined && cached.epoch === epoch) {
+      const cachedProviders = cached.methods.get(propertyKey);
+      if (cachedProviders !== undefined) {
+        return cachedProviders;
+      }
     }
     const metadata = SyncInjector.getAllMetadataForTarget(provider);
     /**
@@ -92,11 +95,16 @@ export class SyncInjector extends AbstractInjector<SyncInjector> {
     const paramTypes = isArray(declared) ? declared.slice() : [];
     metadata
       .filter(item => SyncInjector.parameterComparator(item, propertyKey))
-      .forEach(item => paramTypes.splice(
-        item.paramIndex,
-        1,
-        isDefined(item.args.token) ? item.args.token : item.designType
-      ));
+      .forEach(item => {
+        if (item.paramIndex === undefined) {
+          return;
+        }
+        paramTypes.splice(
+          item.paramIndex,
+          1,
+          isDefined(item.args.token) ? item.args.token : item.designType
+        );
+      });
     const providers = verifyProviders(paramTypes);
     SyncInjector.__actionParams__.set(Class, {
       epoch,
@@ -117,7 +125,7 @@ export class SyncInjector extends AbstractInjector<SyncInjector> {
     }
     const epoch = getMetadataVersion();
     const cached = SyncInjector.__metadataCache__.get(Class);
-    if (isDefined(cached) && cached.epoch === epoch) {
+    if (cached !== undefined && cached.epoch === epoch) {
       return cached.records;
     }
     const records = getAllMetadataForTarget(Class);
@@ -193,7 +201,7 @@ export class SyncInjector extends AbstractInjector<SyncInjector> {
     }
     this.set(
       provider.provide,
-      (<IProvider>provider).useFactory.apply(
+      (provider.useFactory as Function).apply(
         null,
         isArray(provider.providers) ? verifyProviders(provider.providers).map(item => this.get(item.provide)) : []
       )
@@ -216,18 +224,20 @@ export class SyncInjector extends AbstractInjector<SyncInjector> {
     // get providers for constructor
     const args = SyncInjector.getProviders(provider);
     // create instance
-    const instance = Reflect.construct(
-      provider.useClass,
+    const instance: any = Reflect.construct(
+      provider.useClass as Function,
       isArray(args) ? args.map(item => this.get(isDefined(item.provide) ? item.provide : item, item)) : []
     );
     // set inject providers on instance
     const metadata = SyncInjector.getAllMetadataForTarget(provider);
     const decorators: Array<Function> = [Inject, CreateProvider];
-    const properties = metadata.filter(item => item.type === "property" && decorators.includes(item.decorator));
+    const properties = metadata.filter(item =>
+      item.type === "property" && item.decorator !== undefined && decorators.includes(item.decorator)
+    );
     for (const item of properties) {
       const token = isUndefined(item.args.token) ? item.designType : item.args.token;
       const isMutable = item.args.isMutable;
-      const propertyKey = item.propertyKey;
+      const propertyKey = item.propertyKey as string | symbol;
       const value = item.decorator === CreateProvider && !this.has(token) ? this.createAndResolve(token, []) : this.get(token, provider);
       Reflect.defineProperty(instance, propertyKey, {
         value,

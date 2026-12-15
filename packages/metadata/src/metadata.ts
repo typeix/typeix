@@ -81,7 +81,11 @@ export function defineMetadata(metadataKey: any, metadataValue: any, target: Obj
   if (inArray([ TS_TYPE, TS_PARAMS, TS_RETURN ], metadataKey)) {
     throw new Error(`You can't override typescript metadata: ${TS_TYPE}, ${TS_PARAMS}, ${TS_RETURN}`);
   }
-  Reflect.defineMetadata(metadataKey, metadataValue, target, targetKey);
+  if (targetKey === undefined) {
+    Reflect.defineMetadata(metadataKey, metadataValue, target);
+  } else {
+    Reflect.defineMetadata(metadataKey, metadataValue, target, targetKey);
+  }
   clearMetadataCache();
 }
 
@@ -94,7 +98,9 @@ export function defineMetadata(metadataKey: any, metadataValue: any, target: Obj
  */
 export function hasMetadata(metadataKey: any, target: Object, targetKey?: string | symbol): boolean {
   try {
-    return Reflect.hasMetadata(metadataKey, target, targetKey);
+    return targetKey === undefined ?
+      Reflect.hasMetadata(metadataKey, target) :
+      Reflect.hasMetadata(metadataKey, target, targetKey);
   } catch {
     return false;
   }
@@ -109,7 +115,9 @@ export function hasMetadata(metadataKey: any, target: Object, targetKey?: string
  */
 export function hasOwnMetadata(metadataKey: any, target: Object, targetKey?: string | symbol): boolean {
   try {
-    return Reflect.hasOwnMetadata(metadataKey, target, targetKey);
+    return targetKey === undefined ?
+      Reflect.hasOwnMetadata(metadataKey, target) :
+      Reflect.hasOwnMetadata(metadataKey, target, targetKey);
   } catch {
     return false;
   }
@@ -123,7 +131,9 @@ export function hasOwnMetadata(metadataKey: any, target: Object, targetKey?: str
  * @returns {any}
  */
 export function getMetadata(metadataKey: any, target: Object, targetKey?: string | symbol): any {
-  return Reflect.getMetadata(metadataKey, target, targetKey);
+  return targetKey === undefined ?
+    Reflect.getMetadata(metadataKey, target) :
+    Reflect.getMetadata(metadataKey, target, targetKey);
 }
 
 /**
@@ -134,7 +144,9 @@ export function getMetadata(metadataKey: any, target: Object, targetKey?: string
  * @returns {any}
  */
 export function getOwnMetadata(metadataKey: any, target: Object, targetKey?: string | symbol): any {
-  return Reflect.getOwnMetadata(metadataKey, target, targetKey);
+  return targetKey === undefined ?
+    Reflect.getOwnMetadata(metadataKey, target) :
+    Reflect.getOwnMetadata(metadataKey, target, targetKey);
 }
 
 /**
@@ -144,7 +156,9 @@ export function getOwnMetadata(metadataKey: any, target: Object, targetKey?: str
  * @returns {any[]}
  */
 export function getMetadataKeys(target: Object, targetKey?: string | symbol): any[] {
-  return Reflect.getMetadataKeys(target, targetKey);
+  return targetKey === undefined ?
+    Reflect.getMetadataKeys(target) :
+    Reflect.getMetadataKeys(target, targetKey);
 }
 
 /**
@@ -154,7 +168,9 @@ export function getMetadataKeys(target: Object, targetKey?: string | symbol): an
  * @returns {any[]}
  */
 export function getOwnMetadataKeys(target: Object, targetKey?: string | symbol): any[] {
-  return Reflect.getOwnMetadataKeys(target, targetKey);
+  return targetKey === undefined ?
+    Reflect.getOwnMetadataKeys(target) :
+    Reflect.getOwnMetadataKeys(target, targetKey);
 }
 
 /**
@@ -169,7 +185,9 @@ export function deleteMetadata(metadataKey: any, target: Object, targetKey?: str
     throw new Error(`You can't delete typescript metadata: ${TS_TYPE}, ${TS_PARAMS}, ${TS_RETURN}`);
   }
   try {
-    const deleted = Reflect.deleteMetadata(metadataKey, target, targetKey);
+    const deleted = targetKey === undefined ?
+      Reflect.deleteMetadata(metadataKey, target) :
+      Reflect.deleteMetadata(metadataKey, target, targetKey);
     if (deleted) {
       clearMetadataCache();
     }
@@ -381,7 +399,7 @@ function mergeKeys(a: Array<IDecoratorMetadataKey>, b: Array<IDecoratorMetadataK
  * Low level decorator api
  */
 interface IDecoratorMetadataKey {
-  propertyKey: string | symbol;
+  propertyKey?: string | symbol;
   metadataKey: string;
   target: Object;
 }
@@ -392,7 +410,7 @@ interface IDecoratorMetadataKey {
  * @param targetKey
  */
 export function getMetadataKeysForTarget(target: Function, targetKey?: string | symbol): Array<IDecoratorMetadataKey> {
-  let _target = isObject(target.prototype) && !!targetKey ? target.prototype : target;
+  let _target: any = isObject(target.prototype) && !!targetKey ? target.prototype : target;
   return getMetadataKeys(_target, targetKey)
     .map(key => {
       return {
@@ -431,7 +449,7 @@ export function getMetadataForTarget(target: Function, targetKey?: string | symb
  */
 const decoratedKeys = new WeakMap<object, Set<string | symbol>>();
 
-function rememberDecoratedKey(target: any, propertyKey: any, type: string): void {
+function rememberDecoratedKey(target: any, propertyKey: any, type?: string): void {
   if (type === "constructor" || !isDefined(propertyKey)) {
     return;
   }
@@ -444,9 +462,10 @@ function rememberDecoratedKey(target: any, propertyKey: any, type: string): void
  * Get all decorator keys
  * @param target
  */
-export function getAllKeysForTarget(target: Function): Array<{ key: string | symbol; target: Function }> {
-  let keys = isObject(target.prototype) ? [ {target: target, key: undefined} ] : [],
-    _target = isObject(target.prototype) ? target.prototype : target;
+export function getAllKeysForTarget(target: Function): Array<{ key?: string | symbol; target: Function }> {
+  let keys: Array<{ key?: string | symbol; target: Function }> =
+    isObject(target.prototype) ? [{target: target, key: undefined}] : [],
+    _target: any = isObject(target.prototype) ? target.prototype : target;
   const ownKeys = new Set<string | symbol>();
   for (const key of Reflect.ownKeys(_target)) {
     if (isSymbol(key) || isString(key)) {
@@ -516,7 +535,7 @@ const allMetadataCache = new WeakMap<Function, ICachedMetadata>();
 export function getAllMetadataForTarget(target: Function): Array<IMetadata> {
   const epoch = METADATA_VERSION;
   const cached = allMetadataCache.get(target);
-  if (isDefined(cached) && cached.epoch === epoch) {
+  if (cached !== undefined && cached.epoch === epoch) {
     return cached.records.slice();
   }
   const records = flatten(getAllMetadataKeysForTarget(target).map(item => mapKeyToMetadata(item)))
@@ -546,7 +565,7 @@ function getType(target: any, parameterOrDescriptor: any, propertyKey: any, type
  * @param type
  * @param args
  */
-function decorate(decorator: Function, type: string, args: object): any {
+function decorate(decorator: Function, type: string, args?: object): any {
   if (isFalsy(decorator.name)) {
     throw new TypeError([
       "Decorator can't be anonymous function",
@@ -642,7 +661,7 @@ export function createParameterDecorator(decorator: Function, args?: object): Pa
 /**
  * Mixed decoratory
  */
-declare type MixedDecorator = (target: Object, propertyKey: string | symbol, parameterIndex?: number) => void;
+declare type MixedDecorator = (target: Object, propertyKey: string | symbol | undefined, parameterIndex?: number) => void;
 
 /**
  * Create parameter and property decoratory

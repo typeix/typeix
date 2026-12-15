@@ -55,7 +55,7 @@ export interface AiParamOptions {
  * async support(\@Messages({limit: 32 * 1024}) messages: Array<any>): Promise<void> {}
  */
 export function Messages(options: AiParamOptions = {}): ParameterDecorator {
-  return (target: Object, propertyKey: string | symbol, parameterIndex: number): void => {
+  return (target: Object, propertyKey: string | symbol | undefined, parameterIndex: number): void => {
     createParameterDecorator(Body, {
       token: `${AI_MESSAGES_PARAM}${String(propertyKey)}:${parameterIndex}`,
       options: {
@@ -88,7 +88,7 @@ export function Messages(options: AiParamOptions = {}): ParameterDecorator {
  * async classify(\@Prompt() prompt: string): Promise<any> {}
  */
 export function Prompt(options: AiParamOptions = {}): ParameterDecorator {
-  return (target: Object, propertyKey: string | symbol, parameterIndex: number): void => {
+  return (target: Object, propertyKey: string | symbol | undefined, parameterIndex: number): void => {
     createParameterDecorator(Body, {
       token: `${AI_PROMPT_PARAM}${String(propertyKey)}:${parameterIndex}`,
       options: {
@@ -124,7 +124,7 @@ export function Prompt(options: AiParamOptions = {}): ParameterDecorator {
  * }
  */
 export function AIModel(id?: string): ParameterDecorator {
-  return (target: Object, propertyKey: string | symbol, parameterIndex: number): void => {
+  return (target: Object, propertyKey: string | symbol | undefined, parameterIndex: number): void => {
     createParameterDecorator(AIModel, {
       token: `${AI_MODEL_PARAM}${String(propertyKey)}:${parameterIndex}`,
       id
@@ -153,7 +153,7 @@ export function AIModel(id?: string): ParameterDecorator {
  * }
  */
 export function AiContext(): ParameterDecorator {
-  return (target: Object, propertyKey: string | symbol, parameterIndex: number): void => {
+  return (target: Object, propertyKey: string | symbol | undefined, parameterIndex: number): void => {
     createParameterDecorator(AiContext, {
       token: `${AI_CONTEXT_PARAM}${String(propertyKey)}:${parameterIndex}`
     })(target, propertyKey, parameterIndex);

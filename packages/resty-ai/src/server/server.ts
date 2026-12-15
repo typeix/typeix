@@ -177,7 +177,7 @@ export async function pipeAI(
         options.path ?? String(method.record.propertyKey)
       );
       const routeDefinition = createRouteDefinition(
-        {name: String(method.record.propertyKey), decorator: method.record.decorator},
+        {name: String(method.record.propertyKey), decorator: method.record.decorator as Function},
         definition.provider
       );
       /**

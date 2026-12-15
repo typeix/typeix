@@ -132,8 +132,8 @@ export async function lambdaServer(Class: Function, config: LambdaServerConfig =
           .join("&");
       }
     } else if (isRoutingEvent(config)) {
-      url = config.path;
-      method = config.httpMethod.toUpperCase();
+      url = config.path as string;
+      method = (config.httpMethod as string).toUpperCase();
     }
 
     let response: FakeServerResponse = await Reflect.get(fakeServerApi, method).call(fakeServerApi, url, headers, event.body);

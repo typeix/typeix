@@ -89,7 +89,7 @@ describe("AiModelRegistry", () => {
     const registry = await buildModelRegistry({
       providers: [descriptor("fake", {type: "ollama"})], separator: ">"
     });
-    expect(registry.descriptorOf("fake>m1").name).toBe("fake");
+    expect(registry.descriptorOf("fake>m1")!.name).toBe("fake");
     expect(registry.descriptorOf("nowhere>m1")).toBeUndefined();
     expect(registry.capabilitiesOf("fake>m1")).toEqual(DEFAULT_CAPABILITIES.ollama);
     expect(registry.capabilitiesOf("nowhere>m1")).toBeUndefined();
@@ -100,7 +100,7 @@ describe("provider descriptors", () => {
 
   it("should fill in the defaults of a local family", () => {
     const ollama = withDefaults({name: "local", type: "ollama"});
-    expect(ollama.baseURL).toBe(PROVIDER_PRESETS.ollama.baseURL);
+    expect(ollama.baseURL).toBe(PROVIDER_PRESETS.ollama!.baseURL);
     expect(ollama.maxRetries).toBe(0);
     const vllm = withDefaults({name: "gpu", type: "vllm", baseURL: "http://elsewhere:1/v1"});
     expect(vllm.baseURL).toBe("http://elsewhere:1/v1");

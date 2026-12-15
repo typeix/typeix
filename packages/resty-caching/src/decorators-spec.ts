@@ -49,7 +49,7 @@ describe("caching decorators on a service", () => {
 
   beforeAll(async () => {
     const injector = await ModuleInjector.createAndResolve(Application, []);
-    hub = injector.getSharedInjector().get(CacheHub);
+    hub = injector.getSharedInjector()!.get(CacheHub);
     service = injector.getInjector(Application).get(UserService);
     store = hub.storeOf("primary") as MemoryCacheStore;
   });
@@ -277,7 +277,7 @@ describe("caching decorators, every shape", () => {
 
   beforeAll(async () => {
     const injector = await ModuleInjector.createAndResolve(Application, []);
-    hub = injector.getSharedInjector().get(CacheHub);
+    hub = injector.getSharedInjector()!.get(CacheHub);
     service = injector.getInjector(Application).get(AccountService);
     store = hub.storeOf("primary") as MemoryCacheStore;
   });
@@ -377,7 +377,7 @@ describe("caching decorators when the method fails", () => {
 
   beforeAll(async () => {
     const injector = await ModuleInjector.createAndResolve(Application, []);
-    store = injector.getSharedInjector().get(CacheHub).storeOf("primary") as MemoryCacheStore;
+    store = injector.getSharedInjector()!.get(CacheHub).storeOf("primary") as MemoryCacheStore;
     service = injector.getInjector(Application).get(FragileService);
   });
 
@@ -443,7 +443,7 @@ describe("caching across modules", () => {
      * outcome this is asserted against. The interceptor resolves the hub off `method.injector`, so a
      * failure to reach it would surface as an undeclared policy rather than as a miss.
      */
-    const hub = injector.getSharedInjector().get(CacheHub);
+    const hub = injector.getSharedInjector()!.get(CacheHub);
     expect(hub.stats().hits).toBe(1);
   });
 });

@@ -37,7 +37,8 @@
   "dependencies": {
     "@typeix/modules": "^9.8.0",
     "@typeix/resty": "^9.8.0",
-    "ws": "^8.23.1"
+    "ws": "^8.23.1",
+    "tslib": "^2.9.1"
   },
   "devDependencies": {
     "@stomp/stompjs": "^7.0.0",

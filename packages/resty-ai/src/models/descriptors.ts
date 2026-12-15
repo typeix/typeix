@@ -46,8 +46,9 @@ export const PROVIDER_PRESETS: Partial<Record<AiProviderType, Partial<AiProvider
  * @returns a descriptor with every default filled in
  */
 export function withDefaults(descriptor: AiProviderDescriptor): AiProviderDescriptor {
-  const preset = PROVIDER_PRESETS[descriptor.type] ?? {};
-  const env = PROVIDER_PACKAGES[descriptor.type]?.envKey;
+  const type = descriptor.type;
+  const preset = type === undefined ? {} : (PROVIDER_PRESETS[type] ?? {});
+  const env = type === undefined ? undefined : PROVIDER_PACKAGES[type]?.envKey;
   return {
     ...preset,
     ...descriptor,
@@ -71,7 +72,7 @@ export async function buildProvider(descriptor: AiProviderDescriptor): Promise<a
   if (descriptor.factory !== undefined) {
     return await descriptor.factory();
   }
-  const info = PROVIDER_PACKAGES[descriptor.type];
+  const info = descriptor.type === undefined ? undefined : PROVIDER_PACKAGES[descriptor.type];
   if (info === undefined) {
     /**
      * `@AIConfiguration` refuses an unknown type at declaration time, but the object `pipeAI`

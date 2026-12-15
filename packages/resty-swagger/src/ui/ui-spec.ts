@@ -51,7 +51,7 @@ function get(port: number, requestPath: string): Promise<HttpResult> {
       const chunks: Array<Buffer> = [];
       response.on("data", chunk => chunks.push(chunk));
       response.on("end", () => resolve({
-        status: response.statusCode,
+        status: response.statusCode!,
         body: Buffer.concat(chunks).toString("utf8"),
         headers: response.headers
       }));

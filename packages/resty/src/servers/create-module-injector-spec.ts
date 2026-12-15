@@ -78,7 +78,7 @@ describe("createModuleInjector", () => {
     }
 
     const {moduleInjector} = await createModuleInjector(Application);
-    expect(moduleInjector.getSharedInjector().get(Config)).toBeInstanceOf(Config);
+    expect(moduleInjector.getSharedInjector()!.get(Config)).toBeInstanceOf(Config);
     expect(moduleInjector.getInjector(FeatureModule).get(Config)).toBeInstanceOf(Config);
   });
 
@@ -95,8 +95,9 @@ describe("createModuleInjector", () => {
     });
 
     const {config} = await createModuleInjector(Application);
-    expect(config.interceptors.length).toBe(1);
-    expect((config.interceptors[0] as any).provide).toBe(Audit);
+    const interceptors = config.interceptors ?? [];
+    expect(interceptors.length).toBe(1);
+    expect((interceptors[0] as any).provide).toBe(Audit);
   });
 
   it("should put the module injector on the class and seal it", async () => {

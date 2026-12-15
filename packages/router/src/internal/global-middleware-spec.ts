@@ -1,6 +1,7 @@
 import {Server} from "net";
 import {Injector} from "@typeix/di";
 import {Router} from "../router";
+import {RouterError} from "../router-error";
 import {
   GlobalMiddlewareContext,
   createGlobalMiddleware,
@@ -257,7 +258,6 @@ describe("internal global middleware", () => {
 
   it("should answer 500 when middleware throws a RouterError", async () => {
     const router = (await Injector.createAndResolve(Router, [])).get(Router) as Router;
-    const {RouterError} = await import("../router-error");
     registerGlobalMiddleware(router, createGlobalMiddleware("telemetry", async () => {
       throw new RouterError("middleware refused", 403);
     }));

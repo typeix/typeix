@@ -6,15 +6,15 @@ import {Socket as ClientSocket, Manager} from "socket.io-client";
 import {Socket} from "socket.io";
 import {AddressInfo} from "net";
 
-const envTimeout = parseInt(process.env.TEST_TIMEOUT, 10);
+const envTimeout = parseInt(process.env.TEST_TIMEOUT ?? "", 10);
 const asyncTimeout = envTimeout || 3000;
 describe("WebSocket", () => {
 
   it("Create server and apply middleware", async () => {
 
     const message = JSON.stringify({name: "message"});
-    const messages = [];
-    const middlewares = [];
+    const messages: Array<any> = [];
+    const middlewares: Array<any> = [];
 
     @Injectable()
     class MyMiddleware implements Middleware {
@@ -101,9 +101,9 @@ describe("WebSocket", () => {
   it("Create server and apply namespaces", async () => {
 
     const message = JSON.stringify({name: "message"});
-    const messages = [];
-    const messagesAdmin = [];
-    const middlewares = [];
+    const messages: Array<any> = [];
+    const messagesAdmin: Array<any> = [];
+    const middlewares: Array<any> = [];
 
     @Injectable()
     class MyMiddleware implements Middleware {
@@ -203,7 +203,7 @@ describe("WebSocket", () => {
   it("Create server and multiple connections and transfer data", async () => {
 
     const message = JSON.stringify({name: "message"});
-    const messages = [];
+    const messages: Array<any> = [];
 
     @SocketIOController()
     class ChatController implements IAfterConstruct {
@@ -275,7 +275,7 @@ describe("WebSocket", () => {
   it("Create server and should close connections", async () => {
 
     const message = JSON.stringify({name: "message"});
-    const messages = [];
+    const messages: Array<any> = [];
 
     @SocketIOController({
       socketOptions: {
@@ -345,8 +345,8 @@ describe("WebSocket", () => {
   it("Create server and verify hartbeat", async () => {
 
     const message = JSON.stringify({name: "message"});
-    const messages = [];
-    const pings = [];
+    const messages: Array<any> = [];
+    const pings: Array<any> = [];
 
     @SocketIOController({
       socketOptions: {
@@ -415,8 +415,8 @@ describe("WebSocket", () => {
   it("Create server and should terminate", async () => {
 
     const message = JSON.stringify({name: "message"});
-    const messages = [];
-    const pings = [];
+    const messages: Array<any> = [];
+    const pings: Array<any> = [];
 
     @SocketIOController({
       socketOptions: {
@@ -488,8 +488,8 @@ describe("WebSocket", () => {
   it("Create server and verify request body", async () => {
 
     const message = JSON.stringify({name: "message"});
-    const messages = [];
-    const pings = [];
+    const messages: Array<any> = [];
+    const pings: Array<any> = [];
 
     @SocketIOController({
       socketOptions: {

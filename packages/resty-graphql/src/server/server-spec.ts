@@ -111,7 +111,7 @@ function collect(response: IncomingMessage): Promise<HttpResult> {
     const chunks: Array<Buffer> = [];
     response.on("data", chunk => chunks.push(chunk));
     response.on("end", () => resolve({
-      status: response.statusCode,
+      status: response.statusCode!,
       body: Buffer.concat(chunks).toString("utf8"),
       headers: response.headers
     }));
@@ -287,12 +287,12 @@ describe("pipeGraphQL", () => {
   it("should expose the runtime schema", () => {
     const schema = getGraphQLSchema(LibraryApp);
     expect(schema).toBeDefined();
-    expect(Object.keys(schema.getQueryType().getFields())).toEqual(["books", "book"]);
+    expect(Object.keys(schema!.getQueryType()!.getFields())).toEqual(["books", "book"]);
     expect(getGraphQLSchema(LibraryApp, "/unknown")).toBeUndefined();
   });
 
   it("should match the statically scanned schema", () => {
-    const runtime = printSchema(getGraphQLSchema(LibraryApp));
+    const runtime = printSchema(getGraphQLSchema(LibraryApp)!);
     const statically = GraphQLModule.printSchema(LibraryApp);
     expect(runtime).toBe(statically);
   });
@@ -305,6 +305,6 @@ describe("pipeGraphQL", () => {
   });
 
   it("should report diagnostics of a generated schema", () => {
-    expect(GraphQLModule.getDiagnostics(getGraphQLSchema(LibraryApp))).toEqual([]);
+    expect(GraphQLModule.getDiagnostics(getGraphQLSchema(LibraryApp)!)).toEqual([]);
   });
 });

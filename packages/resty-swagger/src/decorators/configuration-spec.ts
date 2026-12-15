@@ -48,13 +48,13 @@ describe("@SwaggerConfiguration declaration", () => {
     class Target {
     }
     /** top level keys and map entries added after the declaration do not reach pipeSwagger */
-    config.info.title = "After";
+    config.info!.title = "After";
     config.path = "/late";
     (config.securitySchemes as any).apiKey = {type: "apiKey"};
     delete config.info;
     expect(swaggerConfigurationOf(Target)?.info?.title).toBe("Before");
     expect(swaggerConfigurationOf(Target)?.path).toBeUndefined();
-    expect(Object.keys(swaggerConfigurationOf(Target)?.securitySchemes)).toEqual(["bearer"]);
+    expect(Object.keys(swaggerConfigurationOf(Target)!.securitySchemes!)).toEqual(["bearer"]);
   });
 
   it("should accept an empty configuration", () => {
@@ -149,7 +149,7 @@ describe("mergeSwaggerConfiguration", () => {
       {securitySchemes: {bearer: {type: "http", scheme: "bearer"}}},
       {securitySchemes: {apiKey: {type: "apiKey", name: "x", in: "header"} as any}}
     );
-    expect(Object.keys(merged.securitySchemes).sort()).toEqual(["apiKey", "bearer"]);
+    expect(Object.keys(merged.securitySchemes!).sort()).toEqual(["apiKey", "bearer"]);
   });
 
   it("should replace arrays whole", () => {
@@ -188,7 +188,7 @@ function fetchUrl(url: string): Promise<HttpResult> {
     const request = httpRequest(url, (response: IncomingMessage) => {
       const chunks: Array<Buffer> = [];
       response.on("data", chunk => chunks.push(chunk));
-      response.on("end", () => resolve({status: response.statusCode, body: Buffer.concat(chunks).toString("utf8")}));
+      response.on("end", () => resolve({status: response.statusCode!, body: Buffer.concat(chunks).toString("utf8")}));
     });
     request.on("error", reject);
     request.end();
@@ -230,7 +230,7 @@ describe("pipeSwagger reads the decorator", () => {
     await pipeSwagger(server, DeclaredApp);
     port = await new Promise(resolve => server.listen(0, () => resolve((server.address() as AddressInfo).port)));
 
-    const document = getSwaggerDocument(DeclaredApp, "/docs");
+    const document = getSwaggerDocument(DeclaredApp, "/docs")!;
     expect(document.info).toMatchObject({title: "Declared API", version: "1.0.0", description: "from the decorator"});
 
     const spec = await fetchUrl(`http://localhost:${port}/docs/openapi.json`);
@@ -248,7 +248,7 @@ describe("pipeSwagger reads the decorator", () => {
     await pipeSwagger(server, MergedApp, {info: {version: "2.0.0"}});
     port = await new Promise(resolve => server.listen(0, () => resolve((server.address() as AddressInfo).port)));
 
-    const document = getSwaggerDocument(MergedApp, "/docs");
+    const document = getSwaggerDocument(MergedApp, "/docs")!;
     /** the declared title survives, the declared version is replaced */
     expect(document.info).toMatchObject({title: "Base API", version: "2.0.0"});
     /** the declared scheme survives a merge that never mentions it */

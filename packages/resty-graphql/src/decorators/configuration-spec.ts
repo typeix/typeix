@@ -149,7 +149,7 @@ function post(port: number, path: string, payload: any): Promise<HttpResult> {
     }, response => {
       const chunks: Array<Buffer> = [];
       response.on("data", chunk => chunks.push(chunk));
-      response.on("end", () => resolve({status: response.statusCode, body: Buffer.concat(chunks).toString("utf8")}));
+      response.on("end", () => resolve({status: response.statusCode!, body: Buffer.concat(chunks).toString("utf8")}));
     });
     request.on("error", reject);
     request.write(data);
@@ -162,7 +162,7 @@ function get(port: number, path: string): Promise<HttpResult> {
     const request = httpGet({port, path}, response => {
       const chunks: Array<Buffer> = [];
       response.on("data", chunk => chunks.push(chunk));
-      response.on("end", () => resolve({status: response.statusCode, body: Buffer.concat(chunks).toString("utf8")}));
+      response.on("end", () => resolve({status: response.statusCode!, body: Buffer.concat(chunks).toString("utf8")}));
     });
     request.on("error", reject);
     request.end();

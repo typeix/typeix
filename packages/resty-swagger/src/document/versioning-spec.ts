@@ -87,7 +87,7 @@ function get(port: number, path: string): Promise<{status: number; body: string}
       const chunks: Array<Buffer> = [];
       response.on("data", chunk => chunks.push(chunk));
       response.on("end", () => resolve({
-        status: response.statusCode,
+        status: response.statusCode!,
         body: Buffer.concat(chunks).toString("utf8")
       }));
     });
@@ -156,8 +156,8 @@ describe("api versioning", () => {
   });
 
   it("should keep documents addressable per mount path", () => {
-    expect(Object.keys(getSwaggerDocument(VersionedApp).paths).sort()).toEqual(["/v1/users", "/v2/users"]);
-    expect(Object.keys(getSwaggerDocument(VersionedApp, "/docs/v2").paths)).toEqual(["/v2/users"]);
+    expect(Object.keys(getSwaggerDocument(VersionedApp)!.paths).sort()).toEqual(["/v1/users", "/v2/users"]);
+    expect(Object.keys(getSwaggerDocument(VersionedApp, "/docs/v2")!.paths)).toEqual(["/v2/users"]);
   });
 
   it("should split a shared controller by path prefix", () => {

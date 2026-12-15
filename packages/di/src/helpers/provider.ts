@@ -12,7 +12,7 @@ import {IProvider, MixedProvider} from "../interfaces";
  * @param Class
  * @returns {string}
  */
-export function getProviderName(Class: any): string {
+export function getProviderName(Class: any): string | null {
   if (isObject(Class) && (isFactoryProvider(Class) || isClassProvider(Class) || isValueProvider(Class))) {
     return getProviderName(Class.provide);
   } if (isFunction(Class)) {
@@ -86,7 +86,7 @@ export function verifyProviders(providers: Array<MixedProvider>): Array<IProvide
  * Is factory provider
  * @param provider
  */
-export function isFactoryProvider(provider: IProvider): boolean {
+export function isFactoryProvider(provider: any): boolean {
   return isFunction(provider.useFactory);
 }
 
@@ -94,7 +94,7 @@ export function isFactoryProvider(provider: IProvider): boolean {
  * Is factory provider
  * @param provider
  */
-export function isValueProvider(provider: IProvider): boolean {
+export function isValueProvider(provider: any): boolean {
   return isDefined(provider.useValue);
 }
 
@@ -102,7 +102,7 @@ export function isValueProvider(provider: IProvider): boolean {
  * Is factory provider
  * @param provider
  */
-export function isClassProvider(provider: IProvider): boolean {
+export function isClassProvider(provider: any): boolean {
   return isFunction(provider.useClass);
 }
 

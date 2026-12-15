@@ -36,7 +36,7 @@ export interface QueryOptions {
  * @param options type, schema and required flag
  */
 export function Query(options: QueryOptions = {}): ParameterDecorator {
-  return (target: Object, propertyKey: string | symbol, parameterIndex: number) => {
+  return (target: Object, propertyKey: string | symbol | undefined, parameterIndex: number) => {
     createParameterDecorator(Query, {
       token: `${QUERY_PARAM}${String(propertyKey)}:${parameterIndex}`,
       options

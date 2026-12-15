@@ -58,7 +58,7 @@ function get(port: number, path: string, token?: string): Promise<{status: numbe
         } catch {
           body = text;
         }
-        resolve({status: response.statusCode, body});
+        resolve({status: response.statusCode!, body});
       });
     });
     request.on("error", reject);

@@ -6,13 +6,13 @@ import {AddressInfo, RawData, WebSocket} from "ws";
 import {Arg} from "../decorators/events";
 
 jest.useRealTimers();
-const envTimeout = parseInt(process.env.TEST_TIMEOUT, 10);
+const envTimeout = parseInt(process.env.TEST_TIMEOUT ?? "", 10);
 const asyncTimeout = envTimeout || 3000;
 describe("WebSocket", () => {
   it("Create server and multiple connections and transfer data", async () => {
 
     const message = JSON.stringify({name: "message"});
-    const messages = [];
+    const messages: Array<any> = [];
 
     @WebSocketController({
       socketOptions: {
@@ -62,7 +62,7 @@ describe("WebSocket", () => {
     return await new Promise((resolve) => {
       server.listen(0, () => {
         const address: AddressInfo = <AddressInfo>server.address();
-        const sockets = [];
+        const sockets: Array<any> = [];
         for (let i = 0; i < 2; i++) {
           const ws = new WebSocket("ws://localhost:" + address.port + "/ws", {
             headers: {
@@ -86,7 +86,7 @@ describe("WebSocket", () => {
   it("Create server and should close connections", async () => {
 
     const message = JSON.stringify({name: "message"});
-    const messages = [];
+    const messages: Array<any> = [];
 
     @WebSocketController({})
     class ChatController implements IAfterConstruct {
@@ -126,7 +126,7 @@ describe("WebSocket", () => {
     return await new Promise((resolve) => {
       server.listen(0, () => {
         const address: AddressInfo = <AddressInfo>server.address();
-        const sockets = [];
+        const sockets: Array<any> = [];
         for (let i = 0; i < 2; i++) {
           const ws = new WebSocket("ws://localhost:" + address.port, {
             headers: {
@@ -150,8 +150,8 @@ describe("WebSocket", () => {
   it("Create server and verify hartbeat", async () => {
 
     const message = JSON.stringify({name: "message"});
-    const messages = [];
-    const pings = [];
+    const messages: Array<any> = [];
+    const pings: Array<any> = [];
 
     @WebSocketController({
       socketOptions: {
@@ -195,7 +195,7 @@ describe("WebSocket", () => {
     return await new Promise((resolve) => {
       server.listen(0, () => {
         const address: AddressInfo = <AddressInfo>server.address();
-        const sockets = [];
+        const sockets: Array<any> = [];
         for (let i = 0; i < 2; i++) {
           const ws = new WebSocket("ws://localhost:" + address.port + "/ws", {
             headers: {
@@ -222,8 +222,8 @@ describe("WebSocket", () => {
   it("Create server and should terminate", async () => {
 
     const message = JSON.stringify({name: "message"});
-    const messages = [];
-    const pings = [];
+    const messages: Array<any> = [];
+    const pings: Array<any> = [];
 
     @WebSocketController({
       socketOptions: {
@@ -267,7 +267,7 @@ describe("WebSocket", () => {
     return await new Promise(resolve => {
       server.listen(0, () => {
         const address: AddressInfo = <AddressInfo>server.address();
-        const sockets = [];
+        const sockets: Array<any> = [];
         for (let i = 0; i < 2; i++) {
           const ws = new WebSocket("ws://localhost:" + address.port + "/ws", {
             headers: {
@@ -293,8 +293,8 @@ describe("WebSocket", () => {
   it("Create server and verify request body", async () => {
 
     const message = JSON.stringify({name: "message"});
-    const messages = [];
-    const pings = [];
+    const messages: Array<any> = [];
+    const pings: Array<any> = [];
 
     @WebSocketController({
       socketOptions: {
@@ -352,7 +352,7 @@ describe("WebSocket", () => {
     return await new Promise((resolve) => {
       server.listen(0, () => {
         const address: AddressInfo = <AddressInfo>server.address();
-        const sockets = [];
+        const sockets: Array<any> = [];
         for (let i = 0; i < 2; i++) {
           const ws = new WebSocket("ws://localhost:" + address.port + "/ws", {
             headers: {

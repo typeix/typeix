@@ -11,3 +11,4 @@
 .idea
 .editorconfig
 *.iml
+*.tsbuildinfo

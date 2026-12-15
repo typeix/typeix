@@ -39,7 +39,7 @@ import {IMetadata} from "@typeix/metadata";
 export function getSocketDefinitions(moduleInjector: SyncModuleInjector | ModuleInjector): Array<SocketDefinition> {
   let routeDefinitions: Array<SocketDefinition> = [];
   moduleInjector.getAllMetadata().forEach((moduleMetadata: IModuleMetadata, module: Function) => {
-    verifyProviders(moduleMetadata.controllers)
+    verifyProviders(moduleMetadata.controllers ?? [])
       .filter((provider: IProvider) => Injector.Sync.getAllMetadataForTarget(provider).find(item => item.decorator === WebSocketController))
       .forEach((provider: IProvider) => {
         let allControllerMetadata = Injector.Sync.getAllMetadataForTarget(provider);
@@ -86,18 +86,18 @@ function getSocketHandlerParams(
   )?.args?.slice() ?? [];
   socketDefinition.allControllerMetadata.filter(item => item.propertyKey === event.propertyKey && item.type === "parameter")
     .forEach(item => {
-      const paramType = item.designParam[item.paramIndex];
+      const paramType = item.designParam?.[item.paramIndex as number];
       switch (item.args.token) {
         case EVENT_ARGS:
           if (actionParams.length > 0) {
-            actionParams.splice(item.paramIndex, 1, [...args]);
+            actionParams.splice((item.paramIndex as number), 1, [...args]);
           } else {
             actionParams.push([...args]);
           }
           break;
         case EVENT_ARG:
           if (actionParams.length > 0) {
-            actionParams.splice(item.paramIndex, 1, args.find(i => i.constructor === paramType));
+            actionParams.splice((item.paramIndex as number), 1, args.find(i => i.constructor === paramType));
           } else {
             actionParams.push(args.find(i => i.constructor === paramType));
           }
@@ -105,14 +105,14 @@ function getSocketHandlerParams(
         case null:
         case undefined:
           if (actionParams.length > 0) {
-            actionParams.splice(item.paramIndex, 1, injector.get(paramType));
+            actionParams.splice((item.paramIndex as number), 1, injector.get(paramType));
           } else {
             actionParams.push(injector.get(paramType));
           }
           break;
         default:
           if (actionParams.length > 0) {
-            actionParams.splice(item.paramIndex, 1, injector.get(item.args.token));
+            actionParams.splice((item.paramIndex as number), 1, injector.get(item.args.token));
           } else {
             actionParams.push(injector.get(item.args.token));
           }
@@ -158,7 +158,7 @@ export async function createSocketHandler(
         provide: WebSocket,
         useValue: socket
       },
-      ...verifyProviders(socketDefinition.controller.metadata.providers)
+      ...verifyProviders(socketDefinition.controller.metadata.providers ?? [])
     ];
     const injector = config?.useSyncInjector ?
       Injector.Sync.createAndResolveChild(<SyncInjector>socketInjector, socketDefinition.controller.provider, providers) :
@@ -203,7 +203,7 @@ export async function createSocketHandler(
       socket.on(event.args.name, async (...args: any[]) => {
         const run = async (): Promise<void> => {
           const actionParams = getSocketHandlerParams(injector, socketDefinition, event, args);
-          const result = await Reflect.get(controllerRef, event.propertyKey).apply(
+          const result = await Reflect.get(controllerRef, event.propertyKey as string | symbol).apply(
             controllerRef,
             actionParams
           );

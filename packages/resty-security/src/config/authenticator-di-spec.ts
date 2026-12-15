@@ -127,7 +127,7 @@ function send(port: number, path: string, headers: Record<string, string> = {}):
         } catch {
           body = text;
         }
-        resolve({status: response.statusCode, body});
+        resolve({status: response.statusCode!, body});
       });
     });
     request.on("error", reject);

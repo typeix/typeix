@@ -47,7 +47,7 @@ export interface IRoute {
    * Asynchronous by contract: a custom rule is allowed to resolve a route dynamically
    * (database, config service, feature flag) before answering.
    */
-  parseRequest(uri: URI, method: string, headers: { [key: string]: any }): Promise<IResolvedRoute>;
+  parseRequest(uri: URI, method: string, headers: { [key: string]: any }): Promise<IResolvedRoute | null>;
 }
 
 export interface ICreatedRoute {

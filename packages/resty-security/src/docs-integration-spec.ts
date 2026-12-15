@@ -38,7 +38,7 @@ function get(port: number, path: string, headers: Record<string, string> = {}): 
       const chunks: Array<Buffer> = [];
       response.on("data", chunk => chunks.push(chunk));
       response.on("end", () => resolve({
-        status: response.statusCode,
+        status: response.statusCode!,
         body: Buffer.concat(chunks).toString("utf8")
       }));
     });

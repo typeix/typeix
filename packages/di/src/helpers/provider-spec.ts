@@ -111,6 +111,6 @@ describe("provider", () => {
     list.override(k2, 5);
     expect(list.get(k2)).toBe(5);
 
-    expect(verifyProviders(null)).toEqual([]);
+    expect(verifyProviders(null as any)).toEqual([]);
   });
 });

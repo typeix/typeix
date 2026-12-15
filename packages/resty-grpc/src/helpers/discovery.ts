@@ -43,7 +43,7 @@ const SHAPE_DECORATORS: Array<{decorator: Function; shape: GrpcRpcShape}> = [
 export function getGrpcDefinitions(moduleInjector: any): GrpcDiscovery {
   const definitions: Array<GrpcDefinition> = [];
   moduleInjector.getAllMetadata().forEach((moduleMetadata: ModuleMetadata, module: Function) => {
-    verifyProviders(moduleMetadata.controllers)
+    verifyProviders(moduleMetadata.controllers ?? [])
       .filter((provider: IProvider) => grpcControllerOfProvider(provider) !== undefined)
       .forEach((provider: IProvider) => {
         const options = grpcControllerOfProvider(provider);

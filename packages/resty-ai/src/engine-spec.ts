@@ -155,7 +155,7 @@ describe("AiEngine", () => {
   it("should build the tool set of a request scope", async () => {
     const scope = new AiToolScope({getInjector: (): Injector => parent}, new FakeRequest(), new FakeResponse());
     const tools = engine.toolSet(scope, ["list"]);
-    expect(Object.keys(tools)).toEqual(["list"]);
+    expect(Object.keys(tools!)).toEqual(["list"]);
     const {instance} = await scope.instanceOf(scanTools({
       getAllMetadata: (): Map<any, any> => new Map([[FeatureModule, {providers: [NoteTools], controllers: []}]])
     })[0]);
@@ -179,7 +179,7 @@ describe("AiEngine", () => {
     const local = new AiEngine(registry, [], new AiUsageTracker(), {separator: ">"});
     const result = await local.generate({prompt: "hello", model: "local>m1"});
     expect(await result.text).toBe("hi there");
-    expect(registry.descriptorOf("local>m1").maxRetries).toBe(0);
+    expect(registry.descriptorOf("local>m1")!.maxRetries).toBe(0);
   });
 
   it("should merge the tools configured on the application", async () => {
@@ -193,7 +193,7 @@ describe("AiEngine", () => {
       separator: ">",
       tools: {handWritten: {description: "written by hand"}}
     });
-    expect(Object.keys(configured.toolSet(scope))).toEqual(["handWritten"]);
+    expect(Object.keys(configured.toolSet(scope)!)).toEqual(["handWritten"]);
     scope.destroy();
   });
 });

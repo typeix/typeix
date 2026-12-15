@@ -18,7 +18,7 @@ describe("CachingConfiguration", () => {
     }
 
     const injector = await ModuleInjector.createAndResolve(Application, []);
-    const hub = injector.getSharedInjector().get(CacheHub);
+    const hub = injector.getSharedInjector()!.get(CacheHub);
 
     /**
      * An empty declaration still boots: the hub gets one memory store and no policies, so every
@@ -85,7 +85,7 @@ describe("CachingConfiguration", () => {
     CachingConfiguration(declared)(Application);
     declared.policies.user.ttl = 1;
 
-    expect(cachingConfigurationOf(Application).policies.user.ttl).toBe(60);
+    expect(cachingConfigurationOf(Application)!.policies!.user.ttl).toBe(60);
   });
 
   it("should answer undefined for a class without a declaration", () => {
@@ -103,9 +103,9 @@ describe("mergeCachingConfiguration", () => {
       {policies: {user: {ttl: 1}}}
     );
 
-    expect(merged.stores.primary.type).toBe("memory");
-    expect(merged.policies.user.ttl).toBe(1);
-    expect(merged.policies.feed.ttl).toBe(5);
+    expect(merged.stores!.primary.type).toBe("memory");
+    expect(merged.policies!.user.ttl).toBe(1);
+    expect(merged.policies!.feed.ttl).toBe(5);
   });
 
   it("should answer an empty object for two empty inputs", () => {
@@ -126,8 +126,8 @@ describe("mergeCachingConfiguration", () => {
      * What lets a test point one policy at a memory store without redeclaring the application, and
      * what keeps a secondary store reachable when only the primary is overridden.
      */
-    expect(merged.stores.primary.type).toBe("memory");
-    expect(merged.stores.backup.type).toBe("memory");
+    expect(merged.stores!.primary.type).toBe("memory");
+    expect(merged.stores!.backup.type).toBe("memory");
   });
 });
 
@@ -152,8 +152,8 @@ describe("declaration to hub", () => {
 
     const injector = await ModuleInjector.createAndResolve(Application, []);
 
-    expect(injector.getSharedInjector().get(CacheHub)).toBeInstanceOf(CacheHub);
-    expect(injector.getSharedInjector().get(CacheHub).policyOf("user").ttl).toBe(30);
+    expect(injector.getSharedInjector()!.get(CacheHub)).toBeInstanceOf(CacheHub);
+    expect(injector.getSharedInjector()!.get(CacheHub).policyOf("user").ttl).toBe(30);
   });
 
   it("should let a decorator name a policy the declaration does not", async () => {
@@ -164,7 +164,7 @@ describe("declaration to hub", () => {
     }
 
     const injector = await ModuleInjector.createAndResolve(Application, []);
-    const hub: CacheHub = injector.getSharedInjector().get(CacheHub);
+    const hub: CacheHub = injector.getSharedInjector()!.get(CacheHub);
 
     await expect(hub.read("undeclared", {}, ["1"])).rejects.toThrow(/not declared/);
     expect(hub.policyOf().name).toBe("default");

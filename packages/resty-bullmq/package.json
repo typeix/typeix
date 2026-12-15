@@ -51,6 +51,7 @@
     "@typeix/modules": "^9.8.0",
     "@typeix/resty": "^9.8.0",
     "@typeix/utils": "^9.8.0",
-    "bullmq": "^6.7.14"
+    "bullmq": "^6.7.14",
+    "tslib": "^2.9.1"
   }
 }

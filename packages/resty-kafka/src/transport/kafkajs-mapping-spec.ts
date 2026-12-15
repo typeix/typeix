@@ -151,7 +151,7 @@ describe("KafkaJsConsumer", () => {
     consumer.onAssign(next => {
       assignment = next;
     });
-    listeners.get("consumer.group_join")({payload: {memberAssignment: {"orders.created": [0, 1]}}});
+    listeners.get("consumer.group_join")!({payload: {memberAssignment: {"orders.created": [0, 1]}}});
     expect(assignment).toEqual({"orders.created": [0, 1]});
   });
 
@@ -159,7 +159,7 @@ describe("KafkaJsConsumer", () => {
     const consumer = await transport().consumer({groupId: "workers"});
     let revoked = 0;
     consumer.onRevoke(() => revoked++);
-    listeners.get("consumer.rebalancing")({payload: {groupId: "workers", memberId: "m"}});
+    listeners.get("consumer.rebalancing")!({payload: {groupId: "workers", memberId: "m"}});
     expect(revoked).toBe(1);
   });
 
@@ -168,7 +168,7 @@ describe("KafkaJsConsumer", () => {
     const crashes: Array<Error> = [];
     consumer.onCrash(error => crashes.push(error));
     const crashed = new Error("boom");
-    listeners.get("consumer.crash")({payload: {error: crashed}});
+    listeners.get("consumer.crash")!({payload: {error: crashed}});
     expect(crashes).toEqual([crashed]);
   });
 

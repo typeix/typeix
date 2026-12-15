@@ -66,7 +66,7 @@ function call(port: number, method: string, path: string, headers: Record<string
       response.on("data", chunk => chunks.push(chunk));
       response.on("end", () => {
         const text = Buffer.concat(chunks).toString("utf8");
-        resolve({status: response.statusCode, headers: response.headers, body: text === "" ? undefined : safeJson(text)});
+        resolve({status: response.statusCode!, headers: response.headers, body: text === "" ? undefined : safeJson(text)});
       });
     });
     request.on("error", reject);

@@ -47,7 +47,7 @@ describe("shared providers across the graph", () => {
     expect(feature.get(Clock)).toBe(root.get(Clock));
     expect(declared.get(Clock)).toBe(root.get(Clock));
     expect(injector.get(FeatureModule).clock).toBe(root.get(Clock));
-    expect(injector.getSharedInjector().get(Clock)).toBe(root.get(Clock));
+    expect(injector.getSharedInjector()!.get(Clock)).toBe(root.get(Clock));
   });
 
   it("should resolve a shared provider from a module that does not import it", async () => {
@@ -70,7 +70,7 @@ describe("shared providers across the graph", () => {
     }
 
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(AppModule, []);
-    expect(injector.getInjector(RightModule).get(Config)).toBeInstanceOf(Config);
+    expect(injector.getInjector(RightModule)!.get(Config)).toBeInstanceOf(Config);
   });
 
   it("should refuse two modules declaring the same token differently", async () => {
@@ -132,7 +132,7 @@ describe("shared providers across the graph", () => {
       provide: Clock,
       useValue: {explicit: true}
     }]);
-    expect(injector.getSharedInjector().get(Clock)).toBeInstanceOf(Clock);
+    expect(injector.getSharedInjector()!.get(Clock)).toBeInstanceOf(Clock);
   });
 
   it("should resolve declarations on the sync injector too", () => {
@@ -149,8 +149,8 @@ describe("shared providers across the graph", () => {
     }
 
     const injector = SyncModuleInjector.createAndResolve(AppModule, []);
-    expect(injector.getInjector(FeatureModule).get(Config)).toBeInstanceOf(Config);
-    expect(injector.getSharedInjector().get(Config)).toBeInstanceOf(Config);
+    expect(injector.getInjector(FeatureModule)!.get(Config)).toBeInstanceOf(Config);
+    expect(injector.getSharedInjector()!.get(Config)).toBeInstanceOf(Config);
   });
 });
 
@@ -197,7 +197,7 @@ describe("bootstrap helpers", () => {
   it("should build an explicit shared provider list without a module class", async () => {
     const injector: ModuleInjector = new ModuleInjector();
     await injector.createAndResolveSharedProviders([{provide: "flag", useValue: true}]);
-    expect(injector.getSharedInjector().get("flag")).toBe(true);
+    expect(injector.getSharedInjector()!.get("flag")).toBe(true);
   });
 
   it("should do nothing without a shared injector", async () => {
@@ -257,7 +257,7 @@ describe("bootstrap contributors", () => {
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(AppModule, []);
 
     expect(phases).toEqual(["before-graph", "after-graph"]);
-    expect(injector.getSharedInjector().get(Configured).phase).toBe("before-graph");
+    expect(injector.getSharedInjector()!.get(Configured).phase).toBe("before-graph");
     expect(afterContext.moduleInjector).toBe(injector);
     expect(afterContext.injector).toBe(injector.getInjector(AppModule));
     expect(afterContext.rootClass).toBe(AppModule);
@@ -319,7 +319,7 @@ describe("bootstrap contributors", () => {
     });
 
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(AppModule, []);
-    expect(injector.getSharedInjector().get(Engine)).toEqual({owner: "application"});
+    expect(injector.getSharedInjector()!.get(Engine)).toEqual({owner: "application"});
   });
 
   it("should not let a contribution replace a declaration", async () => {
@@ -336,7 +336,7 @@ describe("bootstrap contributors", () => {
     });
 
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(AppModule, []);
-    expect(injector.getSharedInjector().get(Engine)).toEqual({owner: "declared"});
+    expect(injector.getSharedInjector()!.get(Engine)).toEqual({owner: "declared"});
   });
 
   it("should let an after-graph contributor read the built graph", async () => {
@@ -360,7 +360,7 @@ describe("bootstrap contributors", () => {
     });
 
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(AppModule, []);
-    expect(injector.getSharedInjector().get("modules")).toEqual([FeatureModule, AppModule]);
+    expect(injector.getSharedInjector()!.get("modules")).toEqual([FeatureModule, AppModule]);
   });
 
   it("should refuse a promise from a contributor on the sync injector", () => {
@@ -393,7 +393,7 @@ describe("bootstrap contributors", () => {
     });
 
     const injector = SyncModuleInjector.createAndResolve(AppModule, []);
-    expect(injector.getSharedInjector().get(Engine)).toBeInstanceOf(Engine);
+    expect(injector.getSharedInjector()!.get(Engine)).toBeInstanceOf(Engine);
     expect(injector.getBootstrapContributions().interceptors).toEqual([{provide: "guard", useValue: true}]);
   });
 
@@ -457,7 +457,7 @@ describe("bootstrap contributors", () => {
     });
 
     const injector: ModuleInjector = await ModuleInjector.createAndResolve(AppModule, []);
-    const engine: Engine = injector.getSharedInjector().get(Engine);
+    const engine: Engine = injector.getSharedInjector()!.get(Engine);
     expect(engine).toBeInstanceOf(Engine);
     expect(engine.dependency).toBeInstanceOf(Dependency);
   });

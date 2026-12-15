@@ -19,6 +19,7 @@ import {
   pipeAI,
   Prompt
 } from "../index";
+import * as AIInterfaces from "../interfaces";
 import {getAIRouteDefinitions} from "./document";
 
 /**
@@ -545,7 +546,7 @@ function collect(response: IncomingMessage): Promise<HttpResult> {
     const chunks: Array<Buffer> = [];
     response.on("data", chunk => chunks.push(chunk));
     response.on("end", () => resolve({
-      status: response.statusCode,
+      status: response.statusCode!,
       body: Buffer.concat(chunks).toString("utf8"),
       headers: response.headers
     }));
@@ -701,7 +702,7 @@ describe("pipeAI", () => {
 
     expect(tools).toBeDefined();
     /** nothing to inject: the package surface has no tool token at all */
-    expect(Object.keys(await import("../interfaces"))).not.toContain("AI_TOOLS");
+    expect(Object.keys(AIInterfaces)).not.toContain("AI_TOOLS");
   });
 
   it("should let a controller of an imported module resolve the engine", async () => {
@@ -924,7 +925,7 @@ describe("pipeAI client disconnect", () => {
       request.end();
     });
     await waitFor(() => lastSignal?.aborted === true);
-    expect(lastSignal?.aborted).toBe(true);
+    expect((lastSignal as any)?.aborted).toBe(true);
   });
 
   it("should still serve the next request after a disconnect", async () => {

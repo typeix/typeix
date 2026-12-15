@@ -39,7 +39,7 @@ import {Server, Socket, RemoteSocket} from "socket.io";
 export function getSocketDefinitions(moduleInjector: SyncModuleInjector | ModuleInjector): Array<SocketDefinition> {
   let routeDefinitions: Array<SocketDefinition> = [];
   moduleInjector.getAllMetadata().forEach((moduleMetadata: IModuleMetadata, module: Function) => {
-    verifyProviders(moduleMetadata.controllers)
+    verifyProviders(moduleMetadata.controllers ?? [])
       .filter((provider: IProvider) => Injector.Sync.getAllMetadataForTarget(provider).find(item => item.decorator === SocketIOController))
       .forEach((provider: IProvider) => {
         let allControllerMetadata = Injector.Sync.getAllMetadataForTarget(provider);
@@ -87,11 +87,11 @@ function getSocketHandlerParams(
   const actionArgs = [...args];
   socketDefinition.allControllerMetadata.filter(item => item.propertyKey === event.propertyKey && item.type === "parameter")
     .forEach(item => {
-      const paramType = item.designParam[item.paramIndex];
+      const paramType = item.designParam?.[item.paramIndex as number];
       switch (item.args.token) {
         case EVENT_ARGS:
           if (actionParams.length > 0) {
-            actionParams.splice(item.paramIndex, 1, [...args]);
+            actionParams.splice((item.paramIndex as number), 1, [...args]);
           } else {
             actionParams.push([...args]);
           }
@@ -99,7 +99,7 @@ function getSocketHandlerParams(
         case EVENT_ARG:
           const value = args.find(i => i.constructor === paramType) ?? actionArgs.shift();
           if (actionParams.length > 0) {
-            actionParams.splice(item.paramIndex, 1, value);
+            actionParams.splice((item.paramIndex as number), 1, value);
           } else {
             actionParams.push(value);
           }
@@ -107,14 +107,14 @@ function getSocketHandlerParams(
         case null:
         case undefined:
           if (actionParams.length > 0) {
-            actionParams.splice(item.paramIndex, 1, injector.get(paramType));
+            actionParams.splice((item.paramIndex as number), 1, injector.get(paramType));
           } else {
             actionParams.push(injector.get(paramType));
           }
           break;
         default:
           if (actionParams.length > 0) {
-            actionParams.splice(item.paramIndex, 1, injector.get(item.args.token));
+            actionParams.splice((item.paramIndex as number), 1, injector.get(item.args.token));
           } else {
             actionParams.push(injector.get(item.args.token));
           }
@@ -157,7 +157,7 @@ function applySocketConnection(
         provide: Socket,
         useValue: socket
       },
-      ...verifyProviders(socketDefinition.controller.metadata.providers)
+      ...verifyProviders(socketDefinition.controller.metadata.providers ?? [])
     ];
     const injector = config?.useSyncInjector ?
       Injector.Sync.createAndResolveChild(<SyncInjector>socketInjector, socketDefinition.controller.provider, providers) :
@@ -202,7 +202,7 @@ function applySocketConnection(
       socket.on(event.args.name, async (...args: any[]) => {
         const run = async (): Promise<void> => {
           const actionParams = getSocketHandlerParams(injector, socketDefinition, event, args);
-          const result = await Reflect.get(controllerRef, event.propertyKey).apply(
+          const result = await Reflect.get(controllerRef, event.propertyKey as string | symbol).apply(
             controllerRef,
             actionParams
           );
@@ -246,7 +246,7 @@ function groupByEventsByNamespace(socketDefinition: SocketDefinition): Map<strin
   socketDefinition.events.forEach(event => {
     const name = event.args.namespace;
     if (eventMap.has(name)) {
-      eventMap.get(name).push(event);
+      eventMap.get(name)!.push(event);
     } else {
       eventMap.set(name, [event]);
     }
@@ -291,7 +291,7 @@ export async function createSocketHandler(
             provide: Socket,
             useValue: socket
           },
-          ...verifyProviders(socketDefinition.controller.metadata.providers)
+          ...verifyProviders(socketDefinition.controller.metadata.providers ?? [])
         ];
         const injector = config?.useSyncInjector ?
           Injector.Sync.createAndResolveChild(<SyncInjector>socketInjector, Middleware, providers) :

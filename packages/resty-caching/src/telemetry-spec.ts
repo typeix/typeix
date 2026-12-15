@@ -74,7 +74,7 @@ describe("cache telemetry", () => {
     fake.spans.length = 0;
     const injector = await ModuleInjector.createAndResolve(Application, []);
     service = injector.getInjector(Application).get(Service);
-    const hub = injector.getSharedInjector().get(require("./hub").CacheHub);
+    const hub = injector.getSharedInjector()!.get(require("./hub").CacheHub);
     store = hub.storeOf("primary") as MemoryCacheStore;
   });
 

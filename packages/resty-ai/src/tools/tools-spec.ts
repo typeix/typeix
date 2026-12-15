@@ -123,7 +123,7 @@ describe("tool set building", () => {
       scope: {instanceOf: async (): Promise<any> => ({instance: new NoteTools()})} as any,
       only: ["secret"]
     });
-    expect(Object.keys(limited)).toEqual(["secret"]);
+    expect(Object.keys(limited!)).toEqual(["secret"]);
   });
 
   it("should answer undefined when a route has no tool to call", () => {
@@ -224,9 +224,9 @@ describe("tool set against the real sdk", () => {
   it("should build a tool the sdk accepts, and run it on an injected instance", async () => {
     const scope = new AiToolScope({getInjector: (): Injector => parent}, new FakeRequest(), new FakeResponse());
     const tools = buildToolSet(aiSdk(), {definitions: scanTools(moduleInjectorOf([RealTools])), scope});
-    expect(Object.keys(tools)).toEqual(["real.run"]);
-    expect(typeof tools["real.run"].execute).toBe("function");
-    expect(await tools["real.run"].execute({value: 7}, {toolCallId: "call-9"}))
+    expect(Object.keys(tools!)).toEqual(["real.run"]);
+    expect(typeof tools!["real.run"].execute).toBe("function");
+    expect(await tools!["real.run"].execute({value: 7}, {toolCallId: "call-9"}))
       .toEqual({doubled: 14, notes: ["first"]});
     /** the method receives the validated input and the SDK execution options */
     expect(RealTools.seen).toEqual([{input: {value: 7}, toolCallId: "call-9"}]);
@@ -237,8 +237,8 @@ describe("tool set against the real sdk", () => {
     const scope = new AiToolScope({getInjector: (): Injector => parent}, new FakeRequest(), new FakeResponse());
     const definitions = scanTools(moduleInjectorOf([RealTools]));
     const tools = buildToolSet(aiSdk(), {definitions, scope});
-    await tools["real.run"].execute({value: 1}, {toolCallId: "a"});
-    await tools["real.run"].execute({value: 2}, {toolCallId: "b"});
+    await tools!["real.run"].execute({value: 1}, {toolCallId: "a"});
+    await tools!["real.run"].execute({value: 2}, {toolCallId: "b"});
     expect(RealTools.seen.map(item => item.toolCallId)).toEqual(["a", "b"]);
     expect(scope.has(definitions[0].module)).toBe(true);
     scope.destroy();

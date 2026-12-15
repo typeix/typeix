@@ -50,7 +50,8 @@
   "dependencies": {
     "@typeix/di": "^9.8.0",
     "@typeix/metadata": "^9.8.0",
-    "@typeix/utils": "^9.8.0"
+    "@typeix/utils": "^9.8.0",
+    "tslib": "^2.9.1"
   },
   "publishConfig": {
     "access": "public"

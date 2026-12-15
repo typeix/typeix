@@ -71,7 +71,7 @@ describe("caching a controller method over http", () => {
 
   beforeAll(async () => {
     server = await fakeHttpServer(Application);
-    hub = server.getModuleInjector().getSharedInjector().get(CacheHub);
+    hub = server.getModuleInjector().getSharedInjector()!.get(CacheHub);
     store = hub.storeOf("primary") as MemoryCacheStore;
   });
 

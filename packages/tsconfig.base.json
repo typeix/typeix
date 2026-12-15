@@ -1,18 +1,31 @@
 {
   "compilerOptions": {
+    "composite": true,
+    "module": "Node16",
+    "moduleResolution": "Node16",
+    "esModuleInterop": true,
     "declaration": true,
-    "target": "es2019",
-    "module": "commonjs",
-    "sourceMap": true,
+    "noImplicitAny": false,
+    "skipLibCheck": true,
+    "noUnusedLocals": false,
+    "importHelpers": true,
+    "removeComments": false,
+    "noLib": false,
     "emitDecoratorMetadata": true,
     "experimentalDecorators": true,
-    "removeComments": true,
-    "noImplicitAny": false,
+    "useUnknownInCatchVariables": false,
+    "target": "ES2023",
+    "useDefineForClassFields": false,
+    "sourceMap": false,
+    "allowJs": false,
+    "strict": true,
+    "strictNullChecks": true,
+    "forceConsistentCasingInFileNames": true,
+    "strictPropertyInitialization": false,
     "types": [
       "node",
       "jest"
-    ],
-    "strict": false
+    ]
   },
   "compileOnSave": true
 }

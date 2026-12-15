@@ -52,7 +52,7 @@ export class Logger {
    * Fatal error
    */
   fatal(...args: any[]): this {
-    this.logger.fatal.apply(this.logger, args);
+    (this.logger.fatal as any).apply(this.logger, args);
     return this;
   };
 
@@ -60,7 +60,7 @@ export class Logger {
    * Warn level
    */
   error(...args: any[]): this {
-    this.logger.error.apply(this.logger, args);
+    (this.logger.error as any).apply(this.logger, args);
     return this;
   };
 
@@ -68,7 +68,7 @@ export class Logger {
    * Warn level
    */
   warn(...args: any[]): this {
-    this.logger.warn.apply(this.logger, args);
+    (this.logger.warn as any).apply(this.logger, args);
     return this;
   };
 
@@ -76,7 +76,7 @@ export class Logger {
    * Info level
    */
   info(...args: any[]): this {
-    this.logger.info.apply(this.logger, args);
+    (this.logger.info as any).apply(this.logger, args);
     return this;
   };
 
@@ -84,7 +84,7 @@ export class Logger {
    * Debug level
    */
   debug(...args: any[]): this {
-    this.logger.debug.apply(this.logger, args);
+    (this.logger.debug as any).apply(this.logger, args);
     return this;
   };
 
@@ -92,7 +92,7 @@ export class Logger {
    * Trace level
    */
   trace(...args: any[]): this {
-    this.logger.trace.apply(this.logger, args);
+    (this.logger.trace as any).apply(this.logger, args);
     return this;
   };
 
@@ -100,7 +100,7 @@ export class Logger {
    * Silent level
    */
   silent(...args: any[]): this {
-    this.logger.silent.apply(this.logger, args);
+    (this.logger.silent as any).apply(this.logger, args);
     return this;
   };
 

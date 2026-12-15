@@ -65,7 +65,7 @@ describe("write and drop interceptors", () => {
 
   beforeAll(async () => {
     const injector = await ModuleInjector.createAndResolve(Application, []);
-    hub = injector.getSharedInjector().get(CacheHub);
+    hub = injector.getSharedInjector()!.get(CacheHub);
     service = injector.getInjector(Application).get(Service);
     store = hub.storeOf("primary") as MemoryCacheStore;
   });
@@ -211,7 +211,7 @@ describe("caching interceptors when the store is down", () => {
 
   const boot = async (application: Function): Promise<{hub: CacheHub; service: Service; store: MemoryCacheStore}> => {
     const injector = await ModuleInjector.createAndResolve(application, []);
-    const hub = injector.getSharedInjector().get(CacheHub);
+    const hub = injector.getSharedInjector()!.get(CacheHub);
     return {
       hub,
       service: injector.getInjector(application).get(Service),
@@ -276,7 +276,7 @@ describe("caching a useValue provider", () => {
 
   it("should leave a decorator on a value provider inert", async () => {
     const injector = await ModuleInjector.createAndResolve(Application, []);
-    const store = injector.getSharedInjector().get(CacheHub).storeOf("primary") as MemoryCacheStore;
+    const store = injector.getSharedInjector()!.get(CacheHub).storeOf("primary") as MemoryCacheStore;
     const decorated = injector.getInjector(Application).get(Decorated);
 
     await decorated.find("42");

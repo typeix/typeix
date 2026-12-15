@@ -226,8 +226,9 @@ describe("SecurityConfiguration", () => {
     class App {
     }
     const {config} = await createModuleInjector(App);
-    expect(config.interceptors.length).toBe(1);
-    expect((config.interceptors[0] as any).provide).toBe(GuardChain);
+    const interceptors = config.interceptors ?? [];
+    expect(interceptors.length).toBe(1);
+    expect((interceptors[0] as any).provide).toBe(GuardChain);
   });
 
   it("should fail at declaration time on an invalid rule", () => {

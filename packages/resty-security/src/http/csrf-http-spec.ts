@@ -36,7 +36,7 @@ function call(
       response.on("end", () => {
         const text = Buffer.concat(chunks).toString("utf8");
         resolve({
-          status: response.statusCode,
+          status: response.statusCode!,
           headers: response.headers,
           body: text === "" ? undefined : safeJson(text)
         });

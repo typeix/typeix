@@ -60,7 +60,7 @@ describe("caching a kafka handler", () => {
     const broker = new MemoryBroker({partitions: 1});
     broker.createTopic("orders.created");
     const kafka = await pipeKafka(Run, {transport: broker.transport()});
-    const hub: CacheHub = kafka.moduleInjector.getSharedInjector().get(CacheHub);
+    const hub: CacheHub = kafka.moduleInjector.getSharedInjector()!.get(CacheHub);
     try {
       for (const record of sends) {
         await kafka.producer.send("orders.created", record, {key: String(record.id)});

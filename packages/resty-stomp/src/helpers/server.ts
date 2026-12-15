@@ -79,7 +79,7 @@ const mounts: WeakMap<any, Array<{path: string; server: any}>> = new WeakMap();
 export function getStompDefinitions(moduleInjector: SyncModuleInjector | ModuleInjector): Array<StompDefinition> {
   const definitions: Array<StompDefinition> = [];
   moduleInjector.getAllMetadata().forEach((moduleMetadata: IModuleMetadata, module: Function) => {
-    verifyProviders(moduleMetadata.controllers)
+    verifyProviders(moduleMetadata.controllers ?? [])
       .filter((provider: IProvider) => Injector.Sync.getAllMetadataForTarget(provider).some(item => item.decorator === StompController))
       .forEach((provider: IProvider) => {
         const allControllerMetadata = Injector.Sync.getAllMetadataForTarget(provider);
@@ -256,7 +256,7 @@ async function invokeHandler(
     const token = parameter?.args?.token ?? declared[index];
     args.push(resolveParameter(injector, token));
   }
-  return Reflect.get(controller, handler.propertyKey).apply(controller, args);
+  return Reflect.get(controller, handler.propertyKey as string | symbol).apply(controller, args);
 }
 
 /**
@@ -406,7 +406,7 @@ export async function createStompHandler(
       {provide: IncomingMessage, useValue: request},
       {provide: StompLink, useValue: link},
       {provide: StompHub, useValue: router},
-      ...verifyProviders(options.providers)
+      ...verifyProviders(options.providers ?? [])
     ];
     const injector = config.useSyncInjector ?
       Injector.Sync.createAndResolveChild(<SyncInjector>socketInjector, definition.controller.provider, providers) :
