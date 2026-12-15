@@ -24,8 +24,10 @@ import {RequestScope, REQUEST_SCOPE} from "../resolvers/request-scope";
 import {ErrorFormatOptions, errorOptionsOf, formatError, formatErrors} from "./errors";
 import {checkQueryLimits, QueryLimits} from "./limits";
 
-export {ErrorFormatOptions, formatError} from "./errors";
-export {checkQueryLimits, measureQueryShape, QueryLimits, QueryShape} from "./limits";
+export type {ErrorFormatOptions} from "./errors";
+export {formatError} from "./errors";
+export type {QueryLimits, QueryShape} from "./limits";
+export {checkQueryLimits, measureQueryShape} from "./limits";
 
 /**
  * @since 9.0.0

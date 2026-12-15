@@ -1,5 +1,7 @@
-export {GrpcController, GrpcControllerOptions, GRPC_CONTROLLER, grpcControllerOf} from "./controller";
-export {Unary, ServerStream, ClientStream, BidiStream, GrpcMethodMetadata, GRPC_METHOD} from "./methods";
+export type {GrpcControllerOptions} from "./controller";
+export {GrpcController, GRPC_CONTROLLER, grpcControllerOf} from "./controller";
+export type {GrpcMethodMetadata} from "./methods";
+export {Unary, ServerStream, ClientStream, BidiStream, GRPC_METHOD} from "./methods";
 export {
   GRPC_MESSAGE,
   GRPC_MESSAGES,
@@ -15,10 +17,12 @@ export {
   GrpcMethod,
   GrpcDeadline
 } from "./params";
-export {
+export type {
   GrpcConfig,
   GrpcCredentials,
-  GrpcTlsCredentials,
+  GrpcTlsCredentials
+} from "./configuration";
+export {
   GRPC_CONFIGURATION,
   GrpcConfiguration,
   grpcConfigurationOf,

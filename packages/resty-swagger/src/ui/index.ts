@@ -1,2 +1,4 @@
-export {renderHtml, escapeHtml, HtmlOptions, UiKind} from "./html";
-export {registerSwaggerRoutes, normalizeBase, resolveAssetsDir, UiOptions} from "./serve";
+export type {HtmlOptions, UiKind} from "./html";
+export {renderHtml, escapeHtml} from "./html";
+export type {UiOptions} from "./serve";
+export {registerSwaggerRoutes, normalizeBase, resolveAssetsDir} from "./serve";

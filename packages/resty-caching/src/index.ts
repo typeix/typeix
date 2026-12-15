@@ -1,4 +1,4 @@
-export {
+export type {
   CacheDropOptions,
   CacheKeyFn,
   CacheKeyOptions,
@@ -11,9 +11,10 @@ export {
   CacheWriteOptions,
   CachingConfig
 } from "./interfaces";
-export {CacheStore} from "./store/types";
+export type {CacheStore} from "./store/types";
 export {MemoryCacheStore} from "./store/memory";
-export {RedisCacheStore, RedisClientLike} from "./store/redis";
+export type {RedisClientLike} from "./store/redis";
+export {RedisCacheStore} from "./store/redis";
 export {CacheHub} from "./hub";
 export {Cached, CacheWrite, CacheDrop} from "./decorators/cache";
 export {
@@ -24,4 +25,4 @@ export {
 } from "./decorators/configuration";
 export {CacheReadInterceptor} from "./interceptors/read";
 export {CacheDropInterceptor, CacheWriteInterceptor} from "./interceptors/write";
-export {CacheOperation} from "./interceptors/types";
+export type {CacheOperation} from "./interceptors/types";

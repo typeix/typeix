@@ -1,11 +1,17 @@
+export type {
+  BullMQControllerOptions,
+  BullMQScope
+} from "./controller";
 export {
   BULLMQ_CONTROLLER,
   BullMQController,
-  BullMQControllerOptions,
-  BullMQScope,
   bullmqControllerOf
 } from "./controller";
-export {Job, OnJobError, BullMQHandlerMetadata} from "./handlers";
+export type {BullMQHandlerMetadata} from "./handlers";
+export {Job, OnJobError} from "./handlers";
+export type {
+  BullMQJobContext
+} from "./params";
 export {
   JOB_DATA,
   JOB_NAME,
@@ -15,7 +21,6 @@ export {
   JOB_TIMESTAMP,
   JOB_CONTEXT,
   JOB_FAILURE,
-  BullMQJobContext,
   JobData,
   JobName,
   JobId,
@@ -25,11 +30,13 @@ export {
   JobContext,
   JobFailure
 } from "./params";
+export type {
+  BullMQConfig,
+  QueueJobOptions
+} from "./configuration";
 export {
   BULLMQ_CONFIGURATION,
-  BullMQConfig,
   BullMQConfiguration,
-  QueueJobOptions,
   bullmqConfigurationOf,
   mergeBullMQConfiguration,
   validateBullMQConfiguration

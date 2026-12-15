@@ -1,1 +1,2 @@
-export {StompServerConfig, pipeStomp} from "./server";
+export type {StompServerConfig} from "./server";
+export {pipeStomp} from "./server";

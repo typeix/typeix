@@ -1,4 +1,5 @@
-import {AsyncInterceptor, Injectable, Interceptor, Method, createMethodInterceptor} from "@typeix/di";
+import type {Method} from "@typeix/di";
+import {AsyncInterceptor, Injectable, Interceptor, createMethodInterceptor} from "@typeix/di";
 import {getTelemetry, runInTelemetrySpan, TelemetrySpan} from "@typeix/resty";
 import {TracedAttributes, TracedKind} from "./traced";
 

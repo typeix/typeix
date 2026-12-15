@@ -11,14 +11,17 @@ export {
   negotiateVersion,
   parseVersions
 } from "./commands";
-export {StompClientCommand, StompCommand, StompServerCommand, StompVersion} from "./commands";
-export {
+export type {StompClientCommand, StompCommand, StompServerCommand, StompVersion} from "./commands";
+export type {
   StompFrame,
+  WriteFrameOptions
+} from "./codec";
+export {
   StompProtocolError,
-  WriteFrameOptions,
   escapeHeader,
   parseFrame,
   unescapeHeader,
   writeFrame
 } from "./codec";
-export {FrameBuffer, FrameBufferOptions, FrameChunk} from "./buffer";
+export type {FrameBufferOptions, FrameChunk} from "./buffer";
+export {FrameBuffer} from "./buffer";

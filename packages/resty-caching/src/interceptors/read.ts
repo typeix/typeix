@@ -1,4 +1,5 @@
-import {Injectable, Interceptor, Method, AsyncInterceptor} from "@typeix/di";
+import type {Method} from "@typeix/di";
+import {Injectable, Interceptor, AsyncInterceptor} from "@typeix/di";
 import {getTelemetry, runInTelemetrySpan} from "@typeix/router";
 import {CacheHub} from "../hub";
 import {CacheOperation} from "./types";

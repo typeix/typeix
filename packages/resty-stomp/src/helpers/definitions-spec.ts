@@ -1,3 +1,4 @@
+import {createServer} from "http";
 import {Controller, pipeServer, RootModule} from "@typeix/resty";
 import {Destination, StompController} from "../decorators";
 import {StompHub} from "../session";
@@ -104,7 +105,7 @@ describe("controller discovery", () => {
     @RootModule({shared_providers: [{provide: StompHub, useValue: custom}], controllers: []})
     class Application {
     }
-    const server = (await import("http")).createServer();
+    const server = createServer();
     await pipeServer(server, Application);
     const moduleInjector: any = await pipeStomp(server, Application);
     expect(moduleInjector.getInjector(Application).get(StompHub)).toBe(custom);

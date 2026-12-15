@@ -3,10 +3,12 @@ import {Injectable} from "@typeix/di";
 import {KafkaConfiguration} from "../decorators/configuration";
 import {KafkaController} from "../decorators/controller";
 import {Topic} from "../decorators/handlers";
+import type {
+  KafkaContext
+} from "../decorators/params";
 import {
   KafkaBatch,
   KafkaBody,
-  KafkaContext,
   KafkaContextParam,
   KafkaHeader,
   KafkaHeaders,
@@ -18,7 +20,7 @@ import {
 } from "../decorators/params";
 import {getKafkaDefinitions} from "../helpers/discovery";
 import {MemoryBroker} from "../transport/memory";
-import {KafkaBatch as KafkaBatchShape, KafkaMessage as KafkaRecord} from "../transport/types";
+import type {KafkaBatch as KafkaBatchShape, KafkaMessage as KafkaRecord} from "../transport/types";
 import {KafkaGroup} from "./group";
 
 /** resolve after the pending microtasks, so a delivery had a chance to happen */

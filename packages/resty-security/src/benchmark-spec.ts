@@ -118,10 +118,14 @@ describe("performance budgets", () => {
     it("should scale linearly, not quadratically, with clause count", () => {
       const ten = Array.from({length: 10}, () => "inGrant('EDITOR')").join(" and ");
       const forty = Array.from({length: 40}, () => "inGrant('EDITOR')").join(" and ");
-      const small = perOperation(() => parseExpression(ten), 200);
-      const large = perOperation(() => parseExpression(forty), 200);
-      /** 4x the clauses should be roughly 4x the work; 8x still allows noise, 16x means O(n^2) */
-      expect(large / small).toBeLessThan(8);
+      const small = perOperation(() => parseExpression(ten), 2000);
+      const large = perOperation(() => parseExpression(forty), 2000);
+      /**
+       * 4x the clauses should be roughly 4x the work; 8x still allows noise, 16x means O(n^2).
+       * Default mode widens that to 12x because the `small` sample is a couple of microseconds,
+       * so a parallel lerna run can inflate it enough to push the ratio past 8.
+       */
+      expect(large / small).toBeLessThan(budget(8, 12));
     });
   });
 

@@ -1,6 +1,6 @@
 export {Inject, AsyncInterceptor, CreateProvider, Injectable, AfterConstruct} from "./decorators";
 export {Injector, SyncInjector} from "./injector";
-export {IProvider, IAfterConstruct, Method, Interceptor} from "./interfaces";
+export type {IProvider, IAfterConstruct, Method, Interceptor} from "./interfaces";
 export {
   createMethodInterceptor,
   createInterceptors,

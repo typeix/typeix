@@ -1,17 +1,19 @@
 import {readFileSync} from "fs";
 import * as path from "path";
+import type {
+  IResolvedRoute
+} from "@typeix/resty";
 import {
   Controller,
   GET,
   getResponse,
   Inject,
   Injector,
-  IResolvedRoute,
   ResolvedRoute
 } from "@typeix/resty";
 import {isString} from "@typeix/utils";
 import {toYaml} from "../document/yaml";
-import {OpenApiDocument} from "../schema/openapi-types";
+import type {OpenApiDocument} from "../schema/openapi-types";
 
 /**
  * Provider token holding the document served by a mount.

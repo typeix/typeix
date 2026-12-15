@@ -1,5 +1,7 @@
-export {SocketIOController, ISocketControllerOptions} from "./websocket";
-export {Subscribe, Args, Arg, Middleware} from "./events";
+export type {ISocketControllerOptions} from "./websocket";
+export {SocketIOController} from "./websocket";
+export type {Middleware} from "./events";
+export {Subscribe, Args, Arg} from "./events";
 export {
   SOCKETIO_CONFIGURATION,
   SocketIOConfiguration,

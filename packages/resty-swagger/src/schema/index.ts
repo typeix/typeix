@@ -1,4 +1,4 @@
-export {
+export type {
   ReferenceObject,
   SchemaObject,
   ParameterObject,
@@ -10,6 +10,9 @@ export {
   SecuritySchemeObject,
   OpenApiDocument
 } from "./openapi-types";
+export type {
+  TypeResolveContext
+} from "./type-resolver";
 export {
   isEnumType,
   enumValues,
@@ -17,8 +20,7 @@ export {
   isPrimitiveType,
   resolveTypeArg,
   resolveSchema,
-  schemaFromOptions,
-  TypeResolveContext
+  schemaFromOptions
 } from "./type-resolver";
 export {SchemaRegistry} from "./schema-registry";
 export {schemaToJsonSchema} from "./standard-schema";

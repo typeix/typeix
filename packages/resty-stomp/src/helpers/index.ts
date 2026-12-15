@@ -1,1 +1,2 @@
-export {STOMP_ERROR, MountedStompController, createStompHandler, getStompDefinitions} from "./server";
+export type {MountedStompController} from "./server";
+export {STOMP_ERROR, createStompHandler, getStompDefinitions} from "./server";

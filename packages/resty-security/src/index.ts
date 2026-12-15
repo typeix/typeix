@@ -4,10 +4,12 @@ export * from "./jwt/index";
 export * from "./expression/index";
 export * from "./guard/index";
 export * from "./decorators/index";
-export {
-  SecurityConfiguration,
+export type {
   SecurityConfig,
   AuthenticatorSource,
-  SecurityProviderFactory,
+  SecurityProviderFactory
+} from "./config/security-configuration";
+export {
+  SecurityConfiguration,
   createGuardChain
 } from "./config/security-configuration";

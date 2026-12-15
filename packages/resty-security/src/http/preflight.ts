@@ -1,5 +1,6 @@
 import {Injectable, Injector} from "@typeix/di";
-import {getRequest, getResponse, IRoute, IResolvedRoute, IRouteConfig, RouteConfig} from "@typeix/resty";
+import type {IRouteConfig} from "@typeix/resty";
+import {getRequest, getResponse, IRoute, IResolvedRoute, RouteConfig} from "@typeix/resty";
 /** `URI` is exported by the router but not re-exported by resty, and resty-security already depends on the router */
 import {URI} from "@typeix/router";
 import {CorsConfig, corsHeaders} from "./cors";

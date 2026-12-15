@@ -2,11 +2,13 @@
  * @internal
  * Internal typeix router API. Not part of the public `@typeix/router` surface.
  */
-export {
+export type {
   GlobalMiddleware,
   GlobalMiddlewareContext,
   GlobalMiddlewareOwner,
-  InternalGlobalMiddleware,
+  InternalGlobalMiddleware
+} from "./global-middleware";
+export {
   createGlobalMiddleware,
   getRegisteredGlobalMiddleware,
   registerGlobalMiddleware,

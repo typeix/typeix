@@ -16,7 +16,8 @@ import {
 } from "../index";
 import {Inject} from "@typeix/di";
 import {Logger} from "@typeix/logger";
-import {IResolvedRoute, ResolvedRoute} from "@typeix/router";
+import type {IResolvedRoute} from "@typeix/router";
+import {ResolvedRoute} from "@typeix/router";
 import {IncomingMessage, ServerResponse} from "http";
 import {addRequestInterceptor, BodyAsBufferInterceptor} from "../interceptors";
 

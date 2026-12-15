@@ -1,9 +1,13 @@
-export {
+export type {
   CompiledDestination,
-  DestinationMatch,
+  DestinationMatch
+} from "./registry";
+export {
   DestinationRegistry,
   compileDestination,
   matchDestination
 } from "./registry";
-export {AckMode, LinkOptions, StompLink, Subscription} from "./link";
-export {QueuedMessage, StompHub, StompHubOptions} from "./hub";
+export type {AckMode, LinkOptions, Subscription} from "./link";
+export {StompLink} from "./link";
+export type {QueuedMessage, StompHubOptions} from "./hub";
+export {StompHub} from "./hub";

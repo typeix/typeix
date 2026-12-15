@@ -1,3 +1,6 @@
+export type {
+  ServerConfig
+} from "./server";
 export {
   pipeServer,
   createModuleInjector,
@@ -5,6 +8,5 @@ export {
   APPLICATION_INTERCEPTORS,
   APPLICATION_INTERCEPTOR_FACTORIES,
   getServerInterceptors,
-  getServerInterceptorFactories,
-  ServerConfig
+  getServerInterceptorFactories
 } from "./server";

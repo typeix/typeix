@@ -11,10 +11,14 @@ import {
   Logger,
   Produces
 } from "@typeix/resty";
-import {
+import type {
   APIGatewayProxyEvent,
-  APIGatewayEventDefaultAuthorizerContext, APIGatewayEventIdentity,
-  APIGatewayEventRequestContextWithAuthorizer, Context
+  Context
+} from "aws-lambda";
+import {
+  APIGatewayEventDefaultAuthorizerContext,
+  APIGatewayEventIdentity,
+  APIGatewayEventRequestContextWithAuthorizer
 } from "aws-lambda";
 
 import {isGatewayProxyAuthEvent, lambdaServer, LambdaServerConfig} from "./lambda";

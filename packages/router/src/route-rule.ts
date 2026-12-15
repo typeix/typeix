@@ -1,6 +1,6 @@
 import {IAfterConstruct, Inject, Injectable, Injector} from "@typeix/di";
 import {RouteParser} from "./parser";
-import {IResolvedRoute, IRoute, IRouteConfig, URI} from "./iroute";
+import type {IResolvedRoute, IRoute, IRouteConfig, URI} from "./iroute";
 /**
  * ResolvedRoute
  * @decorator

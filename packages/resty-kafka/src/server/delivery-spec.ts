@@ -2,14 +2,17 @@ import {createModuleInjector, RootModule} from "@typeix/resty";
 import {KafkaConfig} from "../decorators/configuration";
 import {KafkaController} from "../decorators/controller";
 import {OnKafkaError, Topic} from "../decorators/handlers";
-import {KafkaBody, KafkaBatch, KafkaContext, KafkaContextParam, KafkaFailure, KafkaMessage} from "../decorators/params";
+import type {KafkaContext} from "../decorators/params";
+import {KafkaBody, KafkaBatch, KafkaContextParam, KafkaFailure, KafkaMessage} from "../decorators/params";
 import {getKafkaDefinitions} from "../helpers/discovery";
 import {MemoryBroker} from "../transport/memory";
-import {
+import type {
   KafkaBatch as KafkaBatchShape,
+  KafkaMessage as KafkaRecord
+} from "../transport/types";
+import {
   KafkaConsumerSeam,
   KafkaError,
-  KafkaMessage as KafkaRecord,
   KafkaTransport,
   TopicPartitionOffset
 } from "../transport/types";

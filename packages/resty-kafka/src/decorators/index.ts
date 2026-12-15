@@ -1,5 +1,10 @@
-export {KafkaScope, KafkaController, KafkaControllerOptions, KAFKA_CONTROLLER, kafkaControllerOf} from "./controller";
-export {Topic, TopicOptions, OnKafkaError, KafkaHandlerMetadata} from "./handlers";
+export type {KafkaScope, KafkaControllerOptions} from "./controller";
+export {KafkaController, KAFKA_CONTROLLER, kafkaControllerOf} from "./controller";
+export type {TopicOptions, KafkaHandlerMetadata} from "./handlers";
+export {Topic, OnKafkaError} from "./handlers";
+export type {
+  KafkaContext
+} from "./params";
 export {
   KAFKA_BODY,
   KAFKA_BATCH,
@@ -12,7 +17,6 @@ export {
   KAFKA_CONTEXT,
   KAFKA_MESSAGE,
   KAFKA_FAILURE,
-  KafkaContext,
   KafkaBody,
   KafkaBatch,
   KafkaMessage,
@@ -25,11 +29,13 @@ export {
   KafkaContextParam,
   KafkaFailure
 } from "./params";
-export {
+export type {
   CommitStrategy,
   Deserializer,
   KafkaConfig,
-  RetryPolicy,
+  RetryPolicy
+} from "./configuration";
+export {
   KAFKA_CONFIGURATION,
   KafkaConfiguration,
   kafkaConfigurationOf,

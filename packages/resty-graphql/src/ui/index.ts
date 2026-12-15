@@ -1,1 +1,2 @@
-export {renderPlayground, escapeHtml, PlaygroundOptions} from "./playground";
+export type {PlaygroundOptions} from "./playground";
+export {renderPlayground, escapeHtml} from "./playground";

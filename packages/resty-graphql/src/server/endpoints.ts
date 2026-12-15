@@ -1,3 +1,7 @@
+import type {
+  IRouteHandler,
+  IResolvedRoute
+} from "@typeix/resty";
 import {
   Controller,
   GET,
@@ -5,8 +9,6 @@ import {
   getResponse,
   Inject,
   Injector,
-  IRouteHandler,
-  IResolvedRoute,
   ResolvedRoute
 } from "@typeix/resty";
 

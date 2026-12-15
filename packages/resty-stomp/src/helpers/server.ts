@@ -15,6 +15,7 @@ import {
 } from "@typeix/resty";
 import {IMetadata} from "@typeix/metadata";
 import {IncomingMessage} from "http";
+import {WebSocketServer} from "ws";
 import {
   Destination,
   FRAME,
@@ -354,7 +355,6 @@ export async function createStompHandler(
   config: StompServerConfig,
   router: MessageRouter
 ): Promise<MountedStompController> {
-  const {WebSocketServer} = await import("ws");
   const options = definition.controller.metadata ?? {};
   const path = options.path ?? config.path ?? "/stomp";
   const server = new WebSocketServer({

@@ -1,19 +1,21 @@
 export {Module} from "./module";
-export {IModuleMetadata} from "./imodule";
+export type {IModuleMetadata} from "./imodule";
 export {ModuleInjector} from "./injector";
 export {SyncModuleInjector} from "./sync-injector";
 export {ModuleScope, SyncModuleScope, runAsyncScope, runSyncScope} from "./scope";
 export {collectSharedProviders} from "./shared-providers";
 export {walkModuleGraph} from "./module-graph";
-export {
-  BOOTSTRAP_CONTRIBUTORS,
+export type {
   BootstrapContribution,
   BootstrapContributor,
   BootstrapPhase,
   IBootstrapContext,
   IBootstrapContribution,
   IBootstrapContributorList,
-  IModuleInjectorOptions,
+  IModuleInjectorOptions
+} from "./bootstrap";
+export {
+  BOOTSTRAP_CONTRIBUTORS,
   addBootstrapContributors,
   collectBootstrapContributors,
   getBootstrapContributors,

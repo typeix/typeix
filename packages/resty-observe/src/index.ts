@@ -1,23 +1,29 @@
+export type {
+  ObserveConfig,
+  ObserveTracerProvider
+} from "./telemetry";
 export {
   OBSERVE_CONFIGURATION,
-  ObserveConfig,
-  ObserveTracerProvider,
   OpenTelemetryProvider,
   ObserveConfiguration,
   createObserveTelemetry,
   resolveObserveApi,
   resolveTracer
 } from "./telemetry";
-export {
-  TracedRequest,
-  TracedInterceptor,
+export type {
   TracedAttributes,
   TracedKind,
   TracedOptions
 } from "./traced";
 export {
-  TracedMethod,
-  TracedMethodInterceptor,
+  TracedRequest,
+  TracedInterceptor
+} from "./traced";
+export type {
   TracedMethodAttributes,
   TracedMethodOptions
+} from "./method-traced";
+export {
+  TracedMethod,
+  TracedMethodInterceptor
 } from "./method-traced";

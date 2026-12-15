@@ -1,24 +1,31 @@
-export {ApiProperty, ApiHideProperty, ApiPropertyOptions} from "./api-property";
-export {
-  ApiOperation,
+export type {ApiPropertyOptions} from "./api-property";
+export {ApiProperty, ApiHideProperty} from "./api-property";
+export type {
   ApiOperationOptions,
-  ApiTags,
-  ApiExcludeEndpoint,
-  ApiExcludeController,
-  ApiSchema,
   ApiSchemaOptions
 } from "./api-operation";
 export {
-  ApiParam,
-  ApiQuery,
-  ApiHeader,
-  ApiBody,
+  ApiOperation,
+  ApiTags,
+  ApiExcludeEndpoint,
+  ApiExcludeController,
+  ApiSchema
+} from "./api-operation";
+export type {
   ApiParamOptions,
   ApiBodyOptions,
   ParameterLocation
 } from "./api-request";
-export {ApiResponse, ApiProduces, ApiResponseOptions} from "./api-response";
-export {ApiSecurity, ApiBearerAuth, ApiSecurityOptions} from "./api-security";
+export {
+  ApiParam,
+  ApiQuery,
+  ApiHeader,
+  ApiBody
+} from "./api-request";
+export type {ApiResponseOptions} from "./api-response";
+export {ApiResponse, ApiProduces} from "./api-response";
+export type {ApiSecurityOptions} from "./api-security";
+export {ApiSecurity, ApiBearerAuth} from "./api-security";
 export {
   SWAGGER_CONFIGURATION,
   SwaggerConfiguration,

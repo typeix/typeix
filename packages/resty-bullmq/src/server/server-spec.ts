@@ -2,8 +2,10 @@ import {Inject, Injectable, RootModule} from "@typeix/resty";
 import {BullMQConfiguration} from "../decorators/configuration";
 import {BullMQController} from "../decorators/controller";
 import {Job, OnJobError} from "../decorators/handlers";
+import type {
+  BullMQJobContext
+} from "../decorators/params";
 import {
-  BullMQJobContext,
   JOB_DATA,
   JobAttempt,
   JobContext,

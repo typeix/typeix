@@ -1,7 +1,9 @@
+export type {
+  RouteDescriptor,
+  RouteDocumentation
+} from "./registry";
 export {
   ROUTE_REGISTRY,
-  RouteDescriptor,
-  RouteDocumentation,
   RouteRegistry,
   getRouteRegistry,
   registerRouteDescriptors,

@@ -1,33 +1,44 @@
 export * from "./decorators/index";
 export * from "./interfaces";
-export {
-  DEFAULT_LOADER_OPTIONS,
+export type {
   GrpcLoaderOptions,
   GrpcMethodDescriptor,
-  GrpcProtoError,
   GrpcServiceDescriptor,
-  LoadedProtos,
+  LoadedProtos
+} from "./helpers/proto";
+export {
+  DEFAULT_LOADER_OPTIONS,
+  GrpcProtoError,
   describeMethods,
   indexServices,
   loadProtos,
   resolveProtoFiles
 } from "./helpers/proto";
 export {getGrpcDefinitions, validateDefinitions} from "./helpers/discovery";
-export {GrpcError, ErrorMasking, MaskedStatus, toStatus} from "./helpers/status";
-export {BinderDependencies, buildServiceImplementation, callMetadata} from "./helpers/binding";
-export {CallContext, GrpcInterceptor, applyInterceptors} from "./interceptors/chain";
-export {HealthHandle, registerHealth} from "./server/health";
-export {CallScope, parameterTokens, resolveArguments, scopeProviders} from "./helpers/params";
-export {
+export type {ErrorMasking, MaskedStatus} from "./helpers/status";
+export {GrpcError, toStatus} from "./helpers/status";
+export type {BinderDependencies} from "./helpers/binding";
+export {buildServiceImplementation, callMetadata} from "./helpers/binding";
+export type {CallContext, GrpcInterceptor} from "./interceptors/chain";
+export {applyInterceptors} from "./interceptors/chain";
+export type {HealthHandle} from "./server/health";
+export {registerHealth} from "./server/health";
+export type {CallScope} from "./helpers/params";
+export {parameterTokens, resolveArguments, scopeProviders} from "./helpers/params";
+export type {
   PipeGrpcConfig,
-  PipeGrpcResult,
+  PipeGrpcResult
+} from "./server/server";
+export {
   grpcServer,
   pipeGrpc,
   serverOptions,
   shutdownGrpc
 } from "./server/server";
+export type {
+  GuardOptions
+} from "./security/guard";
 export {
-  GuardOptions,
   buildGuard,
   credentialOf,
   guard,

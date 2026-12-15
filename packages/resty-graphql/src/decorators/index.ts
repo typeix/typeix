@@ -1,7 +1,11 @@
-export {ObjectType, InputType, Field, HideField, TypeOptions, FieldOptions} from "./types";
-export {Resolver, Query, Mutation, ResolveField, OperationOptions, ResolverOptions} from "./resolvers";
-export {Args, Parent, Context, Info, ArgsOptions} from "./params";
-export {EnumType, getEnumOptions, isRegisteredEnum, EnumTypeOptions} from "./enum-type";
+export type {TypeOptions, FieldOptions} from "./types";
+export {ObjectType, InputType, Field, HideField} from "./types";
+export type {OperationOptions, ResolverOptions} from "./resolvers";
+export {Resolver, Query, Mutation, ResolveField} from "./resolvers";
+export type {ArgsOptions} from "./params";
+export {Args, Parent, Context, Info} from "./params";
+export type {EnumTypeOptions} from "./enum-type";
+export {EnumType, getEnumOptions, isRegisteredEnum} from "./enum-type";
 export {
   GRAPHQL_CONFIGURATION,
   GraphQLConfiguration,

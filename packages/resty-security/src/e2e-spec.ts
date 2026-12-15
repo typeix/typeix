@@ -1,10 +1,12 @@
 import {createServer, IncomingMessage, request as httpRequest} from "http";
 import {AddressInfo} from "net";
 import {Controller, GET, POST, PathParam, pipeServer, RootModule} from "@typeix/resty";
+import type {
+  Identity
+} from "./index";
 import {
   CurrentIdentity,
   DefaultAuthenticator,
-  Identity,
   IdentityStore,
   LoginChecker,
   PasswordHasher,

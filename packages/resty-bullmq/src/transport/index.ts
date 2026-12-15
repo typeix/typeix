@@ -1,5 +1,4 @@
-export {
-  BullMQError,
+export type {
   BullMQJob,
   BullMQJobSnapshot,
   BullMQProcessor,
@@ -9,11 +8,16 @@ export {
   BullMQWorkerSeam,
   QueueCounts
 } from "./types";
-export {MemoryQueueTransport} from "./memory";
 export {
+  BullMQError
+} from "./types";
+export {MemoryQueueTransport} from "./memory";
+export type {
   BullMQJsClient,
+  BullMQJsTransportConfig
+} from "./bullmq";
+export {
   BullMQJsTransport,
-  BullMQJsTransportConfig,
   jobToSeam,
   snapshotOf
 } from "./bullmq";

@@ -1,12 +1,15 @@
+export type {
+  SchemaOptions,
+  SchemaResult
+} from "./schema-builder";
 export {
   SCHEMA_DIAGNOSTICS,
-  SchemaOptions,
-  SchemaResult,
   buildSchema,
   getSchemaDiagnostics,
   resolveResolverInstance
 } from "./schema-builder";
-export {FieldResolverConfig, TypeRegistry, resolveThunk} from "./type-registry";
+export type {FieldResolverConfig} from "./type-registry";
+export {TypeRegistry, resolveThunk} from "./type-registry";
 export {enumMemberNames, isEnumType} from "./enum-values";
 export {
   Base64,

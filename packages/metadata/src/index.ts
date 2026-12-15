@@ -1,5 +1,5 @@
+export type { IMetadata } from "./metadata";
 export {
-  IMetadata,
   defineMetadata,
   getMetadata,
   getOwnMetadata,
