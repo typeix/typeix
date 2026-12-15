@@ -156,7 +156,9 @@ nullable parent. With non-null root fields one failing resolver makes the whole 
 ## Resolver scope
 
 Resolvers default to **request scope**, which matches resty controllers: a fresh resolver instance per HTTP
-request, created from a child injector that is destroyed on `response.finish`.
+request, created from a child injector that is destroyed on `response.finish`. That child injector also inherits
+the HTTP request injector's local bindings (identity, identity context, request and response), so a request-scoped
+resolver sees the same request-scoped values a controller does.
 
 ```ts
 @Resolver()                                    // request scope, the default
@@ -334,7 +336,20 @@ await pipeGraphQL(server, Application);
 
 Authentication belongs at that layer — it runs once per request, before the graphql handler, so an unauthenticated
 request never reaches query parsing or resolvers. Field level rules use `@typeix/di` method interceptors on resolver
-methods, and denials flow through `maskErrors` / `onError` like any other execution error.
+methods, and denials flow through `maskErrors` / `onError` like any other execution error. Because the resolver
+injector inherits the HTTP request bindings, `@Guard("inGrant('EDITOR')")` evaluates the caller's identity and
+`@CurrentIdentity()` works as a resolver parameter:
+
+```ts
+@Resolver()
+class ArticlesResolver {
+  @Query(() => [Article])
+  @Guard("inGrant('EDITOR')")
+  adminArticles(@CurrentIdentity() who: Identity): Article[] {
+    return this.articles.forEditor(who.name);
+  }
+}
+```
 
 ## Telemetry
 

@@ -204,7 +204,9 @@ class Application {}
 ```
 
 A caller sends `Authorization: Bearer <token>`. A token that fails any check answers `null` from the checker, so the
-chain returns **401** — it never throws, so a bad token cannot become a 500.
+chain returns **401** — it never throws, so a bad token cannot become a 500. If a checker itself throws, the chain
+treats it as a failed authentication and also answers **401**. An identity whose `expiresAt` is in the past is
+rejected by `isIdentityValid` and falls back to the guest identity.
 
 ```json
 {
@@ -1722,8 +1724,8 @@ Everything below fails **at boot**, when the class is defined or the server is w
 ### Runtime behaviour
 
 - **A denial is a returned body, not a thrown error.** The chain sets the status and returns `{message, statusCode}`.
-  A thrown `RouterError` would be re-dispatched to the error route, and without an `@OnError` handler that lookup
-  throws its own 404 and overwrites the status.
+  A thrown `RouterError` would be re-dispatched to the error route; with no `@OnError` route the router now keeps
+  the original status instead of overwriting it with a 404.
 - **401 vs 403.** An anonymous caller that is denied gets `401`; an identified caller that is denied gets `403`. The
   body is `challengeMessage` / `denialMessage`.
 - **A request that matches no rule is denied**, with the same `401`/`403` split.
@@ -1732,6 +1734,10 @@ Everything below fails **at boot**, when the class is defined or the server is w
 - **A 404 on a secured route usually means a boot error.** resty maps an unresolvable provider to a not-found route;
   the server log has the real cause.
 - **A malformed JWT is a rejection, not an exception.** `JwtTokenChecker` answers `null`, so the chain answers `401`.
+- **An expired identity is rejected.** The chain validates the authenticated identity with `isIdentityValid`, so a
+  past `expiresAt` is treated as a failed authentication.
+- **A checker exception is a failed authentication.** If `authenticator.authenticate` throws, the chain catches it
+  and answers `401`, never a 500 or 404.
 
 ## Testing
 
@@ -1852,8 +1858,9 @@ why the AST is cached), and 16x the rules stays well under quadratic.
   scoped service as shown in [examples](#reading-the-identity-in-a-handler).
 - **A denial from `@Guard` is rendered by the chain, not by the router.** The chain translates the `RouterError` into
   the response. Without `@SecurityConfiguration` in front of it, a method denial reaches the router's error route and
-  needs an `@OnError` handler to render a 403 instead of a 404.
-- **No refresh tokens or revocation list.** `expiresAt` is checked by `isIdentityValid`, the rest is yours.
+  keeps its `403` status; add an `@OnError` handler to render a custom body.
+- **No refresh tokens or revocation list.** `expiresAt` is enforced by the guard chain through `isIdentityValid`,
+  the rest is yours.
 - **JWT: no key rotation by `kid`, no JWKS fetch.** `kid` is decoded but not used to select a key; dispatch by `kid`
   yourself across several `JwtVerifier` instances. Only `HS*` and `RS*` are supported — `ES*`, `PS*` and `EdDSA` are
   refused.

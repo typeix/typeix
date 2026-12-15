@@ -35,6 +35,8 @@ npm i @typeix/resty-aws-lambda
 | `lambdaServer(ApplicationModule)` | returns an AWS Lambda handler wrapping the resty application |
 | `isGatewayProxyEvent(event)` | is the event an API Gateway proxy event |
 | `isGatewayProxyAuthEvent(event)` | is the event an API Gateway proxy event with an authorizer |
+| `LambdaEvent()` | parameter decorator injecting the current Lambda event |
+| `LambdaContext()` | parameter decorator injecting the current Lambda context |
 
 The adapter builds the resty application once, then reuses it across invocations, so the module graph and every
 singleton provider are created on the first (cold) invocation only.

@@ -158,7 +158,7 @@ class Injector {
   static createAndResolve(Class: Function | IProvider, providers: Array<MixedProvider>): Promise<Injector>;
   // creates new provider and providers
   createAndResolve(provider: IProvider, providers: Array<IProvider>): Promise<any>;
-  // clens current injectables and all child injectors & providers
+  // destroys all child injectors, detaches, and clears current injectables and providers
   destroy(): void;
   // check if providier exists on current SyncInjector instance
   has(key: any): boolean;
@@ -170,6 +170,10 @@ class Injector {
   set(key: any, value: Object): void;
   // replace a provider that is already bound, for boot code that republishes a value
   override(key: any, value: Object): void;
+  // remove a provider binding from this injector
+  delete(key: any): boolean;
+  // local key/value bindings owned by this injector (parent bindings excluded)
+  getLocalProviders(): Array<[any, any]>;
   getParent(): Injector;
   setParent(injector: Injector): void;
   setName(provider: IProvider): void;
@@ -194,7 +198,7 @@ class SyncInjector {
   static createAndResolve(Class: Function | IProvider, providers: Array<MixedProvider>): Injector;
   // creates new provider and providers
   createAndResolve(provider: IProvider, providers: Array<IProvider>): any;
-  // clens current injectables and all child injectors & providers
+  // destroys all child injectors, detaches, and clears current injectables and providers
   destroy(): void;
   // check if providier exists on current SyncInjector instance
   has(key: any): boolean;
@@ -206,6 +210,10 @@ class SyncInjector {
   set(key: any, value: Object): void;
   // replace a provider that is already bound, for boot code that republishes a value
   override(key: any, value: Object): void;
+  // remove a provider binding from this injector
+  delete(key: any): boolean;
+  // local key/value bindings owned by this injector (parent bindings excluded)
+  getLocalProviders(): Array<[any, any]>;
   getParent(): Injector;
   setParent(injector: Injector): void;
   setName(provider: IProvider): void;
@@ -238,7 +246,11 @@ Rules worth knowing:
 - **`removeChild(child)`** detaches a registered child, preserving the order of the remaining children, and returns
   `false` when the child was never registered. `detach()` delegates to it, so detaching an unregistered child no
   longer removes an unrelated sibling.
-- **`destroy()`** detaches, clears providers and clears children. Anything still resolving after that throws.
+- **`destroy()`** recursively destroys its tracked children, detaches, clears providers and clears
+  children. Anything still resolving after that throws.
+- **A failed `@AfterConstruct()` or interceptor setup unbinds the instance.** `createAndResolve` rejects
+  and the provider token is removed from the injector, so a later resolve does not return a
+  half-initialised instance.
 
 ## Metadata caching
 

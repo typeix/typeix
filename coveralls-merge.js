@@ -1,7 +1,9 @@
 const fs = require("fs");
 // create reports
+// `testing` is a private, unpublished test-only package with no coverage output
+const excludedPackages = new Set(["testing"]);
 const packages = fs.readdirSync("./packages")
-  .filter(item => item !== "tsconfig.base.json")
+  .filter(item => item !== "tsconfig.base.json" && !excludedPackages.has(item))
   .map(name => "./packages/" + name + "/coverage/lcov.info");
 
 exports.module = Promise.all(

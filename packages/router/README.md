@@ -108,6 +108,9 @@ body (`204`, `304`, ...) ends with no body. The helpers `isWebResponse`, `isWebR
 
 ## Error Handling
 If any errors is thrown in route handler, router will forward exception to internal route handler.
+When no `onError` route matches, the response keeps the original error status: a `RouterError` uses its
+own code and any other thrown error is answered as **500**. A failed error-route lookup does not
+overwrite that status with a 404.
 ```ts
 import {Router, Injector} from "@typeix/router";
 import {createServer, IncomingMessage, ServerResponse} from "http";

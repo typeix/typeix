@@ -283,7 +283,7 @@ create(@Body({type: OrderDto}) order: OrderDto): Promise<Order> {}
 | `contentType` list rejects the request | **415** |
 
 A body failure is written on the response rather than thrown, so it does **not** reach `@OnError()` —
-re-dispatching would let an error route rewrite the 400, and with none registered, overwrite it with a 404.
+re-dispatching would let an error route rewrite the 400.
 
 ### Standard Schema validation
 

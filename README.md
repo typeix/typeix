@@ -118,6 +118,113 @@ on its own.
 | [`@typeix/cli`](packages/cli) | Scaffolding and project maintenance. |
 | [`@typeix/schematics`](packages/schematics) | Angular-style generators used by the CLI. |
 
+## Request isolation
+
+Request isolation is Typeix's core architectural guarantee: **a request is a scope, not a shared singleton**. The
+router creates a fresh child `Injector` for every incoming HTTP request, binds the request/response objects to it,
+and destroys the whole scope when the response finishes. The module graph is built once at boot; anything
+request-specific lives in that child injector and never crosses requests.
+
+```ts
+@Injectable()
+class RequestState {
+  tenant = "";
+}
+
+@Controller({path: "/orders", providers: [RequestState]})
+class OrdersController {
+  @Inject() private state: RequestState;
+  @Inject() private request: IncomingMessage;
+
+  @GET()
+  list() {
+    this.state.tenant = String(this.request.headers["x-tenant"] ?? "");
+    return {tenant: this.state.tenant};   // visible only to this request
+  }
+}
+```
+
+- **Application singletons** are declared in `shared_providers` or as module `providers`; they are built once at boot
+  and shared by every request.
+- **Request-scoped providers** are declared in `@Controller({providers: [...]})`; the controller instance and its
+  providers are created per request from the request child injector and shared with that request's interceptors.
+- **Request-bound values** such as `IncomingMessage`, `ServerResponse`, `@ResolvedRoute()` and `@CurrentIdentity()`
+  resolve from the same request injector.
+- **Destruction is recursive**: destroying the request scope releases every child injector it created.
+- **No `AsyncLocalStorage` and no ambient lookup.** The injector is propagated explicitly through handlers,
+  interceptors and async continuations, so a `Promise.all` fan-out inside one request resolves only that request's
+  providers.
+
+The same scope-per-unit model applies to every transport:
+
+| Transport | Isolation unit | Lifetime |
+| --- | --- | --- |
+| HTTP (`resty` / `router`) | child injector per request | destroyed on `response.finish` |
+| GraphQL (`resty-graphql`) | resolver instance and child injector per operation, inheriting the request bindings | destroyed on `finish`/`close` |
+| WebSocket (`resty-ws`), Socket.IO (`resty-socket-io`) | controller and child injector per connection | destroyed on close/disconnect |
+| STOMP (`resty-stomp`) | child injector per connection, another per frame | destroyed on disconnect |
+| Kafka (`resty-kafka`) | `scope: "partition"` (default), `"message"` or `"singleton"` | controller created/destroyed on partition assignment/revoke |
+| BullMQ (`resty-bullmq`) | `scope: "job"` (default child injector per job), `"worker"`, `"singleton"` | destroyed when the job finishes |
+| gRPC (`resty-grpc`) | controller and child injector per call | destroyed when the call ends |
+| AWS Lambda (`resty-aws-lambda`) | request injector per invocation; shared providers retained in a warm container | per invocation |
+
+## Security
+
+Security is built on the same request scope. `@SecurityConfiguration` on the root module declares an authenticator
+and an ordered list of rules; the generated `GuardChain` runs as an application-wide request interceptor, before
+controller/method interceptors and before `@Body()` decoding, and returns `{message, statusCode}` on a denial without
+calling the handler. Because `/docs`, `/graphql` and AI routes are registered through the same pipeline, one
+configuration protects them all.
+
+```ts
+@SecurityConfiguration({
+  authenticator: (store: UsersStore, authenticator: DefaultAuthenticator) => authenticator
+    .add(new LoginChecker(store, new ScryptPasswordHasher())),
+  guards: guards => guards
+    .match("/health", "allow()")
+    .match("/docs/**", "inGrant('DEVELOPER')")
+    .match("/articles", "may('article:write')", ["POST"])
+    .anyRequest("identified()")
+})
+@RootModule({shared_providers: [UsersStore, DefaultAuthenticator], controllers: [ArticlesController]})
+class Application {}
+```
+
+```ts
+@Controller({path: "/articles"})
+class ArticlesController {
+  @GET("/me")
+  me(@CurrentIdentity() who: Identity) {
+    return {name: who.name};
+  }
+
+  @DELETE("/<id>")
+  @Guard("inGrant('EDITOR')")
+  remove(@PathParam("id") id: string) {
+    return {removed: id};
+  }
+}
+```
+
+- **Identity is per request.** The chain resolves the credential with `DefaultAuthenticator` (first supporting
+  checker wins: `TokenChecker`, `LoginChecker`, `JwtTokenChecker`, or your own), validates it with
+  `isIdentityValid` (expired identities are rejected), and stores it on the request injector under `IDENTITY` and
+  `IDENTITY_CONTEXT`. Nothing is held in a process-wide variable. A failed or throwing checker falls back to the
+  guest identity.
+- **Rules are first-match-wins and deny by default.** An anonymous caller receives `401`, an identified caller
+  `403`. Rules can read `identity`, `header('…')`, `query('…')`, `path`, `method` and route `#params`; malformed
+  rules fail at boot.
+- **`@Guard` / `@GuardResult`** attach a rule to a method; `@Open()` is shorthand for `allow()`. GraphQL resolver
+  injectors inherit the request bindings, so `@Guard` and `@CurrentIdentity()` work on resolver methods and
+  parameters the same way as on controllers.
+- **CORS and CSRF** are configured on `@SecurityConfiguration({cors, csrf})`; CORS preflight rules are registered on
+  the router itself so `OPTIONS` requests are answered before the strict method match.
+- **No decorator needed?** Publish the chain explicitly with
+  `pipeServer(server, Application, {interceptors: [{provide: GuardChain, useValue: chain}]})`.
+
+See [`@typeix/resty-security`](packages/resty-security) for the full rule reference, authenticator forms and
+boot-error catalogue.
+
 ## Decorator metadata in one paragraph
 
 `@typeix/metadata` stores everything as `@typeix:<type>:<name>:<uuid>` keys on the class or member and can resolve the
@@ -190,6 +297,8 @@ right package, and covers the concepts shared by all of them.
 | Topic | Where |
 |---|---|
 | Controllers, REST decorators, interceptors | [`@typeix/resty`](packages/resty) |
+| Request isolation and per-transport scopes | [Request isolation](#request-isolation) |
+| Security: identity, rules, `@Guard` | [Security](#security) · [`@typeix/resty-security`](packages/resty-security) |
 | Dependency injection and injector scopes | [`@typeix/di`](packages/di) |
 | Module graph and `exports`/`imports` | [`@typeix/modules`](packages/modules) |
 | Route definitions and matching | [`@typeix/router`](packages/router) |

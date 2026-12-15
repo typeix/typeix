@@ -271,7 +271,8 @@ attribute table, and [`resty-observe`](../packages/resty-observe/README.md) for 
 
 ## Core concepts
 
-Five things explain most of the framework's behaviour. Each has a full section in a package README.
+Six things explain most of the framework's behaviour. Each has a full section in a package README or in the root
+[`README.md`](../README.md).
 
 ### Decorator metadata
 
@@ -287,6 +288,22 @@ Two consequences drive most of the API design:
 - **Discovery enumerates own prototype keys**, so metadata for a property that was never declared cannot be found.
 
 → [`@typeix/metadata`](../packages/metadata/README.md)
+
+### Request isolation
+
+A request is a scope, not a shared singleton. The router creates a fresh child injector per HTTP request, binds the
+request and response to it, and destroys it on `response.finish`. Application singletons live in `shared_providers`
+or module `providers`; anything in `@Controller({providers: [...]})` is per request and shared with that request's
+interceptors. There is no `AsyncLocalStorage` and no ambient lookup: the injector is propagated explicitly through
+handlers, interceptors and async continuations, so concurrent requests cannot resolve each other's providers.
+`destroy()` cascades to child injectors.
+
+The same per-unit model is used by the transports: GraphQL gets a per-operation resolver scope inheriting the
+request bindings, WebSocket/Socket.IO/STOMP get a child injector per connection (plus per-frame for STOMP), Kafka
+uses message/partition/singleton scopes, BullMQ uses job/worker/singleton scopes, gRPC gets a child injector per
+call, and Lambda creates a request injector per invocation over warm shared providers.
+
+→ [Request isolation](../README.md#request-isolation) · [`@typeix/di`](../packages/di/README.md)
 
 ### Injector scope
 
