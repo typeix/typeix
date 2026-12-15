@@ -68,7 +68,9 @@ export class RouteRule implements IRoute, IAfterConstruct {
         url: uri,
         headers,
         method,
-        params
+        params,
+        rule: this,
+        template: this.config.path
       };
     }
     return null;

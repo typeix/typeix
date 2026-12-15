@@ -163,7 +163,7 @@ export class GuardChain implements RequestInterceptor {
       method.injector.set(IDENTITY, identity);
     }
 
-    const decision = this.options.guards.allows({
+    const guardRequest = {
       /**
        * `request.url` carries the query string, so `path == '/articles'` would fail on
        * `/articles?page=2`. The resolved route has the parsed pathname.
@@ -173,7 +173,11 @@ export class GuardChain implements RequestInterceptor {
       params: method.route.params,
       headers: method.route.headers ?? request.headers,
       query: method.route.url?.searchParams
-    }, identity);
+    };
+    const guards = this.options.guards;
+    const decision = typeof guards.allowsForRoute === "function" ?
+      guards.allowsForRoute(method.route.rule, guardRequest, identity) :
+      guards.allows(guardRequest, identity);
     if (!decision.allowed) {
       const status = identity.authenticated === true ? 403 : 401;
       const message = status === 401 ?

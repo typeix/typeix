@@ -101,6 +101,15 @@ export interface IResolvedRoute extends IRouteConfig {
   injector: Injector;
   headers: { [key: string]: any };
   url: URI;
+  /**
+   * The registered rule instance that matched this request. Stable for the lifetime of the
+   * router, unlike the resolved route object which is rebuilt per request.
+   */
+  rule?: IRoute;
+  /**
+   * The configured route template, e.g. `/users/<id>`, when it is known.
+   */
+  template?: string;
 }
 
 

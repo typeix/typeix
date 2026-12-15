@@ -86,6 +86,41 @@ describe("Router", () => {
     });
   });
 
+  test("Should expose the matched rule instance and template", async () => {
+    router.get("/users/<id>", () => void 0);
+    const first = await router.parseRequest(routeInjector, "/users/1", "GET", {});
+    const second = await router.parseRequest(routeInjector, "/users/2", "GET", {});
+    expect(first.template).toBe("/users/<id>");
+    expect(second.template).toBe("/users/<id>");
+    expect(first.rule).toBeDefined();
+    expect(second.rule).toBe(first.rule);
+  });
+
+  test("Should not mutate a frozen resolved route returned by a custom rule", async () => {
+    const injector = new Injector();
+
+    @Injectable()
+    class FrozenRule implements IRoute {
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      async parseRequest(uri: URI, method: string, headers: { [key: string]: any }): Promise<IResolvedRoute | null> {
+        return Object.freeze({
+          injector,
+          handler: () => void 0,
+          path: uri.pathname,
+          url: uri,
+          headers,
+          method,
+          params: {}
+        }) as IResolvedRoute;
+      }
+    }
+
+    router.addRule(FrozenRule);
+    const route = await router.parseRequest(routeInjector, "/frozen", "GET", {});
+    expect(route.path).toBe("/frozen");
+    expect(route.rule).toBeUndefined();
+  });
+
   test("Should add rules and execute", async () => {
     let count = 0;
     let obj = {

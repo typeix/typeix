@@ -191,6 +191,30 @@ describe("performance budgets", () => {
       const measured = perOperation(() => guards.allows({path: "/health", method: "GET"}, identity), 5000);
       expect(measured).toBeLessThan(budget(1, 20));
     });
+
+    it("should avoid rescanning the rule list with a route-keyed guard decision (50 rules)", () => {
+      const ruleCount = 50;
+      const guards = buildGuards(builder => {
+        for (let index = 0; index < ruleCount; index++) {
+          builder.match(`/route${index}/**`, "inGrant('EDITOR')");
+        }
+        builder.match("/target", "inGrant('EDITOR')");
+        builder.anyRequest("identified()");
+      });
+      const request = {path: "/target", method: "GET"};
+      const routeKey = {};
+      /** warm the route cache once, so the measured path is the cached lookup */
+      expect(guards.allowsForRoute(routeKey, request, identity).allowed).toBe(true);
+
+      const linear = perOperation(() => guards.allows(request, identity), 2000);
+      const keyed = perOperation(() => guards.allowsForRoute(routeKey, request, identity), 2000);
+      console.log(
+        `guard lookup (${ruleCount} rules): linear ${linear.toFixed(3)} µs vs route-keyed ${keyed.toFixed(3)} µs ` +
+        `(${(linear / keyed).toFixed(1)}x)`
+      );
+      expect(keyed).toBeLessThan(linear);
+      expect(keyed).toBeLessThan(budget(1, 20));
+    });
   });
 
   describe("guard chain", () => {

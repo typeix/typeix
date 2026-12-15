@@ -19,7 +19,9 @@ describe("RouteRule", () => {
       path: "/home/123",
       params: {id: "123"},
       url: Router.parseURI("/home/123", {}),
-      headers: {}
+      headers: {},
+      rule: route,
+      template: config.path
     };
     expect(result).toEqual(expected);
     let path = "/home/123?query=1&base=2&query=2";
@@ -57,7 +59,9 @@ describe("RouteRule", () => {
       path: uri.pathname,
       params: {id: "123"},
       headers: {},
-      url: uri
+      url: uri,
+      rule: route,
+      template: config.path
     });
   });
 
@@ -81,7 +85,9 @@ describe("RouteRule", () => {
       path,
       params: {},
       headers: headers,
-      url:Router.parseURI("/", headers)
+      url: Router.parseURI("/", headers),
+      rule: route,
+      template: config.path
     });
 
     let headers1 = {"x-forwarded-protocol": "https", "host": "typeix.com"};
@@ -93,7 +99,9 @@ describe("RouteRule", () => {
       path,
       params: {},
       headers: headers1,
-      url: uri
+      url: uri,
+      rule: route,
+      template: config.path
     });
   });
 });

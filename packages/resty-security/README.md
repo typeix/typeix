@@ -1838,9 +1838,12 @@ why the AST is cached), and 16x the rules stays well under quadratic.
 - **Route rules match on the path and method only.** There is no per-tenant or per-header *binding* at the route
   level, but a rule can read them: `identity.tenant == 'acme'`, `header('x-tenant') == 'acme'`. Use `guestFactory` to
   attach attributes, or a `@Guard` on the method.
-- **Rule lookup is a linear scan.** With first match wins, an unmatched path pays for every rule before the fallback:
-  about 0.024 µs per rule, so 400 rules cost ~15 µs. Put the rules that match most traffic first, and prefer a small
-  rule list over one entry per route.
+- **Rule selection is cached per routed request.** The guard chain receives the matched route rule from the router
+  (`IResolvedRoute.rule`) and caches the selected guard rule per route, method and pathname, so warm requests
+  evaluate only the winning rule and do not rescan the rule list. The first request for a route (and every call to
+  the standalone `guards.allows()` helper) still does a linear first-match walk: about 0.024 µs per rule, so 400
+  rules cost ~15 µs. Put the rules that match most traffic first, and prefer a small rule list over one entry per
+  route.
 - **`@Guard` cannot read the handler result.** It runs before the handler, so `result` is undefined and a rule that
   references it never matches. Use `@GuardResult` for anything that inspects the return value.
 - **`@Guard` cannot read route parameters.** A `@typeix/di` method interceptor is constructed without the resolved

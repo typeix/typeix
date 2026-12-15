@@ -35,6 +35,10 @@ interface IResolvedRoute {
   url: URI;
   path: string;
   method: string;
+  /** the registered IRoute instance that matched, stable across requests */
+  rule?: IRoute;
+  /** configured route template, e.g. "/users/<id>" */
+  template?: string;
 }
 ```
 Router API:

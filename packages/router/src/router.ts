@@ -323,6 +323,9 @@ export class Router {
         if (!injector.getParent()) {
           injector.setParent(route.injector);
         }
+        if (result.rule === undefined && Object.isExtensible(result)) {
+          result.rule = route.rule;
+        }
         return result;
       }
     }

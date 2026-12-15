@@ -130,3 +130,78 @@ describe("GuardBuilder", () => {
     expect(builder.ruleFor("/y", "GET")?.source).toBe("deny()");
   });
 });
+
+describe("route-keyed guard cache", () => {
+
+  const support = identityOf({name: "sam", grants: ["ROLE_SUPPORT"]});
+  const viewer = identityOf({name: "vic", grants: ["ROLE_VIEWER"]});
+  const admin = identityOf({name: "ada", grants: ["ROLE_ADMIN"]});
+
+  it("should resolve the guard rule once per route rule, method and path and reuse it", () => {
+    const guards = buildGuards(builder => builder
+      .match("/articles", "inGrant('EDITOR')")
+      .anyRequest("identified()"));
+    const routeKey = {};
+    const request = {path: "/articles", method: "GET"};
+    expect(guards.allowsForRoute(routeKey, request, editor)).toEqual(guards.allows(request, editor));
+    const spy = jest.spyOn(guards, "ruleFor");
+    expect(guards.allowsForRoute(routeKey, request, editor).allowed).toBe(true);
+    expect(guards.allowsForRoute(routeKey, request, editor).allowed).toBe(true);
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("should keep method-specific rules apart under one route key", () => {
+    const guards = buildGuards(builder => builder
+      .match("/items", "inGrant('EDITOR')", ["POST"])
+      .anyRequest("identified()"));
+    const routeKey = {};
+    expect(guards.allowsForRoute(routeKey, {path: "/items", method: "POST"}, editor).allowed).toBe(true);
+    expect(guards.allowsForRoute(routeKey, {path: "/items", method: "GET"}, editor).allowed).toBe(true);
+    expect(guards.allowsForRoute(routeKey, {path: "/items", method: "GET"}, guestIdentity()).allowed).toBe(false);
+    expect(guards.allowsForRoute(routeKey, {path: "/items", method: "POST"}, guestIdentity()).allowed).toBe(false);
+  });
+
+  it("should keep inline-constraint matching exact within one parameterized route", () => {
+    const guards = buildGuards(builder => builder
+      .match("/users/<id:(\\d+)>", "inGrant('SUPPORT')")
+      .match("/users/**", "inGrant('VIEWER')"));
+    const routeKey = {};
+    /** seed the cache with the numeric path first, then check the non-numeric path */
+    expect(guards.allowsForRoute(routeKey, {path: "/users/42", method: "GET"}, support).allowed).toBe(true);
+    expect(guards.allowsForRoute(routeKey, {path: "/users/42", method: "GET"}, viewer).allowed).toBe(false);
+    expect(guards.allowsForRoute(routeKey, {path: "/users/abc", method: "GET"}, support).allowed).toBe(false);
+    expect(guards.allowsForRoute(routeKey, {path: "/users/abc", method: "GET"}, viewer).allowed).toBe(true);
+    /** and in the opposite insertion order */
+    const secondKey = {};
+    expect(guards.allowsForRoute(secondKey, {path: "/users/abc", method: "GET"}, viewer).allowed).toBe(true);
+    expect(guards.allowsForRoute(secondKey, {path: "/users/42", method: "GET"}, support).allowed).toBe(true);
+  });
+
+  it("should keep a literal guard rule overriding a parameterized route exact per path", () => {
+    const guards = buildGuards(builder => builder
+      .match("/users/admin", "inGrant('ADMIN')")
+      .match("/users/<id>", "inGrant('VIEWER')"));
+    const routeKey = {};
+    expect(guards.allowsForRoute(routeKey, {path: "/users/admin", method: "GET"}, admin).allowed).toBe(true);
+    expect(guards.allowsForRoute(routeKey, {path: "/users/bob", method: "GET"}, admin).allowed).toBe(false);
+    expect(guards.allowsForRoute(routeKey, {path: "/users/bob", method: "GET"}, viewer).allowed).toBe(true);
+    expect(guards.allowsForRoute(routeKey, {path: "/users/admin", method: "GET"}, viewer).allowed).toBe(false);
+  });
+
+  it("should invalidate cached decisions when the rule list changes", () => {
+    const guards = buildGuards(builder => builder.match("/a", "allow()"));
+    const routeKey = {};
+    const request = {path: "/b", method: "GET"};
+    expect(guards.allowsForRoute(routeKey, request, guestIdentity()).allowed).toBe(false);
+    guards.match("/b", "allow()");
+    expect(guards.allowsForRoute(routeKey, request, guestIdentity()).allowed).toBe(true);
+  });
+
+  it("should fall back to the linear scan when no route key is available", () => {
+    const guards = buildGuards(builder => builder
+      .match("/a", "allow()")
+      .anyRequest("identified()"));
+    const request = {path: "/a", method: "GET"};
+    expect(guards.allowsForRoute(undefined, request, guestIdentity())).toEqual(guards.allows(request, guestIdentity()));
+  });
+});

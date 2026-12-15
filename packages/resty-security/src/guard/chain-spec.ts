@@ -54,6 +54,25 @@ describe("GuardChain", () => {
     expect(await chain.invoke(method)).toBe("handled");
   });
 
+  it("should key the guard decision by the resolved route rule and cache it", async () => {
+    const guards = buildGuards(builder => builder
+      .match("/public", "allow()")
+      .anyRequest("identified()"));
+    const chain = chainOf({guards});
+    const routeRule = {};
+    const first = methodOf({}, "/public");
+    (first.method.route as any).rule = routeRule;
+    const forRoute = jest.spyOn(guards, "allowsForRoute");
+    expect(await chain.invoke(first.method)).toBe("handled");
+    expect(forRoute).toHaveBeenCalledWith(routeRule, expect.any(Object), expect.any(Object));
+
+    const ruleFor = jest.spyOn(guards, "ruleFor");
+    const second = methodOf({}, "/public");
+    (second.method.route as any).rule = routeRule;
+    expect(await chain.invoke(second.method)).toBe("handled");
+    expect(ruleFor).not.toHaveBeenCalled();
+  });
+
   it("should return 401 when nothing authenticated", async () => {
     const chain = chainOf();
     const {method, response} = methodOf();

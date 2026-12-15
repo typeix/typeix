@@ -42,10 +42,25 @@ export interface GuardRequest {
  * Each expression is parsed **here**, once, and the AST lives on the rule, so a request only walks
  * the tree and never parses.
  */
+interface CachedGuardDecision {
+  revision: number;
+  rule: RouteRuleConfig | undefined;
+}
+
+const ROUTE_CACHE_LIMIT = 256;
+
 export class GuardBuilder {
   private readonly rules: Array<RouteRuleConfig> = [];
   private fallback: RouteRuleConfig | undefined;
   private closedAnyRequest = false;
+  private revision = 0;
+  /**
+   * Selected guard per route rule. The route rule instance is stable for the router lifetime,
+   * while the resolved route object is rebuilt per request. Entries are keyed further by
+   * method and concrete pathname so a parameterized route with an inline-constraint or literal
+   * guard rule keeps exact first-match-wins semantics.
+   */
+  private readonly routeCache = new WeakMap<object, Map<string, CachedGuardDecision>>();
 
   /**
    * Add a rule for one or more patterns
@@ -61,6 +76,7 @@ export class GuardBuilder {
     }
     const matcher: RouteMatcher = routeMatcher(patterns, methods);
     this.rules.push({matcher, expression: parseExpression(rule), source: rule});
+    this.revision += 1;
     return this;
   }
 
@@ -78,6 +94,7 @@ export class GuardBuilder {
       source: rule
     };
     this.closedAnyRequest = true;
+    this.revision += 1;
     return this;
   }
 
@@ -110,12 +127,41 @@ export class GuardBuilder {
   }
 
   /**
-   * Decide a request
+   * Decide a request by selecting the first matching rule and evaluating it
    * @param request path, method and the parts a rule can read
    * @param identity
    */
   allows(request: GuardRequest, identity: Identity): {allowed: boolean; rule?: string} {
     const rule = this.ruleFor(request.path, request.method);
+    return this.decide(rule, request, identity);
+  }
+
+  /**
+   * Decide a request using a router-matched route rule as the cache key.
+   *
+   * The route rule is stable across requests, so after the first request for a given path and
+   * method the rule list is not scanned again: the already-selected rule is evaluated directly.
+   * A missing route key (custom `IRoute` without a resolved route, test doubles) falls back to the
+   * linear `allows()` path.
+   *
+   * @param routeKey the registered rule instance from `IResolvedRoute.rule`
+   * @param request path, method and the parts a rule can read
+   * @param identity
+   */
+  allowsForRoute(
+    routeKey: object | undefined,
+    request: GuardRequest,
+    identity: Identity
+  ): {allowed: boolean; rule?: string} {
+    const rule = this.cachedRuleFor(routeKey, request);
+    return this.decide(rule, request, identity);
+  }
+
+  private decide(
+    rule: RouteRuleConfig | undefined,
+    request: GuardRequest,
+    identity: Identity
+  ): {allowed: boolean; rule?: string} {
     if (rule === undefined) {
       return {allowed: false};
     }
@@ -130,6 +176,27 @@ export class GuardBuilder {
       }),
       rule: rule.source
     };
+  }
+
+  private cachedRuleFor(routeKey: object | undefined, request: GuardRequest): RouteRuleConfig | undefined {
+    if (routeKey === undefined || routeKey === null || typeof routeKey !== "object") {
+      return this.ruleFor(request.path, request.method);
+    }
+    let entries = this.routeCache.get(routeKey);
+    if (entries === undefined) {
+      entries = new Map();
+      this.routeCache.set(routeKey, entries);
+    }
+    const key = `${request.method.toUpperCase()}\u0000${request.path}`;
+    const cached = entries.get(key);
+    if (cached !== undefined && cached.revision === this.revision) {
+      return cached.rule;
+    }
+    const rule = this.ruleFor(request.path, request.method);
+    if (cached !== undefined || entries.size < ROUTE_CACHE_LIMIT) {
+      entries.set(key, {revision: this.revision, rule});
+    }
+    return rule;
   }
 }
 
