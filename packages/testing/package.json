@@ -1,0 +1,53 @@
+{
+  "name": "@typeix/testing",
+  "version": "9.8.0",
+  "private": true,
+  "description": "Private test-only suite for typeix DI, request isolation, lifecycle, concurrency and transports",
+  "scripts": {
+    "typecheck": "tsc --project tsconfig.json --noEmit",
+    "pretest": "npm run typecheck",
+    "test": "jest -c jest-runner.json --detectOpenHandles --forceExit",
+    "test:unit": "jest -c jest-runner.json src/unit --detectOpenHandles --forceExit",
+    "test:isolation": "jest -c jest-runner.json src/isolation --detectOpenHandles --forceExit",
+    "test:lifecycle": "jest -c jest-runner.json src/lifecycle --detectOpenHandles --forceExit",
+    "test:security": "jest -c jest-runner.json src/security --detectOpenHandles --forceExit",
+    "test:graphql": "jest -c jest-runner.json src/graphql --detectOpenHandles --forceExit",
+    "test:transports": "jest -c jest-runner.json src/transports --detectOpenHandles --forceExit",
+    "test:stress": "STRESS_WORKLOADS=${STRESS_WORKLOADS:-20,100,1000} jest -c jest-runner.json src/stress --detectOpenHandles --forceExit",
+    "stress:memory": "node --expose-gc scripts/memory-stress.js",
+    "benchmark": "node scripts/benchmark.js",
+    "lint": "eslint src/**/*.ts",
+    "format": "eslint src/**/*.ts --fix"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/typeix/typeix.git"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": "^26.0.0"
+  },
+  "devDependencies": {
+    "@typeix/di": "^9.8.0",
+    "@typeix/logger": "^9.8.0",
+    "@typeix/metadata": "^9.8.0",
+    "@typeix/modules": "^9.8.0",
+    "@typeix/resty": "^9.8.0",
+    "@typeix/resty-ai": "^9.8.0",
+    "@typeix/resty-aws-lambda": "^9.8.0",
+    "@typeix/resty-bullmq": "^9.8.0",
+    "@typeix/resty-caching": "^9.8.0",
+    "@typeix/resty-graphql": "^9.8.0",
+    "@typeix/resty-grpc": "^9.8.0",
+    "@typeix/resty-kafka": "^9.8.0",
+    "@typeix/resty-observe": "^9.8.0",
+    "@typeix/resty-security": "^9.8.0",
+    "@typeix/resty-socket-io": "^9.8.0",
+    "@typeix/resty-stomp": "^9.8.0",
+    "@typeix/resty-swagger": "^9.8.0",
+    "@typeix/resty-ws": "^9.8.0",
+    "@typeix/router": "^9.8.0",
+    "@typeix/utils": "^9.8.0",
+    "tslib": "^2.9.1"
+  }
+}
