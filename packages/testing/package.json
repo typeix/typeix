@@ -48,6 +48,10 @@
     "@typeix/resty-ws": "^9.8.0",
     "@typeix/router": "^9.8.0",
     "@typeix/utils": "^9.8.0",
-    "tslib": "^2.9.1"
+    "@babel/preset-env": "^7.28.0",
+    "ai": "^7.0.0",
+    "babel-jest": "^30.5.2",
+    "tslib": "^2.9.1",
+    "zod": "^4.1.8"
   }
 }

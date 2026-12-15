@@ -97,6 +97,10 @@ server/listener on an ephemeral loopback port and drives it with real clients; n
 | BullMQ | `@BullMQController` scope `job` (default child injector per job), `worker` or `singleton`; concurrency per worker | `packages/resty-bullmq/src/decorators/controller.ts`, `src/server/` |
 | gRPC | controller and providers built per call in a child injector | `packages/resty-grpc/src/decorators/controller.ts`, `src/helpers/binding.ts` |
 | AWS Lambda | handler-driven pipeline per invocation; request injector per invocation, shared providers retained in warm container; `LambdaEvent`/`LambdaContext` exported from the package root | `packages/resty-aws-lambda/src/lambda.ts`, `src/index.ts` |
+| Swagger | OpenAPI endpoints registered as resty routes through `createRouteHandler`, so they run in the request pipeline | `packages/resty-swagger/src/servers/server.ts`, `src/ui/endpoints.ts` |
+| Caching | transport-agnostic method interceptors; state lives on the shared `CacheHub` published by `@CachingConfiguration`, single-flight per key | `packages/resty-caching/src/hub.ts`, `src/decorators/configuration.ts` |
+| Observe | `@ObserveConfiguration` publishes an `OpenTelemetryProvider` on the shared injector; `@TracedRequest`/`@TracedMethod` create child spans under the active span | `packages/resty-observe/src/telemetry.ts`, `src/traced.ts`, `src/method-traced.ts` |
+| AI | `@AIConfiguration` publishes engine/registry/tool/usage services; `pipeAI` registers routes through `createRouteHandler` with a per-request tool scope | `packages/resty-ai/src/server/server.ts`, `src/server/handler.ts`, `src/decorators/configuration.ts` |
 
 ## Resolved findings
 

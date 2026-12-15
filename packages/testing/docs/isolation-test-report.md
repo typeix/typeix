@@ -1,6 +1,6 @@
 # Isolation and concurrency test report
 
-Suite package: `packages/testing` (private, not published). Current state: **16 suites, 102 specs,
+Suite package: `packages/testing` (private, not published). Current state: **23 suites, 134 specs,
 all passing** (`npm test --workspace @typeix/testing`). Every runtime test boots a real
 server/listener on an ephemeral loopback port and uses real clients; no spec or benchmark uses
 `fakeHttpServer`. The AWS Lambda adapter is invoked directly as a handler because Lambda has no
@@ -30,6 +30,13 @@ Every concurrency scenario uses at least 20 concurrent users/requests/connection
 | BullMQ | `src/transports/bullmq-spec.ts` | default job scope fresh controller/provider per job with concurrency 20 behind a barrier, worker and singleton scopes reuse, retries and `@OnJobError`, later jobs continue after failure, stop shuts workers down |
 | gRPC | `src/transports/grpc-spec.ts` | fresh controller/provider per call, 20 concurrent calls with distinct metadata behind a barrier, error call does not break later calls, shutdown rejects new calls |
 | AWS Lambda | `src/transports/aws-lambda-spec.ts` | invocation state isolated across warm invocations, shared provider retained across warm invocations, 20 concurrent handler invocations isolated, `LambdaEvent`/`LambdaContext` imported from the package root, gateway proxy response |
+| Swagger | `src/transports/swagger-spec.ts` | real server: OpenAPI JSON/YAML, UI page, application routes, `@SwaggerConfiguration`, 20 concurrent document requests, refusal before `pipeServer` |
+| Caching | `src/transports/caching-spec.ts` | real server: `@Cached` hit/miss, `@CacheWrite` refresh, `@CacheDrop` eviction, provider-method caching, 20 concurrent distinct reads cached once, 20 concurrent same-key reads single-flight |
+| Observe | `src/transports/observe-spec.ts` | real server: server/request/method spans recorded via `@ObserveConfiguration`, 20 concurrent requests produce isolated span sets, app works with no telemetry provider |
+| AI | `src/transports/ai-spec.ts` | real server with `pipeAI`: buffered `@Complete`, streamed `@Chat`, 20 concurrent complete requests isolated by prompt, 20 concurrent streaming calls isolated and usage tracked, invalid payload 400 |
+| Router | `src/unit/router-spec.ts` | direct `@typeix/router` server: dispatch, 404, 500 on handler error, 20 concurrent requests, `RouterError` codes |
+| Utils | `src/unit/utils-spec.ts` | predicate/type-guard behaviour for primitives, objects, classes, equality, flatten and uuid |
+| Logger | `src/unit/logger-spec.ts` | pino destination/level filtering, chainable level methods, injector registration, `verifyLoggerInProviders`, development config |
 
 ## Memory stress
 

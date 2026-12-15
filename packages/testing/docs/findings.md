@@ -225,7 +225,7 @@ After the fixes:
 
 - `npm run build`: 22 projects succeeded.
 - Root `npm test`: `lerna success` over 23 packages, including `@typeix/testing`
-  (16 suites, 102 specs).
+  (23 suites, 134 specs).
 - Lint on all touched packages: 0 errors.
 
 ## Coverage notes and limitations

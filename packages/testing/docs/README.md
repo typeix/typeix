@@ -1,10 +1,14 @@
 # Typeix testing deliverables
 
 Verification suite: `packages/testing` (`@typeix/testing`, private, never published).
-Current state: **16 suites, 102 specs, all passing**; lint and typecheck clean; root `npm test`
+Current state: **23 suites, 134 specs, all passing**; lint and typecheck clean; root `npm test`
 passes over 23 packages. Every concurrency scenario exercises at least 20 concurrent
 users/connections/requests. All runtime tests boot a real server or listener and drive it with
-real clients; no spec or benchmark uses `fakeHttpServer`.
+real clients; no spec or benchmark uses `fakeHttpServer`. Coverage includes every `resty-*`
+package (`resty`, `resty-swagger`, `resty-caching`, `resty-observe`, `resty-ai`, `resty-security`,
+`resty-graphql`, `resty-ws`, `resty-socket-io`, `resty-stomp`, `resty-kafka`, `resty-bullmq`,
+`resty-grpc`, `resty-aws-lambda`) plus `di`, `modules`, `metadata`, `router`, `utils` and
+`logger`; only tooling packages `cli` and `schematics` stay covered by their own suites.
 
 ## Documents
 

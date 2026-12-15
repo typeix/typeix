@@ -8,15 +8,20 @@ The package holds cross-package verification suites that must not live inside a
 published package:
 
 - `src/helpers/` — deterministic primitives (barriers, deferred promises, seeded random, HTTP helper, proto fixture).
-- `src/unit/` — dependency injection, metadata and module correctness.
+- `src/unit/` — dependency injection, metadata, module, router, utils and logger correctness.
 - `src/isolation/` — concurrent request isolation through a real resty server.
 - `src/lifecycle/` — AfterConstruct, request injector destruction, error cleanup, scope teardown.
 - `src/security/` — concurrent identities/tenants, guard rules, GraphQL security bridge.
 - `src/graphql/` — per-operation resolver scope, context isolation, failures.
-- `src/transports/` — WebSocket, Socket.IO, STOMP, Kafka, BullMQ, gRPC and AWS Lambda scope tests.
+- `src/transports/` — WebSocket, Socket.IO, STOMP, Kafka, BullMQ, gRPC, AWS Lambda, Swagger, caching, observe telemetry and resty-ai tests.
 - `src/stress/` — configurable concurrency stress (`STRESS_WORKLOADS=20,100,1000,5000,10000`).
 - `scripts/memory-stress.js` — separate-process memory/GC workload (injector cycles + 100,000 sequential HTTP requests).
 - `scripts/benchmark.js` — reproducible microbenchmarks, full real-HTTP request and GraphQL resolver benchmarks.
+
+Current state: **23 suites, 134 specs, all passing**, covering 19 of the 20 `@typeix/*`
+workspace packages (all `resty-*` packages plus `di`, `modules`, `metadata`, `router`,
+`utils` and `logger`; `cli` and `schematics` remain tooling packages covered by their own
+suites).
 
 ## Commands
 
