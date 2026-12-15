@@ -1,6 +1,6 @@
 {
   "name": "@typeix/metadata",
-  "version": "10.0.0",
+  "version": "10.1.0",
   "description": "@typeix metadata apis::::",
   "main": "dist/index.js",
   "scripts": {
@@ -29,7 +29,7 @@
   },
   "homepage": "https://typeix.com",
   "dependencies": {
-    "@typeix/utils": "^10.0.0",
+    "@typeix/utils": "^10.1.0",
     "reflect-metadata": "~0.2.2",
     "tslib": "^2.9.1"
   },

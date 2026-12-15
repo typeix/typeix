@@ -1,6 +1,6 @@
 {
   "name": "@typeix/resty-observe",
-  "version": "10.0.0",
+  "version": "10.1.0",
   "description": "OpenTelemetry adapter for the typeix resty telemetry hooks",
   "main": "dist/index.js",
   "scripts": {
@@ -44,10 +44,10 @@
     }
   },
   "dependencies": {
-    "@typeix/di": "^10.0.0",
-    "@typeix/metadata": "^10.0.0",
-    "@typeix/modules": "^10.0.0",
-    "@typeix/resty": "^10.0.0",
+    "@typeix/di": "^10.1.0",
+    "@typeix/metadata": "^10.1.0",
+    "@typeix/modules": "^10.1.0",
+    "@typeix/resty": "^10.1.0",
     "tslib": "^2.9.1"
   }
 }

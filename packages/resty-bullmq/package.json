@@ -1,6 +1,6 @@
 {
   "name": "@typeix/resty-bullmq",
-  "version": "10.0.0",
+  "version": "10.1.0",
   "description": "BullMQ queue workers and producers for the typeix framework",
   "main": "dist/index.js",
   "scripts": {
@@ -45,12 +45,12 @@
     }
   },
   "dependencies": {
-    "@typeix/di": "^10.0.0",
-    "@typeix/logger": "^10.0.0",
-    "@typeix/metadata": "^10.0.0",
-    "@typeix/modules": "^10.0.0",
-    "@typeix/resty": "^10.0.0",
-    "@typeix/utils": "^10.0.0",
+    "@typeix/di": "^10.1.0",
+    "@typeix/logger": "^10.1.0",
+    "@typeix/metadata": "^10.1.0",
+    "@typeix/modules": "^10.1.0",
+    "@typeix/resty": "^10.1.0",
+    "@typeix/utils": "^10.1.0",
     "bullmq": "^6.7.14",
     "tslib": "^2.9.1"
   }
