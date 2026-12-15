@@ -31,9 +31,14 @@ allowing for easy use of the myriad third-party plugins which are available.
 |---|---|
 | Node.js | `^26.0.0` (LTS only) |
 | TypeScript | 6.x, with `experimentalDecorators` and `emitDecoratorMetadata` enabled |
-| Module system | CommonJS output (`target: es2019`) |
+| Module system | `module` and `moduleResolution` `Node16`, `target` `ES2023` (CommonJS output on Node 26) |
+| Framework build | `strict`, `isolatedModules`, `useDefineForClassFields: false`, `importHelpers` with `tslib` |
 
-Decorator metadata is what makes the framework work, so `emitDecoratorMetadata` is required, not optional.
+Decorator metadata is what makes the framework work, so `emitDecoratorMetadata` is required, not optional. Since
+Typeix 10 the packages are built with the strict TypeScript 6 configuration above and split type-only exports and
+imports with `export type` / `import type`, so a consumer build with `isolatedModules` enabled stays compatible.
+See [Testing deliverables](docs/testing/README.md) for the verification suite, the nine defects fixed in 10.0.0 and
+the behaviour changes recorded in [findings](docs/testing/findings.md).
 
 ## Quick start
 

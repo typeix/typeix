@@ -368,9 +368,9 @@ API (`@ObserveConfiguration`, `@TracedRequest`, `@TracedMethod`) instead. Every 
 |---|---|
 | Node.js | `^26.0.0` — LTS only |
 | TypeScript | 6.x |
-| Compiler options | `experimentalDecorators: true`, `emitDecoratorMetadata: true` |
-| Module output | CommonJS (`target: es2019`) |
-| Versioning | single version for the whole monorepo (`lerna` fixed mode, currently `9.6.0`) |
+| Compiler options | `experimentalDecorators: true`, `emitDecoratorMetadata: true` (framework also enables `strict`, `isolatedModules`, `useDefineForClassFields: false`) |
+| Module output | `module` / `moduleResolution` `Node16`, `target` `ES2023` — CommonJS output on Node 26 |
+| Versioning | single version for the whole monorepo (`lerna` fixed mode, currently `10.0.0`) |
 
 `emitDecoratorMetadata` is not optional: constructor parameter types reach the injector only through
 `design:paramtypes`.
