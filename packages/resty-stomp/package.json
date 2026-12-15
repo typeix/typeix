@@ -1,6 +1,6 @@
 {
   "name": "@typeix/resty-stomp",
-  "version": "9.8.0",
+  "version": "10.0.0",
   "description": "typeix STOMP 1.2 support for resty framework",
   "main": "dist/index.js",
   "scripts": {
@@ -35,10 +35,10 @@
     "node": "^26.0.0"
   },
   "dependencies": {
-    "@typeix/modules": "^9.8.0",
-    "@typeix/resty": "^9.8.0",
-    "ws": "^8.23.1",
-    "tslib": "^2.9.1"
+    "@typeix/modules": "^10.0.0",
+    "@typeix/resty": "^10.0.0",
+    "tslib": "^2.9.1",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@stomp/stompjs": "^7.0.0",
