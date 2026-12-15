@@ -1,6 +1,6 @@
 {
   "name": "@typeix/logger",
-  "version": "10.1.0",
+  "version": "10.2.0",
   "description": "Pino Logger wrapper for typescript",
   "main": "dist/index.js",
   "scripts": {
@@ -27,7 +27,7 @@
   },
   "homepage": "https://typeix.com",
   "dependencies": {
-    "@typeix/di": "^10.1.0",
+    "@typeix/di": "^10.2.0",
     "pino": "^10.4.0",
     "tslib": "^2.9.1"
   },

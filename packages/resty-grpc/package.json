@@ -1,6 +1,6 @@
 {
   "name": "@typeix/resty-grpc",
-  "version": "10.1.0",
+  "version": "10.2.0",
   "description": "typeix gRPC support for resty framework",
   "main": "dist/index.js",
   "scripts": {
@@ -37,12 +37,12 @@
   "dependencies": {
     "@grpc/grpc-js": "^1.14.7",
     "@grpc/proto-loader": "^0.8.1",
-    "@typeix/di": "^10.1.0",
-    "@typeix/metadata": "^10.1.0",
-    "@typeix/modules": "^10.1.0",
-    "@typeix/resty": "^10.1.0",
-    "@typeix/resty-security": "^10.1.0",
-    "@typeix/utils": "^10.1.0",
+    "@typeix/di": "^10.2.0",
+    "@typeix/metadata": "^10.2.0",
+    "@typeix/modules": "^10.2.0",
+    "@typeix/resty": "^10.2.0",
+    "@typeix/resty-security": "^10.2.0",
+    "@typeix/utils": "^10.2.0",
     "tslib": "^2.9.1"
   },
   "optionalDependencies": {

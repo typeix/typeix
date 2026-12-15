@@ -1,6 +1,6 @@
 {
   "name": "@typeix/resty",
-  "version": "10.1.0",
+  "version": "10.2.0",
   "description": "Fast, unopinionated, minimalist framework for building efficient and scalable applications",
   "main": "dist/index.js",
   "scripts": {
@@ -27,12 +27,12 @@
   },
   "homepage": "https://typeix.com",
   "dependencies": {
-    "@typeix/di": "^10.1.0",
-    "@typeix/logger": "^10.1.0",
-    "@typeix/metadata": "^10.1.0",
-    "@typeix/modules": "^10.1.0",
-    "@typeix/router": "^10.1.0",
-    "@typeix/utils": "^10.1.0",
+    "@typeix/di": "^10.2.0",
+    "@typeix/logger": "^10.2.0",
+    "@typeix/metadata": "^10.2.0",
+    "@typeix/modules": "^10.2.0",
+    "@typeix/router": "^10.2.0",
+    "@typeix/utils": "^10.2.0",
     "tslib": "^2.9.1"
   },
   "publishConfig": {
